@@ -1298,6 +1298,13 @@ var QS_KINDS = [{
   zh: '字義選擇',
   note: '短文＋「這個字在這裡是什麼意思」，像康橋考卷第一大題；一份最多 8 題',
   ai: true
+},
+/* v745（Alan：「一鍵建立單字幫我加入 AI造句批改 這個item」）：題目就是單字本身，
+   不用先生成——批改才用 AI（學生送出時），所以沒勾「AI 出題」也能建。 */
+{
+  id: 'writing',
+  zh: 'AI 造句批改',
+  note: '每個單字造一個英文句子，AI 批改給星星'
 }];
 /* 🔴 v487：預設勾哪些，本來是手寫的一份清單，新增題型時沒人記得補
    → 「字義選擇」從 v468 做好到現在一次都沒有被預設勾起來。
@@ -1925,7 +1932,8 @@ function QuickSetModal({
        → 選項永遠是灰的、寫著「資料不夠」，做出來到現在一次都按不下去。
        它要 AI（干擾項是同一個字的其他語意，程式生不出來），
        而且 qsBuildItems 至少要 2 題才會建單元。 */
-    sense: useAI && words.length >= 2
+    sense: useAI && words.length >= 2,
+    writing: words.length >= 1
   };
   var chosen = QS_KINDS.filter(k => picked[k.id] && canDo[k.id]);
   var ready = title.trim() && words.length >= 1 && chosen.length >= 1;
@@ -2376,6 +2384,7 @@ function QuickSetModal({
     var bits = [`${n} 個字 → 測驗／填空／聽寫各 ${g.length} 份（${g.map(x => x.length).join('+')} 題）`];
     if (picked.sense && canDo.sense) bits.push(`字義選擇 ${sg.length} 份`);
     if (picked.story && canDo.story) bits.push(`短文 ${st.length} 篇（每篇挖 ${Math.min(stPer, st[0].length)} 格）`);
+    if (picked.writing) bits.push(`造句 ${g.length} 份`);
     bits.push('單字卡不切');
     return bits.join('　·　');
   })()))))), /*#__PURE__*/React.createElement("label", {
@@ -3636,6 +3645,26 @@ function qsBuildItems({
       title: partTitle(title, k, spParts.length),
       linkedFlashcardId: fcId,
       spellWords: g
+    }));
+  }
+  /* v745 AI 造句批改：沿用 writing-practice（批改、五星、星星規則都現成）。
+     ⚠ 題目寫進 writingPrompts，**不要**設 linkedFlashcardId——播放器會把整份單字卡
+       再接在自訂題前面，每個字就變成造兩次，而且切份（一份最多幾題）也失效。 */
+  if (kinds.indexOf('writing') >= 0) {
+    var wp = words.map((w, i) => ({
+      id: 'wp' + stamp + i + rnd(),
+      word: w.term,
+      zh: w.zh || (aiOf(w.term) || {}).zh || '',
+      instruction: 'Use the word in a sentence'
+    }));
+    var wrParts = chunk(wp);
+    wrParts.forEach((g, k) => out.push({
+      ...base,
+      id: 'qs' + stamp + 'wr' + k,
+      type: 'writing-practice',
+      title: partTitle(title, k, wrParts.length),
+      zh: `${g.length} 題 · 自己寫一句，AI 批改`,
+      writingPrompts: g
     }));
   }
   return out;

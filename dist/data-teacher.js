@@ -4708,7 +4708,7 @@ function askDueDefault(now) {
 
 /* 一鍵出單字真的做得出來的題型（跟 components-editor.jsx 的 QS_KINDS 同一份 id）。
    ⚠ 這裡寫死是為了程式驗得到——AI 自己發明的 id 丟進 qsBuildItems 會安靜地少一個單元。 */
-const ASK_VOCAB_KINDS = ['flashcard', 'def-match', 'spelling', 'quiz', 'fillblank', 'story', 'sense'];
+const ASK_VOCAB_KINDS = ['flashcard', 'def-match', 'spelling', 'quiz', 'fillblank', 'story', 'sense', 'writing'];
 
 const ASK_SYS = `You are the assistant inside a Taiwanese one-on-one English tutor's own teaching website.
 He talks to you in Traditional Chinese. Your ONLY job is to work out WHICH of his existing tools he wants
@@ -4867,7 +4867,7 @@ Rules:
 - "student": the child's name exactly as he typed it (usually an English first name).
 - "kinds": ONLY for vocab. Which exercise types he asked for, from exactly these ids:
      flashcard（單字卡） def-match（配對連線） spelling（聽寫） quiz（選擇題）
-     fillblank（填空） story（短文填空） sense（字義選擇）
+     fillblank（填空） story（短文填空） sense（字義選擇） writing（AI 造句批改／造句）
   If he named specific ones ("我只要選擇題和填空") list just those.
   If he did not say, leave it [] — the website will use its own default set.
 - "note": any extra instruction he gave about HOW the questions should be ("難一點",

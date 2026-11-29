@@ -2590,6 +2590,7 @@ function qsKindsInGroup(items) {
     else if (t === 'def-match' && (it.defPairs || []).length) have.add('def-match');
     else if (t === 'spelling' && (it.spellWords || []).length) have.add('spelling');
     else if (t === 'fillblank') have.add('fillblank');
+    else if (t === 'writing-practice') have.add('writing');   // v745 造句
     else if (t === 'cloze') have.add('story');
     /* ⚠ v542：標題可能帶「（1/3）」的字尾，比對前一定要先拿掉 */
     else if (t === 'quiz') have.add(/字義選擇$/.test(qsStripPart(it.title)) ? 'sense' : 'quiz');
