@@ -1304,7 +1304,7 @@ var QS_KINDS = [{
 {
   id: 'writing',
   zh: 'AI 造句批改',
-  note: '每個單字造一個英文句子，AI 批改給星星'
+  note: '每個單字造一個英文句子，AI 批改給星星；一份最多 5 題'
 }];
 /* 🔴 v487：預設勾哪些，本來是手寫的一份清單，新增題型時沒人記得補
    → 「字義選擇」從 v468 做好到現在一次都沒有被預設勾起來。
@@ -2384,7 +2384,11 @@ function QuickSetModal({
     var bits = [`${n} 個字 → 測驗／填空／聽寫各 ${g.length} 份（${g.map(x => x.length).join('+')} 題）`];
     if (picked.sense && canDo.sense) bits.push(`字義選擇 ${sg.length} 份`);
     if (picked.story && canDo.story) bits.push(`短文 ${st.length} 篇（每篇挖 ${Math.min(stPer, st[0].length)} 格）`);
-    if (picked.writing) bits.push(`造句 ${g.length} 份`);
+    if (picked.writing) {
+      var wrPer = window.QS_SPLIT && window.QS_SPLIT.writing && window.QS_SPLIT.writing.per || 5;
+      var wg = window.qsChunkEven ? window.qsChunkEven(words, wrPer) : [words];
+      bits.push(`造句 ${wg.length} 份（${wg.map(x => x.length).join('+')} 題）`);
+    }
     bits.push('單字卡不切');
     return bits.join('　·　');
   })()))))), /*#__PURE__*/React.createElement("label", {
@@ -3657,7 +3661,8 @@ function qsBuildItems({
       zh: w.zh || (aiOf(w.term) || {}).zh || '',
       instruction: 'Use the word in a sentence'
     }));
-    var wrParts = chunk(wp);
+    /* v746（Alan：「造句固定一份 5 題」）：不受 maxQ 影響；一樣用平均分（12 個字 → 4/4/4）。 */
+    var wrParts = chunk(wp, window.QS_SPLIT && window.QS_SPLIT.writing && window.QS_SPLIT.writing.per || 5);
     wrParts.forEach((g, k) => out.push({
       ...base,
       id: 'qs' + stamp + 'wr' + k,
