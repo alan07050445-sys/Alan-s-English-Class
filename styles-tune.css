@@ -5726,6 +5726,20 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 .dash-overlay.tdash .mk-msg { position: sticky; bottom: 0; z-index: 5; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--accent, #8B3120); background: #fdf6f2; font-weight: 700; box-shadow: 0 8px 20px rgba(21,19,14,.16); }
 @media (pointer: coarse) { .dash-overlay.tdash .mk-err input { width: 64px; } }
 
+/* v748（iPad 模擬實測：申論批改）名單捲走就換不了人 → 黏著；直式改成一條橫滑名單；評分項目對齊 */
+.dash-overlay.tdash .mk-unsaved { color: var(--accent, #8B3120); margin-right: 4px; }
+@media (pointer: coarse) {
+  .dash-overlay.tdash .mk-side { position: sticky; top: 0; max-height: calc(100dvh - 150px); overflow-y: auto; overscroll-behavior: contain; }
+  .dash-overlay.tdash .mk-side > * { flex-shrink: 0; }
+  .dash-overlay.tdash .mk-cr-n { min-width: 76px; }
+}
+@media (pointer: coarse) and (max-width: 860px) {
+  .dash-overlay.tdash .mk-side { top: -16px; z-index: 6; flex-direction: row; align-items: stretch; overflow-x: auto; overflow-y: hidden; max-height: none; padding: 8px 0; background: var(--paper, #f4f1e8); -webkit-overflow-scrolling: touch; }
+  .dash-overlay.tdash .mk-side-h { align-self: center; white-space: nowrap; }
+  .dash-overlay.tdash .mk-stu { width: 190px; }
+  .dash-overlay.tdash .mk-stu span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+}
+
 /* v744：測驗逐題對答案——答過的題目標出正解（綠）與答錯的選項（紅），其他淡掉、不能再改 */
 .fc-test-choice.correct, .fc-test-choice.correct:hover { background: var(--ok-bg, #e7f3ea) !important; border-color: var(--ok, #2f7d4f) !important; color: var(--ok-ink, #1f5c38) !important; font-weight: 800; transform: none; }
 .fc-test-choice.wrong, .fc-test-choice.wrong:hover { background: var(--no-bg, #fdecea) !important; border-color: var(--no, #c0392b) !important; color: var(--no-ink, #96281b) !important; font-weight: 800; transform: none; }

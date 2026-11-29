@@ -99,7 +99,8 @@ ok('⭐ AI 建議的旁邊要寫出它引用了哪一句（老師才判斷得了
    /mk-ai-why/.test(dash) && /_quote/.test(dash));
 ok('   v578：畫面上講清楚 AI 已先改、學生先看到 AI 分數、老師存檔後換成老師的',
    /學生交卷時 AI 已先改好，學生會先看到 AI 的分數/.test(dash));
-ok('   老師改過的分數再打開要帶回來（不然每次點進去都是空的）', /had && !mark\[sel\]/.test(dash));
+ok('   老師改過的分數再打開要帶回來（不然每次點進去都是空的）',
+   /if \(had\.byPart\) setMark\(m => \(\{ \.\.\.m, \[sel\]: had\.byPart \}\)\)/.test(dash));
 
 console.log('\n【5】學生端');
 ok('⭐ 學生訂閱自己的 practice 看分數', /window\.subscribePractice\(em, \(doc\) => \{[\s\S]{0,140}examMarkOf/.test(qm));

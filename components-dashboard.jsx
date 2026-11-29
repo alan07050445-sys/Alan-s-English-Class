@@ -3597,6 +3597,27 @@ function TeacherDashboard({ onClose, weeks, weekOrder, grade }) {
      直接變成成績——所以這裡刻意**沒有**「全部自動改完」這顆按鈕。
    ⚠ 分數寫進 practice/{email}（老師寫、學生讀自己的），跟加強練習同一條路，
      **不用再加 Firestore 規則**。 */
+/* v748（iPad 模擬實測：申論批改）改到一半的分數先留在這台裝置——
+   切到別的分頁、關掉後台、iPad 把 Safari 分頁重新載入，本來全部歸零。
+   ⚠ 只存在老師自己的裝置，**學生看不到**；按「存檔」才會送出，送出後草稿就清掉。 */
+const MK_DRAFT_KEY = 'alan.markDraft.v1';
+function mkLoadDrafts() { try { return JSON.parse(localStorage.getItem(MK_DRAFT_KEY)) || {}; } catch (e) { return {}; } }
+function mkStoreDrafts(all) { try { localStorage.setItem(MK_DRAFT_KEY, JSON.stringify(all)); } catch (e) {} }
+/* 孩子的作答指紋：他重寫過（作答變了），舊草稿就不能套上去 */
+function mkSig(written) {
+  const s = Object.keys(written || {}).sort().map(k =>
+    ((written[k] || {}).qs || []).map(q => (q.a || '') + '|' + (q.img || '')).join('|')).join('#');
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return h;
+}
+/* ⚠ Firestore 不收陣列裡的空洞：只改第 2、3 小題時陣列前面是空的，整份存檔會被拒絕 → 補成 null */
+function mkDense(byPart) {
+  const out = {};
+  Object.keys(byPart || {}).forEach(k => { out[k] = Array.from(byPart[k] || [], x => x || null); });
+  return out;
+}
+
 function ExamMarking({ students }) {
   const [sel, setSel]   = useDash(null);     // 選到的學生 email
   const [mark, setMark] = useDash({});       // progressKey → { [partKey]: [ {explain,relevant,effort,note} ] }
@@ -3604,6 +3625,10 @@ function ExamMarking({ students }) {
   const [msg,  setMsg]  = useDash('');
   const [saved, setSaved] = useDash({});
   const [pic, setPic] = useDash(null);       // v742: 放大看中的學生畫作 { url, title }
+  const [dirty, setDirty] = useDash(() => {  // v748: 改過還沒存檔的 sel → 改的時間
+    const o = {}; const all = mkLoadDrafts(); Object.keys(all).forEach(k => { o[k] = all[k].at; }); return o;
+  });
+  const mainRef = React.useRef(null);
 
   /* 哪些孩子有申論等著改——從他們的 progress 撈 examWritten */
   const pending = useDashM(() => {
@@ -3639,29 +3664,68 @@ function ExamMarking({ students }) {
   const maxOf = (w) => rubOf(w).max;
 
   const cell = (partKey, qi) => ((mark[sel] || {})[partKey] || [])[qi] || {};
-  const setCell = (partKey, qi, patch) => setMark(m => {
-    const one = { ...(m[sel] || {}) };
-    const arr = (one[partKey] || []).slice();
-    arr[qi] = { ...(arr[qi] || {}), ...patch };
-    one[partKey] = arr;
-    return { ...m, [sel]: one };
-  });
+  const setCell = (partKey, qi, patch) => {
+    setMark(m => {
+      const one = { ...(m[sel] || {}) };
+      const arr = (one[partKey] || []).slice();
+      arr[qi] = { ...(arr[qi] || {}), ...patch };
+      one[partKey] = arr;
+      return { ...m, [sel]: one };
+    });
+    setDirty(d => ({ ...d, [sel]: Date.now() }));
+  };
 
-  /* 把老師已經存過的分數帶回畫面（不然每次點進來都是空的） */
+  /* v748：改過的就寫進草稿 */
   useDashE(() => {
-    if (!cur) return;
-    const had = ((saved[cur.email] || {})[cur.key] || {}).byPart;
-    if (had && !mark[sel]) setMark(m => ({ ...m, [sel]: had }));
+    const all = mkLoadDrafts(); let changed = false;
+    Object.keys(dirty).forEach(k => {
+      const p = pending.find(x => x.email + '|' + x.key === k);
+      if (!p || !mark[k]) return;
+      all[k] = { byPart: mark[k], sig: mkSig(p.written), at: dirty[k] }; changed = true;
+    });
+    if (changed) mkStoreDrafts(all);
+  }, [mark, dirty]);
+
+  /* 把老師已經存過的分數帶回畫面（不然每次點進來都是空的）
+     v748：**要等讀到「存過的分數」才填**——以前點得比讀取快，會先填 AI 建議，
+     老師改過的分數就進不來，再按存檔就被 AI 蓋掉。 */
+  const ready = !!cur && saved[cur.email] !== undefined;
+  useDashE(() => {
+    if (!ready || mark[sel]) return;
+    const had = (saved[cur.email] || {})[cur.key] || {};
+    const all = mkLoadDrafts(); const draft = all[sel];
+    if (draft) {
+      // 草稿比存檔新、而且孩子的作答沒變 → 接著改；不然（別台裝置存過了／他重寫了）丟掉
+      if (draft.sig === mkSig(cur.written) && draft.at > (had.at || 0)) { setMark(m => ({ ...m, [sel]: draft.byPart })); return; }
+      delete all[sel]; mkStoreDrafts(all);
+      setDirty(d => { const n = { ...d }; delete n[sel]; return n; });
+    }
+    if (had.byPart) setMark(m => ({ ...m, [sel]: had.byPart }));
     /* v575：老師還沒存過 → 把學生交卷時 AI 先改好的帶進來（老師確認或改完按「存檔」才算數） */
-    else if (!had && !mark[sel] && cur.written) {
+    else {
       const pre = {};
       Object.keys(cur.written).forEach(k => { if (cur.written[k].aiMarks) pre[k] = cur.written[k].aiMarks; });
       if (Object.keys(pre).length) setMark(m => ({ ...m, [sel]: pre }));
     }
-  }, [sel, saved]);
+  }, [sel, ready]);
+
+  /* v748：換一位學生時把畫面帶到他那份的開頭——直式 iPad 名單排在上面，
+     點了名字內容出現在畫面下方，看起來像沒反應。 */
+  useDashE(() => {
+    const el = mainRef.current;
+    const box = el && el.closest && el.closest('.tdash-content');
+    if (!cur || !box) return;
+    const gap = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const strip = window.matchMedia('(pointer: coarse) and (max-width: 860px)').matches
+      ? box.querySelector('.mk-side') : null;      // 直式的名單黏在上緣，要讓出它的高度
+    const want = strip ? strip.offsetHeight + 8 : 0;
+    if (gap < 0 || gap > want + 40) box.scrollTop += gap - want;
+  }, [sel, ready]);
 
   const aiOne = async (partKey, qi, q, max, w) => {
-    setMsg(''); setBusy(partKey + qi);
+    const who = sel;                       // 忙碌狀態要認人：換學生時別在別人身上轉圈
+    setMsg(''); setBusy(who + partKey + qi);
+    let ok = false;
     try {
       const got = await window.aiGradeRubric(q.q, q.a, { max, keyPoints: q.keyPoints, part: w, passage: w.passage || '' });
       if (!got) { setMsg('這一題 AI 沒有給出可靠的建議（它引用不到孩子真的寫過的字）——請直接自己改。'); }
@@ -3675,16 +3739,42 @@ function ExamMarking({ students }) {
         patch._errN = got._errN || 0;
         patch._errList = got._errList || [];
         setCell(partKey, qi, patch);
+        ok = true;
       }
     } catch (e) { setMsg('AI 現在叫不動，等一下再試，或直接自己改。'); }
     setBusy('');
+    return ok;
+  };
+
+  /* v748：整大題一起改——畫圖題跳過（AI 看不到圖，空白答案會被打 0 分還附一句「先試著寫」），
+     老師自己按過分數或寫過評語的也不蓋掉；沒改成的題號最後一次列出來。 */
+  const aiAll = async (partKey, max, w) => {
+    const qs = w.qs || [], kept = [], miss = [], draw = [];
+    for (let k = 0; k < qs.length; k++) {
+      if (qs[k].img) { draw.push(k + 1); continue; }
+      if (cell(partKey, k)._ai === false) { kept.push(k + 1); continue; }
+      if (!(await aiOne(partKey, k, qs[k], max, w))) miss.push(k + 1);
+    }
+    const notes = [];
+    if (kept.length) notes.push(`第 ${kept.join('、')} 題你改過了，沒有蓋掉（要重改按那一題的「AI 先改」）`);
+    if (draw.length) notes.push(`第 ${draw.join('、')} 題是畫圖題，請看圖給分`);
+    if (miss.length) notes.push(`第 ${miss.join('、')} 題 AI 沒改成，請自己改`);
+    setMsg(notes.join('；') + (notes.length ? '。' : ''));
   };
 
   const save = async () => {
     if (!cur) return;
+    const who = sel, stamp = dirty[sel];
     setMsg(''); setBusy('save');
     try {
-      await window.saveExamMarks(cur.email, cur.key, { byPart: mark[sel] || {}, title: cur.title });
+      await window.saveExamMarks(cur.email, cur.key, { byPart: mkDense(mark[sel]), title: cur.title });
+      // 存檔期間又改了東西的話，草稿留著
+      setDirty(d => {
+        if (d[who] !== stamp) return d;
+        const n = { ...d }; delete n[who];
+        const all = mkLoadDrafts(); delete all[who]; mkStoreDrafts(all);
+        return n;
+      });
       setMsg('存好了，學生那邊就看得到分數與評語了。');
     } catch (e) { setMsg('存不進去——可能是 Firestore 規則還沒更新。'); }
     setBusy('');
@@ -3714,17 +3804,17 @@ function ExamMarking({ students }) {
           const k = p.email + '|' + p.key;
           return (
             <button key={k} className={'mk-stu' + (sel === k ? ' on' : '') + (d.n >= d.t ? ' done' : '')}
-              onClick={() => setSel(k)}>
+              onClick={() => { setSel(k); setMsg(''); }}>
               <b>{p.name}</b>
               <span>{p.title}</span>
-              <em>{d.n >= d.t ? '已改完' : (d.n === 0 && Object.keys(p.written).some(k => p.written[k].aiMarks) ? '🤖 AI 已先改・待確認' : `${d.n} / ${d.t}`)}</em>
+              <em>{dirty[k] ? '✎ 改到一半・還沒存檔' : d.n >= d.t ? '已改完' : (d.n === 0 && Object.keys(p.written).some(k => p.written[k].aiMarks) ? '🤖 AI 已先改・待確認' : `${d.n} / ${d.t}`)}</em>
             </button>
           );
         })}
       </div>
 
-      <div className="mk-main">
-        {!cur ? <p className="mk-empty">左邊選一位學生開始改。</p> : (
+      <div className="mk-main" ref={mainRef}>
+        {!cur ? <p className="mk-empty">選一位學生開始改。</p> : !ready ? <p className="mk-empty" role="status">讀取之前的分數中…</p> : (
           <>
             <div className="mk-head">
               <b>{cur.name}</b><span>{cur.title}</span>
@@ -3743,7 +3833,7 @@ function ExamMarking({ students }) {
                     <b>{w.title || '申論'}</b>
                     <button className="btn ghost mk-allai" disabled={!!busy}
                       title="這一大題每一小題都請 AI 先給建議（不會存檔，你還是要按下面的存檔）"
-                      onClick={async () => { for (let k = 0; k < (w.qs || []).length; k++) { await aiOne(pk, k, w.qs[k], max, w); } }}>
+                      onClick={() => aiAll(pk, max, w)}>
                       🤖 這一大題全部 AI 先改
                     </button>
                     <span>{rp.got} / {w.pts} 分</span>
@@ -3786,11 +3876,11 @@ function ExamMarking({ students }) {
                         </div>
                         <div className="mk-q-foot">
                           <input className="mk-note" placeholder="給他的一句話（學生看得到）"
-                            value={c.note || ''} onChange={e => setCell(pk, i, { note: e.target.value })}/>
+                            value={c.note || ''} onChange={e => setCell(pk, i, { note: e.target.value, _ai: false })}/>
                           <button className="btn ghost" disabled={!!busy || !!q.img}
                             title={q.img ? '畫圖由老師直接看圖給分' : undefined}
                             onClick={() => aiOne(pk, i, q, max, w)}>
-                            {busy === pk + i ? '看一下…' : '🤖 AI 先改'}
+                            {busy === sel + pk + i ? '看一下…' : '🤖 AI 先改'}
                           </button>
                         </div>
                       </div>
@@ -3802,7 +3892,7 @@ function ExamMarking({ students }) {
             {msg && <p className="mk-msg" role="status">{msg}</p>}
             {pic && <PhotoViewer files={[pic.url]} title={pic.title} onClose={() => setPic(null)}/>}
             <div className="mk-foot">
-              <span className="mk-foot-hint">學生交卷時 AI 已先改好，學生會先看到 AI 的分數（標明「老師還會再看過」）；你確認或調整後按存檔，就換成老師的分數。</span>
+              <span className="mk-foot-hint">{dirty[sel] ? <b className="mk-unsaved">✎ 還沒存檔（改的內容先留在這台裝置，學生還看不到）。</b> : null}學生交卷時 AI 已先改好，學生會先看到 AI 的分數（標明「老師還會再看過」）；你確認或調整後按存檔，就換成老師的分數。</span>
               <button className="btn primary" onClick={save} disabled={busy === 'save'}>
                 {busy === 'save' ? '存檔中…' : '存檔並讓學生看到'}
               </button>
