@@ -58,7 +58,7 @@ console.log('\n【4】掌握度');
 ok('⭐ 近 N 堂平均（請假那堂不算）', W.lessonAvgPct(DOC, 5) === 80);
 ok('   一筆都沒有時回 null，不要回 0（0% 跟「沒資料」是兩回事）',
    W.lessonAvgPct({ log: {} }) === null && W.lessonAvgPct(null) === null);
-ok('   請假那堂不存 pct', /kind === 'off' \? null : Number\(draft\.pct\)/.test(dash));
+ok('   請假那堂不存 pct', /kind === 'off' \? null : draft\.pct == null \? null : Number\(draft\.pct\)/.test(dash));
 
 console.log('\n【5】⭐ 給家長看的摘要：不可以含老師私人備註');
 const txt = W.lessonParentText({ ...DOC.log['2026-10-07'], date: '2026-10-07' }, '小明',

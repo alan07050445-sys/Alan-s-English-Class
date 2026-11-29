@@ -64,7 +64,8 @@ ok('⭐ 只填三欄，掌握度與備註不碰（那是老師自己的判斷）
       只看上課紀錄那一段（aiDraft 附近），不要掃整個檔案。 */
    const i = dash.indexOf('const aiDraft = async');
    const blk = dash.slice(i, dash.indexOf('\n  const ', i + 30));
-   return /setDraft\(x => \(\{ \.\.\.x, did: got\.did \|\| x\.did, hw: got\.hw \|\| x\.hw, next: got\.next \|\| x\.next \}\)\)/.test(dash)
+   /* v749：多一道「還是同一位學生才套用」 */
+   return /setDraft\(x => \(x && x\._who === forWho \? \{ \.\.\.x, did: got\.did \|\| x\.did, hw: got\.hw \|\| x\.hw, next: got\.next \|\| x\.next \} : x\)\)/.test(dash)
      && i > 0 && !/pct: got\./.test(blk) && !/note: got\./.test(blk); })());
 ok('⭐ 按錯了可以還原（它會蓋掉已經打好的字）', /setAiUndo\(\{ did: draft\.did/.test(dash) && /↩ 還原/.test(dash));
 ok('⭐⭐ 頁碼對不上要在畫面上講出來，不可以安靜放過',

@@ -98,9 +98,11 @@ console.log('\n【4】一起上的那一堂：共用內容複製，掌握度與�
 ok('⭐⭐ 存檔時只把 did／hw／next 給同伴', (() => {
    const noC = dash.replace(/\/\*[\s\S]*?\*\//g, '');
    const i = noC.indexOf('for (const m of mates)');
-   const seg = noC.slice(i, i + 320);
+   const seg = noC.slice(i, noC.indexOf('llPutDraft', i));
+   /* v749：不複製＝完全不寫那幾欄。寫成空值的話，merge 會把同伴已經填好的清掉。 */
    return /did: base\.did/.test(seg) && /hw: base\.hw/.test(seg) && /next: base\.next/.test(seg)
-       && /pct: null/.test(seg) && /note: ''/.test(seg); })());
+       && !/note:/.test(seg) && !/review:/.test(seg) && !/pct: base/.test(seg)
+       && /\.\.\.\(off \? \{ pct: null \} : \{\}\)/.test(seg); })());
 ok('   畫面上要先講清楚會同步什麼、不同步什麼', /掌握度與備註不會/.test(dash));
 
 console.log('\n【4b】🔴 v500：比對名字一定要給「完整名單」');

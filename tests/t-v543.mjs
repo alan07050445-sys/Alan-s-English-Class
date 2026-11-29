@@ -92,14 +92,15 @@ ok('⭐ 讀到就選那個學生', /fromAsk\.current = g;[\s\S]{0,120}setWho\(g\
 ok('⭐ 不在固定課表裡的孩子也要選得到', /setShowAll\(true\);\s*\/\/ ⚠ 不在固定課表裡的孩子也要選得到/.test(dash));
 ok('⭐⭐ 等課表或紀錄回來再開那一堂——日期是從課表算的，'
    + '太早開會抓到預設時段（記到錯的日期比沒填還糟）',
-   /if \(tt === null && doc === null\) return;/.test(dash));
+   /if \(!loaded\) return;\s*fromAsk\.current = null;/.test(dash));
 ok('⭐ 開一堂新的，然後把內容填進 did', (() => {
    const i = dash.indexOf('fromAsk.current = null;');
    const blk = dash.slice(i, i + 400);
    /* ⚠ 要用函式版 setDraft：openNew() 已經設過一次，
       直接給物件會把它整個蓋掉（v487 的教訓：同一個 effect 設兩次後面贏）。 */
-   return i > 0 && /openNew\(\);/.test(blk)
-     && /setDraft\(x => \(x \? \{ \.\.\.x, did: g\.did \} : x\)\)/.test(blk); })());
+   /* v749：內容改成交給 openNew，裡面仍然用函式版 setDraft */
+   return i > 0 && /openNew\(g\.did \|\| ''\);/.test(blk)
+     && /if \(more\) setDraft\(x => \(\{ \.\.\.x, did: more \}\)\);/.test(dash); })());
 ok('⭐ 畫面上要講一句「填好了、功課自己打或按 🪄」', /已經把你說的內容填進「這次上了什麼」/.test(dash));
 ok('⭐ 貼進來的常常三四行——欄位要跟著長高，不可以把最後一行切掉',
    /rows=\{Math\.min\(10, Math\.max\(2, String\(draft\[k\]/.test(dashC)

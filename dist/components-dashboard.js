@@ -996,7 +996,12 @@ function TimetableCard({
     ...s,
     ...patch
   } : s));
-  var del = id => put(slots.filter(s => s.id !== id));
+  /* v749：有排學生的時段先問——iPad 上很容易點到，而且沒有復原 */
+  var del = id => {
+    var s = slots.find(x => x.id === id);
+    if (s && (s.students || []).length && !confirm(`刪掉週${window.TT_DAYS[s.day]} ${s.start}–${s.end}（${s.students.map(nameOf).join('、')}）這個時段？`)) return;
+    put(slots.filter(x => x.id !== id));
+  };
   var add = () => put(slots.concat([{
     id: 's' + Date.now().toString(36),
     day: 1,
@@ -1213,6 +1218,23 @@ function PacingStrip({
      · **上一堂寫的「下次進度」自動填進這一堂的「這次上了什麼」**
      · 學校那一週在教什麼自動顯示（接 v493 的進度表，照學生的年級抓）
    ⚠ 老師私人備註（note）跟其他欄位分開——之後要給家長看時不給看。 */
+/* v749（iPad 模擬實測：上課紀錄）打到一半換學生／切分頁／iPad 重新載入，本來整段消失。
+   一位學生留一份草稿，只存在老師自己的裝置；按「儲存」或「取消」就清掉。 */
+var LL_DRAFT_KEY = 'alan.lessonDraft.v1';
+function llLoadDrafts() {
+  try {
+    return JSON.parse(localStorage.getItem(LL_DRAFT_KEY)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+function llPutDraft(email, val) {
+  try {
+    var all = llLoadDrafts();
+    if (val) all[email] = val;else delete all[email];
+    localStorage.setItem(LL_DRAFT_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
 function LessonLog({
   roster,
   myEmail
@@ -1227,7 +1249,13 @@ function LessonLog({
   var all = (roster || []).filter(st => st.active !== false);
   var [showAll, setShowAll] = useDash(false);
   var [who, setWho] = useDash(null);
-  var [doc, setDoc] = useDash(null);
+  var [got, setGot] = useDash(null); // v749: { who, data }——紀錄要認人，換學生那一瞬間才不會拿到上一位的
+  var doc = got && got.who === who ? got.data : undefined; // undefined＝還在讀（null＝這位沒有紀錄）
+  var [saving, setSaving] = useDash(false);
+  var [saveErr, setSaveErr] = useDash('');
+  var pristine = React.useRef(''); // 剛打開表單時長什麼樣——一樣就不算草稿
+  var whoRef = React.useRef(null);
+  var mainRef = React.useRef(null);
   var [pace, setPace] = useDash(null);
   var [editing, setEditing] = useDash(null); // 正在編的那一堂（date）
   var [draft, setDraft] = useDash(null);
@@ -1248,11 +1276,84 @@ function LessonLog({
   var list = showAll || !inTT.length ? all : inTT;
   var stu = list.find(x => x.email === who) || null;
   useDashE(() => {
-    setDoc(null);
+    whoRef.current = who;
+    setGot(null);
     setEditing(null);
     setDraft(null);
+    setMsg('');
+    setSaveErr('');
+    setAiUndo(null);
+    setAiWarn(null);
     if (!who || !window.subscribeLessons) return;
-    return window.subscribeLessons(who, setDoc);
+    return window.subscribeLessons(who, d => {
+      if (whoRef.current === who) setGot({
+        who,
+        data: d || null
+      });
+    });
+  }, [who]);
+  var loaded = doc !== undefined;
+
+  /* v749：表單有改過就留草稿（draft._who 記是誰的，換人那一瞬間才不會寫到別人名下） */
+  useDashE(() => {
+    if (!editing || !draft || !draft._who) return;
+    if (JSON.stringify([editing, draft]) === pristine.current) return;
+    llPutDraft(draft._who, {
+      date: editing,
+      draft,
+      at: Date.now()
+    });
+  }, [editing, draft]);
+
+  /* 打開某一天的表單。rec 有值＝改既有的那一筆 */
+  var openForm = (date, rec, prefill) => {
+    var d = {
+      ...prefill,
+      ...(rec || {}),
+      _who: who,
+      _from: rec ? date : ''
+    };
+    if (rec && typeof rec.pct !== 'number') d.pct = null; // 沒填過掌握度就維持沒填，不要存成 0%
+    pristine.current = JSON.stringify([date, d]);
+    setEditing(date);
+    setDraft(d);
+    setSaveErr('');
+  };
+  var closeForm = () => {
+    llPutDraft(who, null);
+    setEditing(null);
+    setDraft(null);
+    setSaveErr('');
+  };
+
+  /* v749：讀完紀錄後，有沒存的草稿就接著打 */
+  useDashE(() => {
+    if (!who || !loaded || editing || fromAsk.current) return;
+    var kept = llLoadDrafts()[who];
+    if (!kept || !kept.draft) return;
+    var rec = doc && doc.log && doc.log[kept.date];
+    if (rec && (rec.at || 0) > kept.at) {
+      llPutDraft(who, null);
+      return;
+    } // 別台裝置後來存過了
+    pristine.current = '';
+    setEditing(kept.date);
+    setDraft({
+      ...kept.draft,
+      _who: who
+    });
+    setMsg('接著上次還沒儲存的內容——不要的話按「取消」。');
+  }, [who, loaded]);
+
+  /* v749：換學生時，內容的開頭如果捲到畫面外就帶回來（直式 iPad 名單黏在上緣） */
+  useDashE(() => {
+    var el = mainRef.current;
+    var box = el && el.closest && el.closest('.tdash-content');
+    if (!who || !box) return;
+    var gap = el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    var strip = window.matchMedia('(pointer: coarse) and (max-width: 860px)').matches ? el.parentNode.querySelector('.ll2-side') : null;
+    var want = strip ? strip.offsetHeight + 8 : 0;
+    if (gap < want - 4) box.scrollTop += gap - want;
   }, [who]);
   /* 年級：名單沒填就用學號 email 算（見 TimetableCard 的 gradeOf 說明）。 */
   var gradeKey = stu ? stu.grade || window.gradeFromEmail && window.gradeFromEmail(stu.email) || '' || '' : '';
@@ -1270,17 +1371,42 @@ function LessonLog({
     var n = window.lessonWeekOf(dateISO);
     return pace.find(w => w.n === n) || null;
   };
-  var openNew = () => {
+  var openNew = extraDid => {
+    if (!loaded) return;
     setAiWarn(null);
     setAiUndo(null);
+    setMsg('');
     /* ⚠ v497：本來用 lessonNextDate(單一固定時段)，但 Alan 多數學生**一週兩堂**
        （Eric 二＋四、Nick 三＋日…）→ 要在他所有時段裡挑最近的那一個。 */
     var date = tt && window.timetableNextDate ? window.timetableNextDate(tt, who) : window.lessonNextDate(slot);
+    var more = typeof extraDid === 'string' ? extraDid : '';
+    /* 聊天室帶東西進來、而他手上還有沒存的 → 接在那一份後面，不要蓋掉 */
+    var kept = more ? llLoadDrafts()[who] : null;
+    if (kept && kept.draft) {
+      pristine.current = '';
+      setEditing(kept.date);
+      setDraft({
+        ...kept.draft,
+        _who: who,
+        did: kept.draft.did ? kept.draft.did + '\n' + more : more
+      });
+      return;
+    }
+    /* 🔴 v749：那一天已經記過了就打開原本那一筆——以前開一張空白的，一按儲存整筆被蓋掉。 */
+    var had = doc && doc.log && doc.log[date];
+    if (had) {
+      openForm(date, had);
+      if (more) setDraft(x => ({
+        ...x,
+        did: x.did ? x.did + '\n' + more : more
+      }));
+      setMsg(`${date} 已經記過了，打開的是原本那一筆。`);
+      return;
+    }
     var prev = window.lessonPrev(doc, date);
-    setEditing(date);
     /* ⭐ 上一堂的「下次進度」自動變成這一堂的「這次上了什麼」——
        課堂之間自己接起來，Alan 不用再翻上一次寫了什麼。 */
-    setDraft({
+    openForm(date, null, {
       kind: 'normal',
       pct: 80,
       did: prev && prev.next || '',
@@ -1288,12 +1414,18 @@ function LessonLog({
       next: '',
       note: ''
     });
+    if (more) setDraft(x => ({
+      ...x,
+      did: more
+    }));
   };
   var openEdit = r => {
-    setEditing(r.date);
-    setDraft({
-      ...r
-    });
+    if (editing && draft && llLoadDrafts()[who] && editing !== r.date && !confirm(`${editing} 那一筆還沒儲存，要放掉嗎？`)) return;
+    llPutDraft(who, null);
+    setMsg('');
+    setAiWarn(null);
+    setAiUndo(null);
+    openForm(r.date, (doc.log || {})[r.date] || r);
   };
   /* ══ v543 聊天室交下來的一堂 ═══════════════════════════════════════
      Alan：「今天 Nick 我的上課內容是：中師 … 外師 …」
@@ -1318,13 +1450,9 @@ function LessonLog({
     if (!g || who !== g.email) return;
     /* ⚠ 等課表或這個孩子的紀錄其中一邊回來再開——日期是從課表算的，
        太早開會抓到預設時段（記到錯的日期比沒填還糟）。 */
-    if (tt === null && doc === null) return;
+    if (!loaded) return;
     fromAsk.current = null;
-    openNew();
-    if (g.did) setDraft(x => x ? {
-      ...x,
-      did: g.did
-    } : x);
+    openNew(g.did || '');
     setMsg('已經把你說的內容填進「這次上了什麼」——功課與下次進度按 🪄 擬草稿，或自己打。');
   }, [who, tt, doc]);
 
@@ -1337,13 +1465,14 @@ function LessonLog({
     setAiBusy(true);
     setAiWarn(null);
     setMsg('');
+    var forWho = who; // 擬到一半換人的話，結果不可以套到別人身上
     try {
       var n = window.lessonWeekOf(editing);
       var cur = paceOf(editing);
       var nextWk = pace ? pace.find(w => w.n === n + 1) || null : null;
       var pv = window.lessonPrev(doc, editing);
       var rv = (window.REVIEW_STATES || []).find(x => x.id === draft.review);
-      var got = await window.aiDraftLesson({
+      var _got = await window.aiDraftLesson({
         name: stu && stu.name || '',
         grade: gradeKey,
         dateISO: editing,
@@ -1353,7 +1482,11 @@ function LessonLog({
         prev: pv,
         review: rv ? rv.zh : ''
       });
-      if (!got) {
+      if (whoRef.current !== forWho) {
+        setAiBusy(false);
+        return;
+      }
+      if (!_got) {
         setMsg('擬不出來——通常是這一週還沒有學校進度表，或網路不穩。');
         setAiBusy(false);
         return;
@@ -1363,13 +1496,13 @@ function LessonLog({
         hw: draft.hw || '',
         next: draft.next || ''
       });
-      setDraft(x => ({
+      setDraft(x => x && x._who === forWho ? {
         ...x,
-        did: got.did || x.did,
-        hw: got.hw || x.hw,
-        next: got.next || x.next
-      }));
-      if ((got.badPages || []).length) setAiWarn(got.badPages);
+        did: _got.did || x.did,
+        hw: _got.hw || x.hw,
+        next: _got.next || x.next
+      } : x);
+      if ((_got.badPages || []).length) setAiWarn(_got.badPages);
     } catch (e) {
       setMsg('擬不出來，等一下再試一次。');
     }
@@ -1382,12 +1515,18 @@ function LessonLog({
     return sl && sl.together ? (sl.students || []).filter(e => e !== who) : [];
   };
   var save = async () => {
-    if (!editing || !draft) return;
+    if (!editing || !draft || saving) return;
+    var forWho = who;
+    /* v749：改過日期、而那一天本來就有紀錄 → 先問 */
+    if (doc && doc.log && doc.log[editing] && draft._from !== editing && !confirm(`${editing} 已經有一筆紀錄，要用現在這份蓋掉嗎？`)) return;
+    setSaving(true);
+    setSaveErr('');
     try {
+      var off = draft.kind === 'off';
       var base = {
         wk: window.lessonWeekOf(editing),
         kind: draft.kind,
-        pct: draft.kind === 'off' ? null : Number(draft.pct),
+        pct: draft.kind === 'off' ? null : draft.pct == null ? null : Number(draft.pct),
         review: draft.review || '',
         did: draft.did || '',
         prev: draft.prev || '',
@@ -1395,10 +1534,12 @@ function LessonLog({
         next: draft.next || '',
         note: draft.note || ''
       };
-      await window.saveLesson(who, editing, base);
+      await window.saveLesson(forWho, editing, base);
       /* ⭐ v497（Alan：「只有 Elvis & Elory、Joyce & Lydia 一起上課」）：
          一起上的那一堂，**共用的內容複製給同伴**（上了什麼／功課／下次進度），
-         但 **掌握度與備註不複製**——那是每個孩子各自的，要分別填。 */
+         但 **掌握度與備註不複製**——那是每個孩子各自的，要分別填。
+         🔴 v749：「不複製」＝**這幾欄完全不寫**。以前寫成空值，存第二位時
+         會把第一位已經填好的掌握度、備註清掉。 */
       var mates = buddiesOf(editing);
       for (var m of mates) {
         await window.saveLesson(m, editing, {
@@ -1408,21 +1549,25 @@ function LessonLog({
           prev: base.prev,
           hw: base.hw,
           next: base.next,
-          pct: null,
-          review: '',
-          note: ''
+          ...(off ? {
+            pct: null
+          } : {})
         });
       }
-      setEditing(null);
-      setDraft(null);
-      setMsg(mates.length ? `已儲存 ✓ 共用內容也記給了 ${mates.map(e => {
-        var st = list.find(x => x.email === e);
-        return st && st.name || e;
-      }).join('、')}（掌握度與備註請各自填）` : '已儲存 ✓');
-      setTimeout(() => setMsg(''), 4200);
+      llPutDraft(forWho, null);
+      if (whoRef.current === forWho) {
+        setEditing(null);
+        setDraft(null);
+        setMsg(mates.length ? `已儲存 ✓ 共用內容也記給了 ${mates.map(e => {
+          var st = list.find(x => x.email === e);
+          return st && st.name || e;
+        }).join('、')}（掌握度與備註請各自填）` : '已儲存 ✓');
+        setTimeout(() => setMsg(m => m.indexOf('已儲存') === 0 ? '' : m), 4200); // 只收自己那一句
+      }
     } catch (e) {
-      setMsg('存檔失敗：' + (e && e.message || ''));
+      setSaveErr('存檔失敗：' + (e && e.message || ''));
     }
+    setSaving(false);
   };
   var copyParent = r => {
     var t = window.lessonParentText(r, stu && stu.name, paceOf(r.date));
@@ -1492,11 +1637,15 @@ function LessonLog({
     key: st.email,
     className: 'll2-stu' + (who === st.email ? ' on' : ''),
     onClick: () => setWho(st.email)
-  }, /*#__PURE__*/React.createElement("b", null, st.name || st.email), /*#__PURE__*/React.createElement("em", null, String(st.grade || '').toUpperCase(), (() => {
+  }, /*#__PURE__*/React.createElement("b", null, st.name || st.email), llLoadDrafts()[st.email] && /*#__PURE__*/React.createElement("i", {
+    className: "ll2-unsaved",
+    title: "\u6709\u9084\u6C92\u5132\u5B58\u7684\u5167\u5BB9"
+  }, "\u270E \u672A\u5B58"), /*#__PURE__*/React.createElement("em", null, String(st.grade || '').toUpperCase(), (() => {
     var n = tt && window.timetableOfStudent ? window.timetableOfStudent(tt, st.email).length : 0;
     return n ? ` · 週${n}堂` : '';
   })())))), /*#__PURE__*/React.createElement("div", {
-    className: "ll2-main"
+    className: "ll2-main",
+    ref: mainRef
   }, !stu ? /*#__PURE__*/React.createElement("div", {
     className: "ll2-pick"
   }, "\u2190 \u5DE6\u908A\u9078\u4E00\u4F4D\u5B78\u751F") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
@@ -1541,7 +1690,8 @@ function LessonLog({
     })
   })), /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
-    onClick: openNew
+    disabled: !loaded || !!editing,
+    onClick: () => openNew()
   }, "\uFF0B \u65B0\u589E\u4E00\u5802"))), msg && /*#__PURE__*/React.createElement("div", {
     className: "ll2-msg"
   }, msg), editing && draft && (() => {
@@ -1556,6 +1706,13 @@ function LessonLog({
       onChange: e => {
         var d = e.target.value;
         if (!d) return;
+        var had = doc && doc.log && doc.log[d];
+        /* 還沒打任何字就換到有紀錄的日子 → 直接打開那一筆 */
+        if (had && JSON.stringify([editing, draft]) === pristine.current) {
+          llPutDraft(who, null);
+          openForm(d, had);
+          return;
+        }
         var prev = window.lessonPrev(doc, d);
         setEditing(d);
         setDraft(x => ({
@@ -1574,7 +1731,15 @@ function LessonLog({
         ...x,
         kind: k.id
       }))
-    }, k.ico, " ", k.zh))), p && (() => {
+    }, k.ico, " ", k.zh))), doc && doc.log && doc.log[editing] && draft._from !== editing && /*#__PURE__*/React.createElement("div", {
+      className: "ll2-ai-warn"
+    }, "\u26A0 ", editing, " \u5DF2\u7D93\u6709\u4E00\u7B46\u7D00\u9304\uFF0C\u5132\u5B58\u6703\u84CB\u6389\u5B83\u3002", /*#__PURE__*/React.createElement("button", {
+      className: "ll2-mini",
+      onClick: () => {
+        llPutDraft(who, null);
+        openForm(editing, doc.log[editing]);
+      }
+    }, "\u6539\u770B\u539F\u672C\u90A3\u4E00\u7B46")), p && (() => {
       var C = window.pacingClean,
         B = window.pacingBooks;
       var books = side => B(side).map((x, i) => /*#__PURE__*/React.createElement("span", {
@@ -1631,14 +1796,14 @@ function LessonLog({
       min: "0",
       max: "100",
       step: "5",
-      value: draft.pct,
+      value: draft.pct == null ? 80 : draft.pct,
       onChange: e => setDraft(x => ({
         ...x,
         pct: Number(e.target.value)
       }))
     }), /*#__PURE__*/React.createElement("b", {
-      className: pctCls(draft.pct)
-    }, draft.pct, "%"), /*#__PURE__*/React.createElement("span", {
+      className: draft.pct == null ? 'none' : pctCls(draft.pct)
+    }, draft.pct == null ? '未填' : `${draft.pct}%`), /*#__PURE__*/React.createElement("span", {
       className: "ll2-quick"
     }, [50, 70, 85, 95].map(v => /*#__PURE__*/React.createElement("button", {
       key: v,
@@ -1689,27 +1854,30 @@ function LessonLog({
         ...x,
         [k]: e.target.value
       }))
-    }))), /*#__PURE__*/React.createElement("div", {
+    }))), saveErr && /*#__PURE__*/React.createElement("div", {
+      className: "ll2-ai-warn",
+      role: "alert"
+    }, "\u26A0 ", saveErr), /*#__PURE__*/React.createElement("div", {
       className: "ll2-form-foot"
     }, /*#__PURE__*/React.createElement("button", {
       className: "btn ghost",
-      onClick: () => {
-        setEditing(null);
-        setDraft(null);
-      }
+      onClick: closeForm
     }, "\u53D6\u6D88"), doc && doc.log && doc.log[editing] && /*#__PURE__*/React.createElement("button", {
       className: "btn danger",
       onClick: async () => {
         if (!confirm(`刪掉 ${editing} 這一堂？`)) return;
         await window.deleteLesson(who, editing);
-        setEditing(null);
-        setDraft(null);
+        closeForm();
       }
     }, "\u522A\u6389\u9019\u4E00\u5802"), /*#__PURE__*/React.createElement("button", {
       className: "btn primary",
+      disabled: saving,
       onClick: save
-    }, "\u5132\u5B58")));
-  })(), rows.length === 0 && !editing && /*#__PURE__*/React.createElement("div", {
+    }, saving ? '儲存中…' : '儲存')));
+  })(), !loaded && /*#__PURE__*/React.createElement("div", {
+    className: "ll2-empty2",
+    role: "status"
+  }, "\u8B80\u53D6\u7D00\u9304\u4E2D\u2026"), loaded && rows.length === 0 && !editing && /*#__PURE__*/React.createElement("div", {
     className: "ll2-empty2"
   }, "\u9084\u6C92\u6709\u4EFB\u4F55\u7D00\u9304\u2014\u2014\u6309\u300C\uFF0B \u65B0\u589E\u4E00\u5802\u300D\u958B\u59CB\u3002"), /*#__PURE__*/React.createElement("div", {
     className: "ll2-rows"
