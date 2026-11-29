@@ -3508,9 +3508,29 @@ function HwRemind() {
   var [mRes, setMRes] = useDash(null);
   var [mMsg, setMMsg] = useDash(null);
   var students = roster.filter(s => s.active !== false && String(s.name || '').trim());
-  var grades = Array.from(new Set(students.map(s => String(s.grade || '').toLowerCase()).filter(Boolean))).sort();
+  /* v750：名單的 grade 欄常常空著——跟 Worker 一樣以學號為準，名單只當備援 */
+  var gradeOfS = s => String(window.gradeFromEmail && window.gradeFromEmail(s.email) || s.grade || '').toLowerCase();
+  var grades = Array.from(new Set(students.map(gradeOfS).filter(Boolean))).sort();
   var nameOf = em => (students.find(s => String(s.email).toLowerCase() === String(em).toLowerCase()) || {}).name || em;
   var errText = e => e.message === 'unauthorized' ? '管理密碼錯誤' : e.message === 'no_firebase_sa' ? 'Firebase 服務金鑰還沒設定' : String(e.message || '').indexOf('no_access_token') >= 0 ? 'Firebase 金鑰無效或權限不足，請重新產生金鑰' : e.message === 'not_found' ? 'Worker 還是舊版——請先到 Cloudflare 貼上新的 line-notify-worker.js' : e.message || '執行失敗';
+  /* 發完要老實講：有人沒發成功就不能只顯示綠色的「已發送」 */
+  var sentMsg = R => {
+    var list = R.sends || [];
+    var lines = list.reduce((a, x) => a + (x.to || 0), 0);
+    var bad = (R.errors || []).filter(x => String(x).indexOf('push_failed') === 0).length;
+    if (bad) return {
+      type: 'err',
+      text: `⚠️ ${bad} 位沒有發成功（原因在下面），其他 ${Math.max(0, list.length - bad)} 位已發送`
+    };
+    if (!list.length) return {
+      type: 'ok',
+      text: '這次沒有人需要提醒，什麼都沒發。'
+    };
+    return {
+      type: 'ok',
+      text: `✅ 已發送：${list.length} 位孩子、共 ${lines} 個 LINE`
+    };
+  };
   var usePass = () => {
     var p = pass.trim();
     if (p) {
@@ -3555,17 +3575,16 @@ function HwRemind() {
       });
       return;
     }
-    var n = aRes && (aRes.sent || []).length || 0;
-    if (!confirm(`確定現在發出去嗎？\n\n會傳給 ${n} 位家長，內容就是上面預覽的那些。`)) return;
+    /* 🔴 v750：Worker 回的是 sends，這裡以前讀 sent——這顆按鈕從 v514 起一次都沒出現過 */
+    var list = aRes && aRes.sends || [];
+    if (!list.length) return;
+    if (!confirm(`確定現在發出去嗎？\n\n會傳給 ${list.length} 位孩子的家長：${list.map(x => x.name || x.email).join('、')}\n內容就是下面預覽的那些。`)) return;
     setASendBusy(true);
     setAMsg(null);
     try {
       var d = await window.lineRunReminders(false, p);
       setARes(d);
-      setAMsg({
-        type: 'ok',
-        text: `✅ 發出去了：${(d.sent || []).length} 位家長`
-      });
+      setAMsg(sentMsg(d));
     } catch (e) {
       setAMsg({
         type: 'err',
@@ -3598,7 +3617,16 @@ function HwRemind() {
     setLBusy(false);
   };
   var tgtLabel = target === 'all' ? '所有已綁定的家長' : target === 'grade' ? grade ? grade.toUpperCase() + ' 的家長' : '（還沒選年級）' : picked.length ? picked.map(nameOf).join('、') + ' 的家長' : '（還沒選孩子）';
+  /* v750：改了對象或附的話，舊的預覽就不算數了 */
+  var mKey = JSON.stringify([target, grade, picked, note]);
+  var mKeyRef = React.useRef(mKey);
+  useDashE(() => {
+    mKeyRef.current = mKey;
+    setMRes(null);
+    setMMsg(null);
+  }, [mKey]);
   var runManual = async dry => {
+    if (mBusy) return;
     var p = usePass();
     if (!p) {
       setMMsg({
@@ -3631,17 +3659,20 @@ function HwRemind() {
       emails: picked
     };
     if (!dry && !confirm(`確定現在發送主動提醒給「${tgtLabel}」嗎？\n\n只會發給還有作業沒完成的孩子的家長。${note.trim() ? '\n\n附上的話：' + note.trim().slice(0, 60) : ''}`)) return;
-    setMBusy(true);
+    var asked = mKey;
+    setMBusy(dry ? 'preview' : 'send');
     setMMsg(null);
     setMRes(null);
     try {
       var R = await window.lineManual(tgt, note.trim(), dry, p);
-      setMRes(R);
-      var lines = (R.sends || []).reduce((a, x) => a + (x.to || 0), 0);
-      setMMsg({
-        type: 'ok',
-        text: dry ? '✅ 預覽完成（還沒發出去）' : `✅ 已發送：${R.sends.length} 位孩子、共 ${lines} 個 LINE`
-      });
+      // 預覽還在跑的時候他又改了 → 這份預覽丟掉；真的發出去的結果一定要顯示
+      if (!(dry && mKeyRef.current !== asked)) {
+        setMRes(R);
+        setMMsg(dry ? {
+          type: 'ok',
+          text: '✅ 預覽完成（還沒發出去）'
+        } : sentMsg(R));
+      }
     } catch (e) {
       setMMsg({
         type: 'err',
@@ -3674,14 +3705,14 @@ function HwRemind() {
     className: "notify-send hwr-preview",
     onClick: previewAuto,
     disabled: aBusy
-  }, aBusy ? '讀取中…' : '🔍 看現在誰還沒完成'), aRes && (aRes.sent || []).length > 0 && /*#__PURE__*/React.createElement("button", {
+  }, aBusy ? '讀取中…' : '🔍 看現在誰還沒完成'), aRes && aRes.dryRun && (aRes.sends || []).length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "notify-send hwr-sendnow",
     onClick: sendAuto,
     disabled: aSendBusy,
     style: {
       marginTop: 8
     }
-  }, aSendBusy ? '發送中…' : `📤 就照這份發出去（${(aRes.sent || []).length} 位家長）`), /*#__PURE__*/React.createElement("button", {
+  }, aSendBusy ? '發送中…' : `📤 就照這份發出去（${aRes.sends.length} 位孩子的家長）`), /*#__PURE__*/React.createElement("button", {
     className: "notify-send hwr-preview",
     onClick: loadLogs,
     disabled: lBusy,
@@ -3697,9 +3728,9 @@ function HwRemind() {
     className: "hwlog"
   }, /*#__PURE__*/React.createElement("div", {
     className: "hwlog-note"
-  }, "LINE \u5B98\u65B9\u5E33\u865F\u5F8C\u53F0\u7684\u804A\u5929\u5BA4", /*#__PURE__*/React.createElement("b", null, "\u4E0D\u6703"), "\u986F\u793A\u7CFB\u7D71\u63A8\u64AD\uFF08\u90A3\u88E1\u53EA\u7559\u4F60\u624B\u52D5\u6253\u7684\u3001\u548C\u5BB6\u9577\u50B3\u9032\u4F86\u7684\uFF09\uFF0C \u6240\u4EE5\u8981\u770B\u7CFB\u7D71\u767C\u4E86\u4EC0\u9EBC\uFF0C\u770B\u9019\u88E1\u3002"), logs.length === 0 ? /*#__PURE__*/React.createElement("div", {
+  }, "LINE \u5B98\u65B9\u5E33\u865F\u5F8C\u53F0\u7684\u804A\u5929\u5BA4", /*#__PURE__*/React.createElement("b", null, "\u4E0D\u6703"), "\u986F\u793A\u7CFB\u7D71\u63A8\u64AD\uFF08\u90A3\u88E1\u53EA\u7559\u4F60\u624B\u52D5\u6253\u7684\u3001\u548C\u5BB6\u9577\u50B3\u9032\u4F86\u7684\uFF09\uFF0C \u6240\u4EE5\u8981\u770B\u7CFB\u7D71\u767C\u4E86\u4EC0\u9EBC\uFF0C\u770B\u9019\u88E1\u3002\uFF08\u4E0B\u9762\u300C\uD83D\uDCE3 \u4E3B\u52D5\u63D0\u9192\u300D\u767C\u7684\u4E0D\u5728\u9019\u4EFD\u7D00\u9304\u88E1\u3002\uFF09"), logs.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "hwlog-empty"
-  }, "\u9084\u6C92\u6709\u7D00\u9304\u3002\u4ECA\u5929 18:00 \u8DD1\u904E\u4E4B\u5F8C\u5C31\u6703\u51FA\u73FE\uFF08\u4E5F\u8981\u5148\u628A\u65B0\u7248 Worker \u8CBC\u4E0A\u53BB\uFF09\u3002") : logs.map((r, i) => {
+  }, "\u9084\u6C92\u6709\u7D00\u9304\u3002\u6309\u300C\u5C31\u7167\u9019\u4EFD\u767C\u51FA\u53BB\u300D\u4E4B\u5F8C\u6703\u51FA\u73FE\u5728\u9019\u88E1\u3002") : logs.map((r, i) => {
     var when = (() => {
       try {
         return new Date(r.at).toLocaleString('zh-TW', {
@@ -3723,7 +3754,7 @@ function HwRemind() {
       className: "hwlog-chev"
     }, open ? '▾' : '▸'), /*#__PURE__*/React.createElement("b", null, when), /*#__PURE__*/React.createElement("span", {
       className: "hwlog-tag"
-    }, r.how === 'manual' ? '手動跑的' : '每天 18:00'), /*#__PURE__*/React.createElement("span", {
+    }, r.how === 'manual' ? '照清單發的' : '每天 18:00（舊）'), /*#__PURE__*/React.createElement("span", {
       className: "hwlog-n"
     }, "\u767C\u51FA ", (r.sends || []).length, " \u4F4D"), /*#__PURE__*/React.createElement("span", {
       className: "hwlog-sub"
@@ -3745,7 +3776,7 @@ function HwRemind() {
     className: "hwr-sec manual"
   }, /*#__PURE__*/React.createElement("div", {
     className: "hwr-sec-head"
-  }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCE3 \u4E3B\u52D5\u63D0\u9192"), /*#__PURE__*/React.createElement("span", null, "\u8001\u5E2B\u81EA\u5DF1\u6C7A\u5B9A\u73FE\u5728\u63D0\u9192\u8AB0\u3002\u6A19\u984C\u662F\u300CAlan \u8001\u5E2B\u63D0\u9192\u300D\uFF0C\u8DDF\u81EA\u52D5\u63D0\u9192\u5206\u958B\uFF0C\u4E92\u4E0D\u5F71\u97FF\u3002")), /*#__PURE__*/React.createElement("label", {
+  }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCE3 \u4E3B\u52D5\u63D0\u9192"), /*#__PURE__*/React.createElement("span", null, "\u8001\u5E2B\u81EA\u5DF1\u6C7A\u5B9A\u73FE\u5728\u63D0\u9192\u8AB0\u3002\u6A19\u984C\u662F\u300CAlan \u8001\u5E2B\u63D0\u9192\u300D\uFF0C\u8DDF\u4E0A\u9762\u90A3\u4EFD\u6E05\u55AE\u5206\u958B\u8A18\u3002")), /*#__PURE__*/React.createElement("label", {
     className: "notify-label"
   }, "\u8981\u63D0\u9192\u8AB0"), /*#__PURE__*/React.createElement("div", {
     className: "notify-target"
@@ -3766,7 +3797,12 @@ function HwRemind() {
     key: g,
     className: `notify-chip${grade === g ? ' on' : ''}`,
     onClick: () => setGrade(g)
-  }, g.toUpperCase()))), target === 'students' && /*#__PURE__*/React.createElement("div", {
+  }, g.toUpperCase()))), target === 'students' && picked.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "hwr-picked"
+  }, "\u5DF2\u9078 ", /*#__PURE__*/React.createElement("b", null, picked.length), " \u4F4D\uFF1A", picked.map(nameOf).join('、'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setPicked([])
+  }, "\u5168\u90E8\u53D6\u6D88")), target === 'students' && /*#__PURE__*/React.createElement("div", {
     className: "notify-picker notify-picker-list"
   }, students.map(s => {
     var on = picked.includes(s.email);
@@ -3774,7 +3810,7 @@ function HwRemind() {
       key: s.email,
       className: `notify-chip${on ? ' on' : ''}`,
       onClick: () => setPicked(on ? picked.filter(e => e !== s.email) : [...picked, s.email])
-    }, s.name, /*#__PURE__*/React.createElement("em", null, (s.grade || '').toUpperCase()));
+    }, s.name, /*#__PURE__*/React.createElement("em", null, gradeOfS(s).toUpperCase()));
   })), /*#__PURE__*/React.createElement("label", {
     className: "notify-label"
   }, "\u60F3\u5C0D\u5BB6\u9577\u8AAA\u7684\u8A71\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("textarea", {
@@ -3791,12 +3827,12 @@ function HwRemind() {
   }, /*#__PURE__*/React.createElement("button", {
     className: "notify-send hwr-preview",
     onClick: () => runManual(true),
-    disabled: mBusy
-  }, mBusy ? '處理中…' : '🔍 預覽'), /*#__PURE__*/React.createElement("button", {
+    disabled: !!mBusy
+  }, mBusy === 'preview' ? '預覽中…' : '🔍 預覽'), /*#__PURE__*/React.createElement("button", {
     className: "notify-send",
     onClick: () => runManual(false),
-    disabled: mBusy
-  }, "\uD83D\uDCE4 \u767C\u9001\u4E3B\u52D5\u63D0\u9192")), mMsg && /*#__PURE__*/React.createElement("div", {
+    disabled: !!mBusy
+  }, mBusy === 'send' ? '發送中…' : '📤 發送主動提醒')), mMsg && /*#__PURE__*/React.createElement("div", {
     className: `notify-msg ${mMsg.type}`
   }, mMsg.text), mRes && /*#__PURE__*/React.createElement(HwResult, {
     R: mRes,
@@ -3804,13 +3840,11 @@ function HwRemind() {
     nameOf: nameOf
   }))), /*#__PURE__*/React.createElement("aside", {
     className: "notify-side"
-  }, /*#__PURE__*/React.createElement("h4", null, "\uD83D\uDCCB \u4F5C\u696D\u63D0\u9192\u7D00\u9304\uFF08v514 \u8D77\u53EA\u6709\u624B\u52D5\u767C\u7684\uFF09"), /*#__PURE__*/React.createElement("ol", null, /*#__PURE__*/React.createElement("li", null, "\u51FA\u73FE", /*#__PURE__*/React.createElement("b", null, "\u6C92\u88AB\u901A\u77E5\u904E\u7684\u65B0\u4F5C\u696D")), /*#__PURE__*/React.createElement("li", null, "\u6709\u5BB6\u9577", /*#__PURE__*/React.createElement("b", null, "\u525B\u7D81\u5B9A"), "\u3001\u9084\u6C92\u6536\u904E\u9019\u4F4D\u5B69\u5B50\u7684\u63D0\u9192"), /*#__PURE__*/React.createElement("li", null, "\u6BCF\u9031", /*#__PURE__*/React.createElement("b", null, "\u661F\u671F\u4E00"), "\u56FA\u5B9A\u56DE\u5831\u4E00\u6B21"), /*#__PURE__*/React.createElement("li", null, "\u672C\u9031\u6709\u4F5C\u696D", /*#__PURE__*/React.createElement("b", null, "\u660E\u5929\u5230\u671F"))), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("h4", null, "\uD83D\uDCCB \u300C\u8AB0\u9084\u6C92\u5B8C\u6210\u300D\u6E05\u55AE\u5217\u8AB0"), /*#__PURE__*/React.createElement("ol", null, /*#__PURE__*/React.createElement("li", null, "\u51FA\u73FE", /*#__PURE__*/React.createElement("b", null, "\u6C92\u88AB\u901A\u77E5\u904E\u7684\u65B0\u4F5C\u696D")), /*#__PURE__*/React.createElement("li", null, "\u6709\u5BB6\u9577", /*#__PURE__*/React.createElement("b", null, "\u525B\u7D81\u5B9A"), "\u3001\u9084\u6C92\u6536\u904E\u9019\u4F4D\u5B69\u5B50\u7684\u63D0\u9192"), /*#__PURE__*/React.createElement("li", null, "\u6BCF\u9031", /*#__PURE__*/React.createElement("b", null, "\u661F\u671F\u4E00"), "\u56FA\u5B9A\u56DE\u5831\u4E00\u6B21"), /*#__PURE__*/React.createElement("li", null, "\u672C\u9031\u6709\u4F5C\u696D", /*#__PURE__*/React.createElement("b", null, "\u660E\u5929\u5230\u671F"))), /*#__PURE__*/React.createElement("p", {
     className: "notify-note"
-  }, "\u540C\u4E00\u500B\u5B69\u5B50\u4E00\u5929\u6700\u591A\u4E00\u5247\u3002\u53EA\u5269\u300C\u53EF\u4EE5\u5148\u9810\u7FD2\u300D\u6642\u4E0D\u767C\u3002"), /*#__PURE__*/React.createElement("h4", null, "\uD83D\uDCE3 \u4E3B\u52D5\u63D0\u9192"), /*#__PURE__*/React.createElement("p", {
+  }, "\u53EA\u5269\u300C\u53EF\u4EE5\u5148\u9810\u7FD2\u300D\u7684\u4E0D\u5217\u3002\u770B\u5B8C\u6309\u300C\u5C31\u7167\u9019\u4EFD\u767C\u51FA\u53BB\u300D\u624D\u6703\u767C\u3002"), /*#__PURE__*/React.createElement("h4", null, "\uD83D\uDCE3 \u4E3B\u52D5\u63D0\u9192"), /*#__PURE__*/React.createElement("p", {
     className: "notify-note"
-  }, "\u4F60\u60F3\u63D0\u9192\u7684\u6642\u5019\u518D\u7528\u3002\u53EF\u4EE5\u53EA\u6311\u4E00\u500B\u5E74\u7D1A\u6216\u5E7E\u4F4D\u5B69\u5B50\uFF0C\u4E5F\u53EF\u4EE5\u9644\u4E00\u53E5\u8A71\uFF08\u4F8B\u5982\u5C0F\u8003\u3001\u88DC\u4EA4\uFF09\u3002 \u5BB6\u9577\u770B\u5230\u7684\u6A19\u984C\u662F\u300C\uD83D\uDCE3 Alan \u8001\u5E2B\u63D0\u9192\u300D\uFF0C\u4E00\u773C\u5C31\u5206\u5F97\u51FA\u4E0D\u662F\u7CFB\u7D71\u81EA\u52D5\u767C\u7684\u3002"), /*#__PURE__*/React.createElement("p", {
-    className: "notify-note"
-  }, /*#__PURE__*/React.createElement("b", null, "\u5169\u908A\u7684\u7D00\u9304\u5B8C\u5168\u5206\u958B"), "\uFF1A\u4F60\u4E3B\u52D5\u767C\u904E\uFF0C\u4E0D\u6703\u8B93\u4ECA\u665A\u7684\u81EA\u52D5\u63D0\u9192\u5C11\u767C\uFF1B\u81EA\u52D5\u767C\u904E\uFF0C\u4E5F\u4E0D\u6703\u64CB\u4F4F\u4F60\u4E3B\u52D5\u767C\u3002"), /*#__PURE__*/React.createElement("h4", null, "\u8A0A\u606F\u9577\u4EC0\u9EBC\u6A23"), /*#__PURE__*/React.createElement("p", {
+  }, "\u4F60\u60F3\u63D0\u9192\u7684\u6642\u5019\u518D\u7528\u3002\u53EF\u4EE5\u53EA\u6311\u4E00\u500B\u5E74\u7D1A\u6216\u5E7E\u4F4D\u5B69\u5B50\uFF0C\u4E5F\u53EF\u4EE5\u9644\u4E00\u53E5\u8A71\uFF08\u4F8B\u5982\u5C0F\u8003\u3001\u88DC\u4EA4\uFF09\u3002 \u53EA\u767C\u7D66\u9084\u6709\u4F5C\u696D\u6C92\u5B8C\u6210\u7684\uFF1B\u5BB6\u9577\u770B\u5230\u7684\u6A19\u984C\u662F\u300C\uD83D\uDCE3 Alan \u8001\u5E2B\u63D0\u9192\u300D\u3002"), /*#__PURE__*/React.createElement("h4", null, "\u8A0A\u606F\u9577\u4EC0\u9EBC\u6A23"), /*#__PURE__*/React.createElement("p", {
     className: "notify-note"
   }, "\u4E09\u5340\uFF1A\u672C\u9031", /*#__PURE__*/React.createElement("b", {
     style: {
@@ -3840,14 +3874,14 @@ function HwResult({
     className: "hwr-result"
   }, /*#__PURE__*/React.createElement("div", {
     className: "hwr-meta"
-  }, "\u4ECA\u5929 ", R.today, mode === 'auto' ? /*#__PURE__*/React.createElement(React.Fragment, null, " \uFF5C \u5B78\u671F\u4F5C\u696D ", R.homeworkCount, " \u4EFD \uFF5C \u4ECA\u665A\u6703\u767C ", sends.length, " \u4F4D") : /*#__PURE__*/React.createElement(React.Fragment, null, " \uFF5C ", R.dryRun ? '預覽' : '已發送', " ", sends.length, " \u4F4D\u5B69\u5B50")), mode === 'auto' && R.homeworkByGrade && /*#__PURE__*/React.createElement("div", {
+  }, "\u4ECA\u5929 ", R.today, mode === 'auto' ? /*#__PURE__*/React.createElement(React.Fragment, null, " \uFF5C \u5B78\u671F\u4F5C\u696D ", R.homeworkCount, " \u4EFD \uFF5C ", R.dryRun ? '清單上' : '已發送', " ", sends.length, " \u4F4D\u5B69\u5B50") : /*#__PURE__*/React.createElement(React.Fragment, null, " \uFF5C ", R.dryRun ? '預覽' : '已發送', " ", sends.length, " \u4F4D\u5B69\u5B50")), mode === 'auto' && R.homeworkByGrade && /*#__PURE__*/React.createElement("div", {
     className: "hwr-grades"
   }, Object.keys(R.homeworkByGrade).sort().map(g => /*#__PURE__*/React.createElement("span", {
     key: g,
     className: 'hwr-grade' + (R.homeworkByGrade[g] ? '' : ' zero')
   }, g.toUpperCase(), /*#__PURE__*/React.createElement("em", null, R.homeworkByGrade[g])))), sends.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "roster-hint"
-  }, mode === 'auto' ? '今晚 18:00 沒有要自動發的。' : '這個對象目前沒有要提醒的（見下方原因）。') : /*#__PURE__*/React.createElement("div", {
+  }, mode === 'auto' ? '目前清單上沒有人（原因見下方）。' : '這個對象目前沒有要提醒的（見下方原因）。') : /*#__PURE__*/React.createElement("div", {
     className: "hwr-list"
   }, sends.map(s => /*#__PURE__*/React.createElement("div", {
     key: s.email,
@@ -3869,7 +3903,7 @@ function HwResult({
     className: "hwr-msg"
   }, s.text) : null))), (R.skippedQuiet || []).length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "hwr-warn soft"
-  }, "\uD83D\uDD15 \u4ECA\u665A\u4E0D\u767C\uFF08\u907F\u514D\u6BCF\u5929\u6D17\u7248\uFF09\uFF1A", R.skippedQuiet.map(x => x.name).join('、'), "\u2014\u2014", R.skippedQuiet[0].why, "\u3002\u8981\u73FE\u5728\u63D0\u9192\u4ED6\u5011\uFF0C\u7528\u4E0B\u9762\u7684\u300C\uD83D\uDCE3 \u4E3B\u52D5\u63D0\u9192\u300D\u3002"), (R.skippedDone || []).length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "\uD83D\uDD15 \u9019\u6B21\u4E0D\u5728\u6E05\u55AE\u4E0A\uFF08\u9019\u6279\u4F5C\u696D\u901A\u77E5\u904E\u4E86\uFF09\uFF1A", R.skippedQuiet.map(x => x.name).join('、'), "\u3002\u8981\u73FE\u5728\u63D0\u9192\u4ED6\u5011\uFF0C\u7528\u4E0B\u9762\u7684\u300C\uD83D\uDCE3 \u4E3B\u52D5\u63D0\u9192\u300D\u3002"), (R.skippedDone || []).length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "hwr-warn soft"
   }, "\uD83C\uDF89 \u90FD\u505A\u5B8C\u4E86\uFF08\u53EA\u5269\u9810\u7FD2\u6216\u5168\u90E8\u5B8C\u6210\uFF09\uFF1A", R.skippedDone.join('、')), (R.noBind || []).length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "hwr-warn"

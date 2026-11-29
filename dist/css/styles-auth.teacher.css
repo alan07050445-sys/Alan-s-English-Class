@@ -1819,8 +1819,19 @@
 .hwr-sec.auto { border-left: 4px solid #1B7A3E; }
 .hwr-sec.manual { border-left: 4px solid #E0A100; }
 .hwr-sec-head { margin-bottom: 10px; }
-.hwr-sec-head b { display: block; font-family: var(--sans); font-size: 15px; font-weight: 800; color: var(--ink); }
-.hwr-sec-head span { display: block; font-family: var(--sans); font-size: 12.5px; color: var(--ink-muted); margin-top: 3px; line-height: 1.6; }
+.hwr-sec-head > b { display: block; font-family: var(--sans); font-size: 15px; font-weight: 800; color: var(--ink); }
+.hwr-sec-head > span { display: block; font-family: var(--sans); font-size: 12.5px; color: var(--ink-muted); margin-top: 3px; line-height: 1.6; }
+/* v750：沒有排成直欄，「要提醒誰／按鈕／附的話」整排擠在同一行 */
+.hwr-sec { display: flex; flex-direction: column; }
+.hwr-sec > * { flex-shrink: 0; }
+.hwr-sec > .notify-label { margin: 12px 0 6px; }
+.hwr-sec > .notify-textarea { width: 100%; box-sizing: border-box; min-height: 96px; }
+.hwr-sec > .notify-picker { margin-top: 8px; }
+.hwr-picked { font-size: 13px; line-height: 1.6; margin-top: 8px; color: var(--ink); }
+.hwr-picked button { margin-left: 8px; padding: 4px 12px; border-radius: 100px; border: 1px solid var(--border); background: var(--bg); font: inherit; font-weight: 700; cursor: pointer; }
+@media (pointer: coarse) { .hwr-sec > .notify-picker-list { max-height: 300px; overscroll-behavior: contain; }}
+/* v750：直式 iPad 右邊說明欄吃掉一半寬度 → 說明排到下面 */
+@media (pointer: coarse) and (max-width: 900px) { .dash-overlay.tdash .notify-wrap { grid-template-columns: minmax(0, 1fr); }}
 .hwr-sec .notify-send.hwr-preview { width: 100%; }
 .lnb-note { background: #FFF6E0; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.6; color: #1F2328; margin-bottom: 14px; padding-bottom: 8px; }
 

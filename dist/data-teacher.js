@@ -4502,7 +4502,8 @@ async function _lineCall(path, method, pass, body) {
   let data = null;
   try { data = await res.json(); } catch (e) {}
   if (!res.ok || !data || !data.ok) {
-    const err = new Error((data && data.error) || ('http_' + res.status));
+    /* v750：提醒那兩條路失敗時原因放在 errors 陣列裡——以前只看 error，畫面只會寫「http_200」 */
+    const err = new Error((data && (data.error || (data.errors || [])[0])) || ('http_' + res.status));
     err.detail = data && data.detail;
     throw err;
   }

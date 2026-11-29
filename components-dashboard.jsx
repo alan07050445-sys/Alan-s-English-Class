@@ -2782,13 +2782,24 @@ function HwRemind() {
   const [mMsg, setMMsg]     = useDash(null);
 
   const students = roster.filter(s => s.active !== false && String(s.name || '').trim());
-  const grades = Array.from(new Set(students.map(s => String(s.grade || '').toLowerCase()).filter(Boolean))).sort();
+  /* v750：名單的 grade 欄常常空著——跟 Worker 一樣以學號為準，名單只當備援 */
+  const gradeOfS = (s) => String((window.gradeFromEmail && window.gradeFromEmail(s.email)) || s.grade || '').toLowerCase();
+  const grades = Array.from(new Set(students.map(gradeOfS).filter(Boolean))).sort();
   const nameOf = (em) => (students.find(s => String(s.email).toLowerCase() === String(em).toLowerCase()) || {}).name || em;
   const errText = (e) => e.message === 'unauthorized' ? '管理密碼錯誤'
     : e.message === 'no_firebase_sa' ? 'Firebase 服務金鑰還沒設定'
     : String(e.message || '').indexOf('no_access_token') >= 0 ? 'Firebase 金鑰無效或權限不足，請重新產生金鑰'
     : e.message === 'not_found' ? 'Worker 還是舊版——請先到 Cloudflare 貼上新的 line-notify-worker.js'
     : (e.message || '執行失敗');
+  /* 發完要老實講：有人沒發成功就不能只顯示綠色的「已發送」 */
+  const sentMsg = (R) => {
+    const list = R.sends || [];
+    const lines = list.reduce((a, x) => a + (x.to || 0), 0);
+    const bad = (R.errors || []).filter(x => String(x).indexOf('push_failed') === 0).length;
+    if (bad) return { type: 'err', text: `⚠️ ${bad} 位沒有發成功（原因在下面），其他 ${Math.max(0, list.length - bad)} 位已發送` };
+    if (!list.length) return { type: 'ok', text: '這次沒有人需要提醒，什麼都沒發。' };
+    return { type: 'ok', text: `✅ 已發送：${list.length} 位孩子、共 ${lines} 個 LINE` };
+  };
   const usePass = () => { const p = pass.trim(); if (p) { try { localStorage.setItem('lineAdminPass', p); } catch (e) {} } return p; };
 
   const previewAuto = async () => {
@@ -2806,13 +2817,15 @@ function HwRemind() {
   const sendAuto = async () => {
     const p = usePass();
     if (!p) { setAMsg({ type: 'err', text: '請先輸入管理密碼' }); return; }
-    const n = (aRes && (aRes.sent || []).length) || 0;
-    if (!confirm(`確定現在發出去嗎？\n\n會傳給 ${n} 位家長，內容就是上面預覽的那些。`)) return;
+    /* 🔴 v750：Worker 回的是 sends，這裡以前讀 sent——這顆按鈕從 v514 起一次都沒出現過 */
+    const list = (aRes && aRes.sends) || [];
+    if (!list.length) return;
+    if (!confirm(`確定現在發出去嗎？\n\n會傳給 ${list.length} 位孩子的家長：${list.map(x => x.name || x.email).join('、')}\n內容就是下面預覽的那些。`)) return;
     setASendBusy(true); setAMsg(null);
     try {
       const d = await window.lineRunReminders(false, p);
       setARes(d);
-      setAMsg({ type: 'ok', text: `✅ 發出去了：${(d.sent || []).length} 位家長` });
+      setAMsg(sentMsg(d));
     } catch (e) { setAMsg({ type: 'err', text: '⚠️ ' + errText(e) }); }
     setASendBusy(false);
   };
@@ -2829,19 +2842,27 @@ function HwRemind() {
   const tgtLabel = target === 'all' ? '所有已綁定的家長'
     : target === 'grade' ? (grade ? grade.toUpperCase() + ' 的家長' : '（還沒選年級）')
     : (picked.length ? picked.map(nameOf).join('、') + ' 的家長' : '（還沒選孩子）');
+  /* v750：改了對象或附的話，舊的預覽就不算數了 */
+  const mKey = JSON.stringify([target, grade, picked, note]);
+  const mKeyRef = React.useRef(mKey);
+  useDashE(() => { mKeyRef.current = mKey; setMRes(null); setMMsg(null); }, [mKey]);
   const runManual = async (dry) => {
+    if (mBusy) return;
     const p = usePass();
     if (!p) { setMMsg({ type: 'err', text: '請先輸入管理密碼' }); return; }
     if (target === 'grade' && !grade) { setMMsg({ type: 'err', text: '請先選一個年級' }); return; }
     if (target === 'students' && !picked.length) { setMMsg({ type: 'err', text: '請先選至少一位孩子' }); return; }
     const tgt = target === 'all' ? { type: 'all' } : target === 'grade' ? { type: 'grade', grade } : { type: 'students', emails: picked };
     if (!dry && !confirm(`確定現在發送主動提醒給「${tgtLabel}」嗎？\n\n只會發給還有作業沒完成的孩子的家長。${note.trim() ? '\n\n附上的話：' + note.trim().slice(0, 60) : ''}`)) return;
-    setMBusy(true); setMMsg(null); setMRes(null);
+    const asked = mKey;
+    setMBusy(dry ? 'preview' : 'send'); setMMsg(null); setMRes(null);
     try {
       const R = await window.lineManual(tgt, note.trim(), dry, p);
-      setMRes(R);
-      const lines = (R.sends || []).reduce((a, x) => a + (x.to || 0), 0);
-      setMMsg({ type: 'ok', text: dry ? '✅ 預覽完成（還沒發出去）' : `✅ 已發送：${R.sends.length} 位孩子、共 ${lines} 個 LINE` });
+      // 預覽還在跑的時候他又改了 → 這份預覽丟掉；真的發出去的結果一定要顯示
+      if (!(dry && mKeyRef.current !== asked)) {
+        setMRes(R);
+        setMMsg(dry ? { type: 'ok', text: '✅ 預覽完成（還沒發出去）' } : sentMsg(R));
+      }
     } catch (e) { setMMsg({ type: 'err', text: '⚠️ ' + errText(e) }); }
     setMBusy(false);
   };
@@ -2865,9 +2886,9 @@ function HwRemind() {
           <button className="notify-send hwr-preview" onClick={previewAuto} disabled={aBusy}>
             {aBusy ? '讀取中…' : '🔍 看現在誰還沒完成'}
           </button>
-          {aRes && (aRes.sent || []).length > 0 && (
+          {aRes && aRes.dryRun && (aRes.sends || []).length > 0 && (
             <button className="notify-send hwr-sendnow" onClick={sendAuto} disabled={aSendBusy} style={{ marginTop: 8 }}>
-              {aSendBusy ? '發送中…' : `📤 就照這份發出去（${(aRes.sent || []).length} 位家長）`}
+              {aSendBusy ? '發送中…' : `📤 就照這份發出去（${aRes.sends.length} 位孩子的家長）`}
             </button>
           )}
           <button className="notify-send hwr-preview" onClick={loadLogs} disabled={lBusy} style={{ marginTop: 8 }}>
@@ -2879,10 +2900,10 @@ function HwRemind() {
             <div className="hwlog">
               <div className="hwlog-note">
                 LINE 官方帳號後台的聊天室<b>不會</b>顯示系統推播（那裡只留你手動打的、和家長傳進來的），
-                所以要看系統發了什麼，看這裡。
+                所以要看系統發了什麼，看這裡。（下面「📣 主動提醒」發的不在這份紀錄裡。）
               </div>
               {logs.length === 0
-                ? <div className="hwlog-empty">還沒有紀錄。今天 18:00 跑過之後就會出現（也要先把新版 Worker 貼上去）。</div>
+                ? <div className="hwlog-empty">還沒有紀錄。按「就照這份發出去」之後會出現在這裡。</div>
                 : logs.map((r, i) => {
                     const when = (() => { try { return new Date(r.at).toLocaleString('zh-TW', { hour12: false }); } catch (e) { return r.at; } })();
                     const open = !!lOpen[i];
@@ -2891,7 +2912,7 @@ function HwRemind() {
                         <button className="hwlog-head" onClick={() => setLOpen(o => ({ ...o, [i]: !o[i] }))}>
                           <span className="hwlog-chev">{open ? '▾' : '▸'}</span>
                           <b>{when}</b>
-                          <span className="hwlog-tag">{r.how === 'manual' ? '手動跑的' : '每天 18:00'}</span>
+                          <span className="hwlog-tag">{r.how === 'manual' ? '照清單發的' : '每天 18:00（舊）'}</span>
                           <span className="hwlog-n">發出 {(r.sends || []).length} 位</span>
                           <span className="hwlog-sub">全部做完 {r.allDone} · 已通知過 {r.quiet} · 家長沒綁 {r.noBind}</span>
                         </button>
@@ -2924,7 +2945,7 @@ function HwRemind() {
         <section className="hwr-sec manual">
           <div className="hwr-sec-head">
             <b>📣 主動提醒</b>
-            <span>老師自己決定現在提醒誰。標題是「Alan 老師提醒」，跟自動提醒分開，互不影響。</span>
+            <span>老師自己決定現在提醒誰。標題是「Alan 老師提醒」，跟上面那份清單分開記。</span>
           </div>
 
           <label className="notify-label">要提醒誰</label>
@@ -2939,12 +2960,16 @@ function HwRemind() {
                 : grades.map(g => <button key={g} className={`notify-chip${grade === g ? ' on' : ''}`} onClick={() => setGrade(g)}>{g.toUpperCase()}</button>)}
             </div>
           )}
+          {target === 'students' && picked.length > 0 && (
+            <div className="hwr-picked">已選 <b>{picked.length}</b> 位：{picked.map(nameOf).join('、')}
+              <button type="button" onClick={() => setPicked([])}>全部取消</button></div>
+          )}
           {target === 'students' && (
             <div className="notify-picker notify-picker-list">
               {students.map(s => {
                 const on = picked.includes(s.email);
                 return <button key={s.email} className={`notify-chip${on ? ' on' : ''}`}
-                  onClick={() => setPicked(on ? picked.filter(e => e !== s.email) : [...picked, s.email])}>{s.name}<em>{(s.grade || '').toUpperCase()}</em></button>;
+                  onClick={() => setPicked(on ? picked.filter(e => e !== s.email) : [...picked, s.email])}>{s.name}<em>{gradeOfS(s).toUpperCase()}</em></button>;
               })}
             </div>
           )}
@@ -2956,8 +2981,8 @@ function HwRemind() {
           <div className="notify-count">{note.length} / 200</div>
 
           <div className="hwr-btns">
-            <button className="notify-send hwr-preview" onClick={() => runManual(true)} disabled={mBusy}>{mBusy ? '處理中…' : '🔍 預覽'}</button>
-            <button className="notify-send" onClick={() => runManual(false)} disabled={mBusy}>📤 發送主動提醒</button>
+            <button className="notify-send hwr-preview" onClick={() => runManual(true)} disabled={!!mBusy}>{mBusy === 'preview' ? '預覽中…' : '🔍 預覽'}</button>
+            <button className="notify-send" onClick={() => runManual(false)} disabled={!!mBusy}>{mBusy === 'send' ? '發送中…' : '📤 發送主動提醒'}</button>
           </div>
           {mMsg && <div className={`notify-msg ${mMsg.type}`}>{mMsg.text}</div>}
           {mRes && <HwResult R={mRes} mode="manual" nameOf={nameOf} />}
@@ -2965,21 +2990,20 @@ function HwRemind() {
       </div>
 
       <aside className="notify-side">
-        <h4>📋 作業提醒紀錄（v514 起只有手動發的）</h4>
+        <h4>📋 「誰還沒完成」清單列誰</h4>
         <ol>
           <li>出現<b>沒被通知過的新作業</b></li>
           <li>有家長<b>剛綁定</b>、還沒收過這位孩子的提醒</li>
           <li>每週<b>星期一</b>固定回報一次</li>
           <li>本週有作業<b>明天到期</b></li>
         </ol>
-        <p className="notify-note">同一個孩子一天最多一則。只剩「可以先預習」時不發。</p>
+        <p className="notify-note">只剩「可以先預習」的不列。看完按「就照這份發出去」才會發。</p>
 
         <h4>📣 主動提醒</h4>
         <p className="notify-note">
           你想提醒的時候再用。可以只挑一個年級或幾位孩子，也可以附一句話（例如小考、補交）。
-          家長看到的標題是「📣 Alan 老師提醒」，一眼就分得出不是系統自動發的。
+          只發給還有作業沒完成的；家長看到的標題是「📣 Alan 老師提醒」。
         </p>
-        <p className="notify-note"><b>兩邊的紀錄完全分開</b>：你主動發過，不會讓今晚的自動提醒少發；自動發過，也不會擋住你主動發。</p>
 
         <h4>訊息長什麼樣</h4>
         <p className="notify-note">
@@ -2999,7 +3023,7 @@ function HwResult({ R, mode, nameOf }) {
     <div className="hwr-result">
       <div className="hwr-meta">
         今天 {R.today}
-        {mode === 'auto' ? <> ｜ 學期作業 {R.homeworkCount} 份 ｜ 今晚會發 {sends.length} 位</> : <> ｜ {R.dryRun ? '預覽' : '已發送'} {sends.length} 位孩子</>}
+        {mode === 'auto' ? <> ｜ 學期作業 {R.homeworkCount} 份 ｜ {R.dryRun ? '清單上' : '已發送'} {sends.length} 位孩子</> : <> ｜ {R.dryRun ? '預覽' : '已發送'} {sends.length} 位孩子</>}
       </div>
       {mode === 'auto' && R.homeworkByGrade && (
         <div className="hwr-grades">
@@ -3009,7 +3033,7 @@ function HwResult({ R, mode, nameOf }) {
         </div>
       )}
       {sends.length === 0
-        ? <div className="roster-hint">{mode === 'auto' ? '今晚 18:00 沒有要自動發的。' : '這個對象目前沒有要提醒的（見下方原因）。'}</div>
+        ? <div className="roster-hint">{mode === 'auto' ? '目前清單上沒有人（原因見下方）。' : '這個對象目前沒有要提醒的（見下方原因）。'}</div>
         : (
           <div className="hwr-list">
             {sends.map(s => (
@@ -3032,7 +3056,7 @@ function HwResult({ R, mode, nameOf }) {
           </div>
         )}
       {(R.skippedQuiet || []).length > 0 && (
-        <div className="hwr-warn soft">🔕 今晚不發（避免每天洗版）：{R.skippedQuiet.map(x => x.name).join('、')}——{R.skippedQuiet[0].why}。要現在提醒他們，用下面的「📣 主動提醒」。</div>
+        <div className="hwr-warn soft">🔕 這次不在清單上（這批作業通知過了）：{R.skippedQuiet.map(x => x.name).join('、')}。要現在提醒他們，用下面的「📣 主動提醒」。</div>
       )}
       {(R.skippedDone || []).length > 0 && (
         <div className="hwr-warn soft">🎉 都做完了（只剩預習或全部完成）：{R.skippedDone.join('、')}</div>
