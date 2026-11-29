@@ -82,6 +82,15 @@ ok('⭐ 加了字尾還是歸在同一組（QM_TYPE_WORDS 要補，不然會自�
 ok('⭐ 順手修掉：短文填空本來也會落單（只剝掉「填空」，剩下「短文」）',
    keyOf(g) === keyOf(g + ' · 短文填空'));
 
+console.log('\n【v747】複習也能出 AI 造句批改');
+ok('⭐ 複習視窗清單有造句', /\['writing',\s*'✍️ AI 造句批改（一份最多 5 題）', false\]/.test(review));
+ok('預設勾起來（跟一鍵出單字一樣）', /useS\(\[[^\]]*'writing'[^\]]*\]\)/.test(review));
+const wrUnits = made(['writing']);
+ok('⭐ 勾了真的建出造句單元，每個字一題',
+   wrUnits.length === 1 && wrUnits[0].type === 'writing-practice'
+   && wrUnits[0].writingPrompts.map(p => p.word).join() === WORDS.map(w => w.term).join());
+ok('取消勾選就不建', !made(['quiz']).some(i => i.type === 'writing-practice'));
+
 console.log('\n【5】失敗不可以默默消失');
 ok('⭐ 短文／字義選擇失敗時會告訴老師，不是悄悄少一個單元',
    /這次沒出來（AI 回得不乾淨）/.test(review) && !/\.catch\(\(\) => null\)/.test(review));

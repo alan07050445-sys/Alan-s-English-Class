@@ -2469,7 +2469,7 @@ function ReviewGroupModal({
   var curIx = (weekChoices || []).findIndex(c => c.id === curWeekId);
   var defWeek = (weekChoices || [])[curIx + 2] || (weekChoices || [])[curIx + 1] || later[0] || null;
   var [week, setWeek] = useS(defWeek ? defWeek.id : '');
-  var [kinds, setKinds] = useS(['quiz', 'fillblank', 'story', 'sense', 'def-match', 'spelling']);
+  var [kinds, setKinds] = useS(['quiz', 'fillblank', 'story', 'sense', 'def-match', 'spelling', 'writing']);
   // v469：文法複習要出幾題（跟一鍵出文法同一組題型，只是不重出互動教學）
   var [gN, setGN] = useS({
     nMcq: 6,
@@ -2502,7 +2502,9 @@ function ReviewGroupModal({
         → 改成真的選項，預設不勾；勾了才複製一份過去。
      ② 短文填空出不來——見下面 run() 裡的說明（生出來又被丟掉）。
      ③ 字義選擇（v468 的康橋第一大題）本來就沒有出現在這個清單裡。 */
-  var KINDS = [['quiz', '📝 測驗（新題目）', false], ['fillblank', '✏️ 填空（新句子）', false], ['story', '📖 短文填空（新短文）', false], ['sense', '🔎 字義選擇（康橋第一大題）', false], ['def-match', '🔗 配對連線', false], ['spelling', '🔊 聽寫', false], ['flashcard', '🃏 也放一份單字卡（怕學生忘記）', false]];
+  var KINDS = [['quiz', '📝 測驗（新題目）', false], ['fillblank', '✏️ 填空（新句子）', false], ['story', '📖 短文填空（新短文）', false], ['sense', '🔎 字義選擇（康橋第一大題）', false], ['def-match', '🔗 配對連線', false], ['spelling', '🔊 聽寫', false], ['writing', '✍️ AI 造句批改（一份最多 5 題）', false],
+  // v747
+  ['flashcard', '🃏 也放一份單字卡（怕學生忘記）', false]];
   var toggle = k => setKinds(ks => ks.indexOf(k) >= 0 ? ks.filter(x => x !== k) : ks.concat(k));
   var run = async () => {
     if (!week) {

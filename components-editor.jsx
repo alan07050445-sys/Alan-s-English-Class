@@ -1872,7 +1872,7 @@ function ReviewGroupModal({ open, groupName, catId, items, weekChoices, curWeekI
   const curIx = (weekChoices || []).findIndex(c => c.id === curWeekId);
   const defWeek = (weekChoices || [])[curIx + 2] || (weekChoices || [])[curIx + 1] || later[0] || null;
   const [week, setWeek]   = useS(defWeek ? defWeek.id : '');
-  const [kinds, setKinds] = useS(['quiz', 'fillblank', 'story', 'sense', 'def-match', 'spelling']);
+  const [kinds, setKinds] = useS(['quiz', 'fillblank', 'story', 'sense', 'def-match', 'spelling', 'writing']);
   // v469：文法複習要出幾題（跟一鍵出文法同一組題型，只是不重出互動教學）
   const [gN, setGN] = useS({ nMcq: 6, nFill: 6, nRw: 4, nTr: 3, nEdit: 5, nDiag: 0, nOrd: 0, nTf: 4, nWrite: 0, nCircle: 0, nSort: 0 });
   const [asHw, setAsHw]   = useS(true);
@@ -1900,6 +1900,7 @@ function ReviewGroupModal({ open, groupName, catId, items, weekChoices, curWeekI
     ['sense',      '🔎 字義選擇（康橋第一大題）', false],
     ['def-match',  '🔗 配對連線', false],
     ['spelling',   '🔊 聽寫', false],
+    ['writing',    '✍️ AI 造句批改（一份最多 5 題）', false],   // v747
     ['flashcard',  '🃏 也放一份單字卡（怕學生忘記）', false],
   ];
   const toggle = (k) => setKinds(ks => ks.indexOf(k) >= 0 ? ks.filter(x => x !== k) : ks.concat(k));
