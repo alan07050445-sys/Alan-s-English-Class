@@ -134,6 +134,12 @@ function useGenKeep(kind, {
     }
   };
 }
+/* v752：接回舊的內容時，截止日已經過了就不要照抄（學生一拿到就逾期）——保留視窗剛算好的那一天 */
+function gkDue(due, set) {
+  var d = new Date(),
+    p = n => String(n).padStart(2, '0');
+  if (!due || due >= `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`) set(due || '');
+}
 function GenKeepBar({
   keep
 }) {
@@ -2073,7 +2079,7 @@ function QuickSetModal({
       setMaxQ(d.maxQ);
       setUseAI(d.useAI);
       setAssign(d.assign);
-      setDue(d.due);
+      gkDue(d.due, setDue);
       setWho(d.who || []);
       setKeptImgs(d.images || null);
       setStories(d.stories || []);
@@ -3211,7 +3217,7 @@ function WordStudyModal({
       setNote(d.note || '');
       setPicked(d.picked);
       setAssign(d.assign);
-      setDue(d.due);
+      gkDue(d.due, setDue);
       setWho(d.who || []);
       setRes(d.res);
       setErr('');
@@ -11314,7 +11320,7 @@ function GrammarNotesModal({
       setGrade(d.grade);
       setAiNote(d.aiNote || '');
       setAssign(d.assign);
-      setDue(d.due);
+      gkDue(d.due, setDue);
       setWho(d.who || []);
       setGnMaxQ(d.gnMaxQ);
       setBusy(null);
@@ -13474,7 +13480,7 @@ function ReadingGenModal({
       setBg(d.bg);
       setKeepPassage(d.keepPassage);
       setAssign(d.assign);
-      setDue(d.due);
+      gkDue(d.due, setDue);
       setWho(d.who || []);
       setBusy(null);
       setErr('');

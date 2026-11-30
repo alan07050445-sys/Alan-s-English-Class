@@ -91,6 +91,11 @@ function useGenKeep(kind, { open, has, busy, title, data, apply }) {
     },
   };
 }
+/* v752：接回舊的內容時，截止日已經過了就不要照抄（學生一拿到就逾期）——保留視窗剛算好的那一天 */
+function gkDue(due, set) {
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  if (!due || due >= `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`) set(due || '');
+}
 function GenKeepBar({ keep }) {
   if (!keep.saved.length) return null;
   const when = (t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0');
@@ -1507,7 +1512,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
   const keep = useGenKeep('quickset', { open, has: !!rows, busy: !!busy, title: title.trim(),
     data: { text, title, cat, picked, grade, aiNote, rows, stories, sense, maxQ, useAI, assign, due, who, images: imgMap || null },
     apply: (d) => { setText(d.text); setTitle(d.title); setCat(d.cat); setPicked(d.picked); setGrade(d.grade); setAiNote(d.aiNote || '');
-      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); setDue(d.due); setWho(d.who || []); setKeptImgs(d.images || null);
+      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setKeptImgs(d.images || null);
       setStories(d.stories || []); setSense(d.sense || []); setRows(d.rows); setAiErr(''); } });
   useE(() => {
     if (open) { setText(defaultText || '');   /* v474：連現成的單字也先填好，不用再貼一次 */ setTitle(defaultTitle || '');   /* v454：在同一組再出一份＝名字先填好 */
@@ -2345,7 +2350,7 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
   const keep = useGenKeep('wordstudy', { open, has: !!res, busy: !!busy, title: title.trim() || topic.trim(),
     data: { topic, words, title, cat, grade, note, picked, res, assign, due, who },
     apply: (d) => { setTopic(d.topic); setWords(d.words); setTitle(d.title); setCat(d.cat); setGrade(d.grade); setNote(d.note || '');
-      setPicked(d.picked); setAssign(d.assign); setDue(d.due); setWho(d.who || []); setRes(d.res); setErr(''); } });
+      setPicked(d.picked); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setRes(d.res); setErr(''); } });
   if (!open) return null;
 
   const run = async () => {
@@ -7318,7 +7323,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
     title: title.trim() || (res && res.sheet && res.sheet.topic) || '文法',
     data: { title, text, cat, grade, aiNote, res, assign, due, who, gnMaxQ },
     apply: (d) => { runRef.current++; setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || '');
-      setAssign(d.assign); setDue(d.due); setWho(d.who || []); setGnMaxQ(d.gnMaxQ); setBusy(null); setErr(''); setTab('lesson'); setCiIx(0); setSoIx(0); setRes(d.res); } });
+      setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setGnMaxQ(d.gnMaxQ); setBusy(null); setErr(''); setTab('lesson'); setCiIx(0); setSoIx(0); setRes(d.res); } });
   if (!open) return null;
 
   const addFiles = async (files) => {
@@ -8416,7 +8421,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
   const keep = useGenKeep('reading', { open, has: !!res, busy: !!busy, title: title.trim(),
     data: { title, text, cat, grade, aiNote, res, bg, keepPassage, assign, due, who },
     apply: (d) => { setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || ''); setBg(d.bg);
-      setKeepPassage(d.keepPassage); setAssign(d.assign); setDue(d.due); setWho(d.who || []); setBusy(null); setErr(''); setTab(0); setRes(d.res); } });
+      setKeepPassage(d.keepPassage); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setBusy(null); setErr(''); setTab(0); setRes(d.res); } });
   if (!open) return null;
 
   const kinds = Object.keys(SK).filter(k => skills[k]);

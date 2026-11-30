@@ -3879,6 +3879,8 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
 .save-fail-bar button.ghost { background: transparent; color: #FFD9D9; border: 1px solid rgba(255,255,255,.4); }
 /* v751：開機找回的黃條放上面，才不會跟存檔失敗的紅條疊在一起 */
 .save-fail-bar.recover-bar { bottom: auto; top: 72px; }
+/* v752：視窗開著時提示退到視窗後面——iPad 直式會蓋住「取消／建立」和 ✕（視窗關掉就看得到） */
+body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
 /* v751：出題視窗「上次出好、還沒建立的內容」 */
 .gk-bar { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #FFF3CF; border: 1px solid #E3CE8C;
   display: flex; flex-direction: column; gap: 8px; font-family: var(--sans); text-align: left; }

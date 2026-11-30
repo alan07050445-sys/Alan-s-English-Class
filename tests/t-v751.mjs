@@ -9,7 +9,7 @@ const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++
 const a = app.indexOf('const OUTBOX_KEY'), b = app.indexOf('/* 提示條上的名字');
 const mem = {};
 const ls = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
-const F = new Function('localStorage', app.slice(a, b) + '\nreturn { obxLoad, obxStore, obxUnits, obxTrack, obxConfirm, saveFailAfterOk };')(ls);
+const F = new Function('localStorage', app.slice(a, b) + '\nreturn { obxLoad, obxStore, obxUnits, obxTrack, obxConfirm, saveFailAfterOk, saveFailAfterBad };')(ls);
 const wk = (ids, hw) => ({ w1: { items: { vocab: ids.map(id => ({ id, title: id })) }, homework: hw || {} } });
 
 console.log('\n【留底：一個單元一筆，雲端回覆成功才劃掉】');
@@ -41,6 +41,24 @@ ok('⭐ 同年級別的存檔成功：還掛著，而且不能整份重送', f2 
 ok('那個單元進雲端了才收掉', F.saveFailAfterOk(f2, 'g6', wk(['old', 'other', 'horse'])) === null);
 ok('同一份重送成功就收掉', F.saveFailAfterOk(f, 'g6', fw) === null);
 ok('沒有新單元的改動失敗，之後別的成功了也還要講', F.saveFailAfterOk({ ...f, ids: [] }, 'g6', wk(['old'])).stale === true);
+
+console.log('\n【v752：連續失敗、整週沒存到、舊截止日】');
+/* A 失敗（畫面退回）→ 再建 B 也失敗：B 那一份裡沒有 A */
+const bad1 = F.saveFailAfterBad(null, 'g6', wk(['old', 'A']), 'x', ['A'], 1);
+ok('第一次失敗可以整份重送', bad1.stale === false);
+const bad2 = F.saveFailAfterBad({ ...bad1, stale: true }, 'g6', wk(['old', 'B']), 'x', ['B'], 2);
+ok('⭐ 後面那次沒帶到前面的單元：不給整份重送，兩個都列著', bad2.stale === true && bad2.ids.sort().join() === 'A,B');
+ok('兩次都還沒回覆就一起失敗（後面那份有帶到前面的）：可以重送',
+  F.saveFailAfterBad(bad1, 'g6', wk(['old', 'A', 'B']), 'x', ['A', 'B'], 2).stale === false);
+ok('⭐ 前一次是沒有新單元的改動，之後才送的又失敗：也不給整份重送',
+  F.saveFailAfterBad({ grade: 'g6', ids: [], stale: true }, 'g6', wk(['old']), 'x', [], 3).stale === true);
+ok('別的年級的舊失敗不混進來', F.saveFailAfterBad({ ...bad1, grade: 'g4', stale: true }, 'g6', wk(['B']), 'x', ['B'], 4).ids.join() === 'B');
+const u = F.obxUnits({ w9: { id: 'w9', label: 'Week 9', items: { vocab: [{ id: 'z' }] }, homework: {} } }).get('z');
+ok('⭐ 留底帶著週次資料（整週沒存到才補得回來）', u.week && u.week.label === 'Week 9' && !u.week.items && !u.week.homework);
+ok('補回時週次不在就建回去、順序也存', /w\[wid\] = \{ \.\.\.week, id: wid, items: \{\}, homework: \{\} \}/.test(app) && /window\.saveWeekOrder\(order\);/.test(app));
+ok('⭐ 接回舊內容不照抄過期的截止日', (ed.match(/gkDue\(d\.due, setDue\)/g) || []).length === 4 && !/setDue\(d\.due\)/.test(ed));
+
+ok('⭐ 視窗開著時提示不蓋住取消／建立', /body:has\(\.modal-backdrop\) \.save-fail-bar \{ z-index: 90; \}/.test(rd('styles-tune.css')));
 
 console.log('\n【app.jsx 接線】');
 ok('⭐ 不再有「任何成功就刪掉整份備份」', !/const ok = \(\) => \{[\s\S]{0,200}removeItem\('alan-unsaved-weeks'\)/.test(app));

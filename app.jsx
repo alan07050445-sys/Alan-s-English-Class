@@ -30,8 +30,9 @@ function obxUnits(weeks) {
   const m = new Map();
   Object.keys(weeks || {}).forEach(weekId => {
     const wk = weeks[weekId] || {};
-    Object.keys(wk.items || {}).forEach(cat => (wk.items[cat] || []).forEach(item => {
-      if (item && item.id) m.set(item.id, { weekId, cat, item, hw: (wk.homework || {})[item.id] || null });
+    const { items, homework, ...week } = wk;   // v752：週次本身的資料也留著——那一週沒存進雲端時才補得回來
+    Object.keys(items || {}).forEach(cat => (items[cat] || []).forEach(item => {
+      if (item && item.id) m.set(item.id, { weekId, cat, item, hw: (homework || {})[item.id] || null, week });
     }));
   });
   return m;
@@ -61,6 +62,14 @@ function saveFailAfterOk(f, grade, sent) {
   const left = f.ids.filter(id => !b.has(id));
   if (f.ids.length && !left.length) return null;
   return { ...f, ids: left, stale: true };
+}
+/* v752：又失敗一次。前一次失敗之後才送出的這一份，裡面沒有前一次的改動（雲端拒絕後畫面已經退回）——
+   整份重送只救得回後面這次，提示卻會收掉。所以這種情況不給「再存一次」，改用「補回」。 */
+function saveFailAfterBad(f, grade, sent, msg, ids, at) {
+  const old = (f && f.grade === grade) ? f : null;
+  const all = Array.from(new Set((old ? old.ids : []).concat(ids || [])));
+  const b = obxUnits(sent);
+  return { grade, msg, at, weeks: sent, ids: all, stale: !!(old && old.stale) || all.some(id => !b.has(id)) };
 }
 /* 視窗裡出好、還沒按建立的題目（components-editor.jsx 的 useGenKeep 寫的） */
 const GEN_KIND_ZH = { quickset: '一鍵出單字', grgen: '出時態題目', wordstudy: '一鍵出 Word Study',
@@ -784,8 +793,7 @@ function App() {
   const [saveFail, setSaveFail] = useAppState(null);   // { grade, msg, at, weeks, ids, stale }
   const markSaveFail = (g, w, e, ids) => {
     const msg = (e && e.message) || String(e || '存檔失敗');
-    setSaveFail(f => ({ grade: g, msg, at: Date.now(), weeks: w, stale: false,
-      ids: Array.from(new Set(((f && f.grade === g) ? f.ids : []).concat(ids || []))) }));
+    setSaveFail(f => saveFailAfterBad(f, g, w, msg, ids, Date.now()));
   };
   /* 🔴 v486（Alan 截到聯絡簿整排都是 qs1791348746400sp 這種亂碼）：
      那些是「幽靈作業」——單元早就刪了，week.homework 裡那一筆 id 還留著。
@@ -912,21 +920,40 @@ function App() {
     return () => clearTimeout(t);
   }, [savedAt]);
 
-  /* v751：把留底的單元補回目前的內容（只加不刪）。回傳 { added, gone } 或 null（雲端還沒好）。 */
+  /* v751：把留底的單元補回目前的內容（只加不刪）。回傳 { added, gone, made } 或 null（雲端還沒好）。
+     v752：連那一週都沒存進雲端時，用留底的週次資料把那一週一起補回來。 */
   const restoreUnits = (entries) => {
     const w = JSON.parse(JSON.stringify(weeksRef.current));
     const have = obxUnits(w);
+    const made = [];
     let added = 0, gone = 0;
-    entries.forEach(({ weekId: wid, cat, item, hw }) => {
+    entries.forEach(({ weekId: wid, cat, item, hw, week }) => {
       if (have.has(item.id)) return;
-      if (!w[wid]) { gone++; return; }
+      if (!w[wid]) {
+        if (!week) { gone++; return; }
+        w[wid] = { ...week, id: wid, items: {}, homework: {} };
+        made.push(wid);
+      }
       w[wid].items = w[wid].items || {};
       w[wid].items[cat] = (w[wid].items[cat] || []).concat([item]);
       if (hw) { w[wid].homework = w[wid].homework || {}; w[wid].homework[item.id] = hw; }
       added++;
     });
-    if (added) { if (!saveWeeksSafe(w)) return null; setWeeks(w); }
-    return { added, gone };
+    if (added) {
+      if (!saveWeeksSafe(w)) return null;
+      setWeeks(w);
+      if (made.length) {
+        const order = weekOrder.slice();       // 插回照編號的位置，原本的順序不動
+        made.sort().forEach(id => {
+          if (order.indexOf(id) >= 0) return;
+          const at = order.findIndex(x => x > id);
+          order.splice(at < 0 ? order.length : at, 0, id);
+        });
+        setWeekOrder(order);
+        window.saveWeekOrder(order);
+      }
+    }
+    return { added, gone, made: made.length };
   };
 
   /* v637 ④：存檔還在送、存檔失敗還沒處理、編輯器開著、或出題視窗裡有還沒建立的內容——
@@ -989,7 +1016,7 @@ function App() {
     const r = restoreUnits(recoverInfo.missing);
     if (!r) return;
     setRecoverInfo(x => (x && (x.drafts.length || x.gen.length)) ? { ...x, missing: [] } : null);
-    showToast(`補回 ${r.added} 個沒存到的單元${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
+    showToast(`補回 ${r.added} 個沒存到的單元${r.made ? `（連同 ${r.made} 個週次）` : ''}${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
   };
   const dropMissing = () => {
     if (!recoverInfo || !recoverInfo.missing.length) return;
@@ -4002,7 +4029,8 @@ function App() {
                   {held.length > 0 && <>　{held.length} 個單元已留底在這台裝置（{obxNames(held)}）。</>}
                   {keepFailed && <>　⚠ 這台瀏覽器空間不夠，沒辦法留底——先不要關掉這個頁面。</>}
                   {!here && <>　切回 {gName} 才能再存。</>}
-                  {here && saveFail.stale && !held.length && <>　之後的存檔有成功，但請檢查那一次的改動，沒看到就再做一次。</>}
+                  {here && saveFail.stale && <>　如果還改過別的地方，請檢查一下，沒看到就再做一次。</>}
+                  {pendingN > 0 && syncSlow && <>　⚠ 另外還有內容在等雲端回應，先不要關掉這個頁面。</>}
                 </span>
                 {here && !saveFail.stale && <button onClick={() => { if (saveWeeksSafe(saveFail.weeks)) setSaveFail(null); }}>再存一次</button>}
                 {here && saveFail.stale && held.length > 0 && <button onClick={() => { const r = restoreUnits(held); if (r) { setSaveFail(null); showToast(`補回 ${r.added} 個單元`); } }}>補回 {held.length} 個單元</button>}

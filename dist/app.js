@@ -46,12 +46,18 @@ function obxUnits(weeks) {
   var m = new Map();
   Object.keys(weeks || {}).forEach(weekId => {
     var wk = weeks[weekId] || {};
-    Object.keys(wk.items || {}).forEach(cat => (wk.items[cat] || []).forEach(item => {
+    var {
+      items,
+      homework,
+      ...week
+    } = wk; // v752：週次本身的資料也留著——那一週沒存進雲端時才補得回來
+    Object.keys(items || {}).forEach(cat => (items[cat] || []).forEach(item => {
       if (item && item.id) m.set(item.id, {
         weekId,
         cat,
         item,
-        hw: (wk.homework || {})[item.id] || null
+        hw: (homework || {})[item.id] || null,
+        week
       });
     }));
   });
@@ -96,6 +102,21 @@ function saveFailAfterOk(f, grade, sent) {
     ...f,
     ids: left,
     stale: true
+  };
+}
+/* v752：又失敗一次。前一次失敗之後才送出的這一份，裡面沒有前一次的改動（雲端拒絕後畫面已經退回）——
+   整份重送只救得回後面這次，提示卻會收掉。所以這種情況不給「再存一次」，改用「補回」。 */
+function saveFailAfterBad(f, grade, sent, msg, ids, at) {
+  var old = f && f.grade === grade ? f : null;
+  var all = Array.from(new Set((old ? old.ids : []).concat(ids || [])));
+  var b = obxUnits(sent);
+  return {
+    grade,
+    msg,
+    at,
+    weeks: sent,
+    ids: all,
+    stale: !!(old && old.stale) || all.some(id => !b.has(id))
   };
 }
 /* 視窗裡出好、還沒按建立的題目（components-editor.jsx 的 useGenKeep 寫的） */
@@ -1105,14 +1126,7 @@ function App() {
   var [saveFail, setSaveFail] = useAppState(null); // { grade, msg, at, weeks, ids, stale }
   var markSaveFail = (g, w, e, ids) => {
     var msg = e && e.message || String(e || '存檔失敗');
-    setSaveFail(f => ({
-      grade: g,
-      msg,
-      at: Date.now(),
-      weeks: w,
-      stale: false,
-      ids: Array.from(new Set((f && f.grade === g ? f.ids : []).concat(ids || [])))
-    }));
+    setSaveFail(f => saveFailAfterBad(f, g, w, msg, ids, Date.now()));
   };
   /* 🔴 v486（Alan 截到聯絡簿整排都是 qs1791348746400sp 這種亂碼）：
      那些是「幽靈作業」——單元早就刪了，week.homework 裡那一筆 id 還留著。
@@ -1271,22 +1285,34 @@ function App() {
     return () => clearTimeout(t);
   }, [savedAt]);
 
-  /* v751：把留底的單元補回目前的內容（只加不刪）。回傳 { added, gone } 或 null（雲端還沒好）。 */
+  /* v751：把留底的單元補回目前的內容（只加不刪）。回傳 { added, gone, made } 或 null（雲端還沒好）。
+     v752：連那一週都沒存進雲端時，用留底的週次資料把那一週一起補回來。 */
   var restoreUnits = entries => {
     var w = JSON.parse(JSON.stringify(weeksRef.current));
     var have = obxUnits(w);
+    var made = [];
     var added = 0,
       gone = 0;
     entries.forEach(({
       weekId: wid,
       cat,
       item,
-      hw
+      hw,
+      week
     }) => {
       if (have.has(item.id)) return;
       if (!w[wid]) {
-        gone++;
-        return;
+        if (!week) {
+          gone++;
+          return;
+        }
+        w[wid] = {
+          ...week,
+          id: wid,
+          items: {},
+          homework: {}
+        };
+        made.push(wid);
       }
       w[wid].items = w[wid].items || {};
       w[wid].items[cat] = (w[wid].items[cat] || []).concat([item]);
@@ -1299,10 +1325,21 @@ function App() {
     if (added) {
       if (!saveWeeksSafe(w)) return null;
       setWeeks(w);
+      if (made.length) {
+        var order = weekOrder.slice(); // 插回照編號的位置，原本的順序不動
+        made.sort().forEach(id => {
+          if (order.indexOf(id) >= 0) return;
+          var at = order.findIndex(x => x > id);
+          order.splice(at < 0 ? order.length : at, 0, id);
+        });
+        setWeekOrder(order);
+        window.saveWeekOrder(order);
+      }
     }
     return {
       added,
-      gone
+      gone,
+      made: made.length
     };
   };
 
@@ -1383,7 +1420,7 @@ function App() {
       ...x,
       missing: []
     } : null);
-    showToast(`補回 ${r.added} 個沒存到的單元${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
+    showToast(`補回 ${r.added} 個沒存到的單元${r.made ? `（連同 ${r.made} 個週次）` : ''}${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
   };
   var dropMissing = () => {
     if (!recoverInfo || !recoverInfo.missing.length) return;
@@ -5441,7 +5478,7 @@ function App() {
     var gName = String(saveFail.grade || '').toUpperCase();
     return /*#__PURE__*/React.createElement("div", {
       className: "save-fail-bar"
-    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 ", here ? '剛剛那次變更' : `${gName} 的一次變更`, "\u6C92\u6709\u5B58\u9032\u96F2\u7AEF"), "\uFF1A", saveFail.msg, held.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000", held.length, " \u500B\u55AE\u5143\u5DF2\u7559\u5E95\u5728\u9019\u53F0\u88DD\u7F6E\uFF08", obxNames(held), "\uFF09\u3002"), keepFailed && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u26A0 \u9019\u53F0\u700F\u89BD\u5668\u7A7A\u9593\u4E0D\u5920\uFF0C\u6C92\u8FA6\u6CD5\u7559\u5E95\u2014\u2014\u5148\u4E0D\u8981\u95DC\u6389\u9019\u500B\u9801\u9762\u3002"), !here && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u5207\u56DE ", gName, " \u624D\u80FD\u518D\u5B58\u3002"), here && saveFail.stale && !held.length && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u4E4B\u5F8C\u7684\u5B58\u6A94\u6709\u6210\u529F\uFF0C\u4F46\u8ACB\u6AA2\u67E5\u90A3\u4E00\u6B21\u7684\u6539\u52D5\uFF0C\u6C92\u770B\u5230\u5C31\u518D\u505A\u4E00\u6B21\u3002")), here && !saveFail.stale && /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 ", here ? '剛剛那次變更' : `${gName} 的一次變更`, "\u6C92\u6709\u5B58\u9032\u96F2\u7AEF"), "\uFF1A", saveFail.msg, held.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000", held.length, " \u500B\u55AE\u5143\u5DF2\u7559\u5E95\u5728\u9019\u53F0\u88DD\u7F6E\uFF08", obxNames(held), "\uFF09\u3002"), keepFailed && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u26A0 \u9019\u53F0\u700F\u89BD\u5668\u7A7A\u9593\u4E0D\u5920\uFF0C\u6C92\u8FA6\u6CD5\u7559\u5E95\u2014\u2014\u5148\u4E0D\u8981\u95DC\u6389\u9019\u500B\u9801\u9762\u3002"), !here && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u5207\u56DE ", gName, " \u624D\u80FD\u518D\u5B58\u3002"), here && saveFail.stale && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u5982\u679C\u9084\u6539\u904E\u5225\u7684\u5730\u65B9\uFF0C\u8ACB\u6AA2\u67E5\u4E00\u4E0B\uFF0C\u6C92\u770B\u5230\u5C31\u518D\u505A\u4E00\u6B21\u3002"), pendingN > 0 && syncSlow && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u26A0 \u53E6\u5916\u9084\u6709\u5167\u5BB9\u5728\u7B49\u96F2\u7AEF\u56DE\u61C9\uFF0C\u5148\u4E0D\u8981\u95DC\u6389\u9019\u500B\u9801\u9762\u3002")), here && !saveFail.stale && /*#__PURE__*/React.createElement("button", {
       onClick: () => {
         if (saveWeeksSafe(saveFail.weeks)) setSaveFail(null);
       }
