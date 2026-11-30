@@ -233,6 +233,15 @@ const MX_HAT_ART = {
       <rect x="14.3" y="-2.7" width="2" height="1.2" rx="0.5" fill="#A16C3E"/>
     </g>
   ),
+  /* v753 🎄 聖誕帽：節慶期間沒戴帽子的夥伴自動戴上（不是商品、不改存檔） */
+  hat_santa: (
+    <g className="mx-hat">
+      <path d="M2.4,0.2 C3.2,-4.8 6.6,-8.2 10.8,-8 C14.6,-7.8 17.4,-5.4 18.4,-2 L15.6,-2.4 C15.2,-3.8 14.4,-4.6 13.6,-4.8 L15.6,0.2 Z" fill="#C93A31" stroke={OUTLINE} strokeWidth="0.6" strokeLinejoin="round"/>
+      <path d="M5,-1.4 C5.6,-4.4 7.6,-6.4 10.4,-6.8" fill="none" stroke="#EA6A5E" strokeWidth="1.1" strokeLinecap="round"/>
+      <rect x="1.2" y="-1.4" width="15.6" height="2.8" rx="1.4" fill="#FBF6EA" stroke={OUTLINE} strokeWidth="0.5"/>
+      <circle cx="18.2" cy="-1.4" r="1.9" fill="#FBF6EA" stroke={OUTLINE} strokeWidth="0.5"/>
+    </g>
+  ),
   hat_star: (                                  /* 星星髮箍：星星大很多 */
     <g className="mx-hat">
       <rect x="0.8" y="-1.6" width="16.4" height="2.6" rx="1.1" fill={OUTLINE}/>
@@ -255,6 +264,12 @@ function mxFitHat(fit, key) {
   const ov = (fit && fit.hats && fit.hats[key]) || null;
   if (!ov) return base;
   return { x: ov.x != null ? ov.x : base.x, y: ov.y != null ? ov.y : base.y, s: ov.s != null ? ov.s : base.s };
+}
+/* v753：聖誕期間「沒戴帽子」就補一頂聖誕帽。自己買的帽子照戴；穿整套造型時不加。
+   只改畫出來的樣子，wear 那份資料一個字都沒動，過完節自己回來。 */
+function mxFestHat(hat, cos) {
+  const none = !hat || hat === 'none';
+  return none && !cos && window.festIs && window.festIs('xmas') ? 'hat_santa' : hat;
 }
 function MxHat({ id, fit }) {
   const key = id === 'party' ? 'hat_party' : id === 'crown' ? 'hat_crown' : id;
@@ -1826,7 +1841,7 @@ function MascotLayer() {
               萬聖節期間一律不戴帽子也不掛配件。
               ⚠ 只是**畫的時候不畫**——wear 這份資料一個字都沒動，
                 所以 11/01 之後他原本戴的那頂帽子會自己回來。 */}
-          <Art hat={(hwOn || bat) ? 'none' : (wear.hat || 'none')} cos={wear.costume || ''}
+          <Art hat={mxFestHat((hwOn || bat) ? 'none' : (wear.hat || 'none'), wear.costume)} cos={wear.costume || ''}
                acc={(hwOn || bat) ? '' : wear.item} bat={bat}/>
           {/* v407：衝刺的速度線。放在 .mx-body 裡面所以會跟著 scaleX(dir) 一起翻面，
               永遠留在「牠的身後」，不用另外算方向。 */}

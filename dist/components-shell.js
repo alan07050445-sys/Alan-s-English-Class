@@ -1142,7 +1142,7 @@ function GradeSelector({
   }, window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
     className: "fest-ribbon",
     "aria-hidden": "true"
-  }, /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement(FestSnow, null), /*#__PURE__*/React.createElement("div", {
     className: "gs-decor",
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("span", {
@@ -1171,7 +1171,7 @@ function GradeSelector({
     src: "icon.svg",
     alt: "Alan's English Class",
     className: "grade-sel-logo-img"
-  }), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement(FestGreet, null), /*#__PURE__*/React.createElement("div", {
     className: "gs-kicker"
   }, "Alan\u2019s English Class"), /*#__PURE__*/React.createElement("h1", {
     className: "grade-sel-title"
@@ -1360,7 +1360,7 @@ function StarBurst({
   var cy = typeof window !== 'undefined' ? window.innerHeight * 0.38 : 150;
 
   // Generate star data once (random, no memo needed — rendered once then removed)
-  var EMOJIS = window.festIs && window.festIs('hw') ? ['🎃', '🎃', '🦇', '👻', '🎃', '✨'] : ['⭐', '✨', '🌟', '💫', '⭐', '🌟'];
+  var EMOJIS = window.festIs && window.festIs('hw') ? ['🎃', '🎃', '🦇', '👻', '🎃', '✨'] : window.festIs && window.festIs('xmas') ? ['⭐', '🎄', '❄️', '🎁', '⭐', '✨'] : ['⭐', '✨', '🌟', '💫', '⭐', '🌟'];
   var stars = React.useRef(Array.from({
     length: count
   }, (_, i) => {
@@ -2014,6 +2014,26 @@ function FestCountdown({
   }, v), /*#__PURE__*/React.createElement("i", null, lab)))));
 }
 
+/* ───────── v753 🎄 飄雪＋英文祝福：節慶表裡有寫 snow／en 才出現 ─────────
+   ⚠ 只放封面、門口頁、大廳；作答頁不放（小朋友盯半小時的地方不可以有東西在動）。 */
+function FestSnow({
+  fixed
+}) {
+  var f = window.festNow && window.festNow();
+  if (!f || !f.snow) return null;
+  return /*#__PURE__*/React.createElement("div", {
+    className: 'fest-snow' + (fixed ? ' fest-snow-fixed' : ''),
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("i", null), /*#__PURE__*/React.createElement("i", null));
+}
+function FestGreet() {
+  var f = window.festNow && window.festNow();
+  return f && f.en ? /*#__PURE__*/React.createElement("div", {
+    className: "fest-greet",
+    lang: "en"
+  }, f.en) : null;
+}
+
 /* ───────── v525 ④ 滑鼠特效（v528 擴到門口頁與大廳）─────────
    滑過去會留下一串小蝙蝠／小鬼／月亮，自己飄走。
 
@@ -2208,10 +2228,10 @@ function LoginScreen({
   }, window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
     className: "fest-ribbon",
     "aria-hidden": "true"
-  }, /*#__PURE__*/React.createElement("i", null)), onBack && !enterMode && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement(FestSnow, null), onBack && !enterMode && /*#__PURE__*/React.createElement("button", {
     className: "lc-back",
     onClick: onBack
-  }, "\u2190 \u8FD4\u56DE\u8AB2\u7A0B"), /*#__PURE__*/React.createElement("h1", {
+  }, "\u2190 \u8FD4\u56DE\u8AB2\u7A0B"), /*#__PURE__*/React.createElement(FestGreet, null), /*#__PURE__*/React.createElement("h1", {
     className: "lc-title"
   }, "Alan's English Class"), /*#__PURE__*/React.createElement("div", {
     className: "lc-under2",
@@ -3316,5 +3336,6 @@ Object.assign(window, {
   spawnPageWave,
   StarsPanel,
   CheckinPanel,
-  SHOP_ITEMS
+  SHOP_ITEMS,
+  FestSnow
 });

@@ -3334,6 +3334,8 @@ function App() {
       {/* App content — null while loading, then login/grade/main as auth resolves */}
       {appContent ? appContent : (authReady && grade && (
         <div key={pageKey} className={`page${!catView && !editMode ? ' page-lobby' : ''}${catView && !editMode ? ' page-mission' : ''}${isSummer ? ' page-summer' : ''}`}>
+          {/* v753：節慶飄雪只在大廳（作答頁與編輯模式沒有） */}
+          {!catView && !editMode && window.FestSnow && <window.FestSnow fixed/>}
           <window.Header
             week={week}
             weekOrder={viewOrder}

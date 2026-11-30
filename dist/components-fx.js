@@ -839,6 +839,38 @@ var MX_HAT_ART = {
     rx: "0.5",
     fill: "#A16C3E"
   })),
+  /* v753 🎄 聖誕帽：節慶期間沒戴帽子的夥伴自動戴上（不是商品、不改存檔） */
+  hat_santa: /*#__PURE__*/React.createElement("g", {
+    className: "mx-hat"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M2.4,0.2 C3.2,-4.8 6.6,-8.2 10.8,-8 C14.6,-7.8 17.4,-5.4 18.4,-2 L15.6,-2.4 C15.2,-3.8 14.4,-4.6 13.6,-4.8 L15.6,0.2 Z",
+    fill: "#C93A31",
+    stroke: OUTLINE,
+    strokeWidth: "0.6",
+    strokeLinejoin: "round"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M5,-1.4 C5.6,-4.4 7.6,-6.4 10.4,-6.8",
+    fill: "none",
+    stroke: "#EA6A5E",
+    strokeWidth: "1.1",
+    strokeLinecap: "round"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "1.2",
+    y: "-1.4",
+    width: "15.6",
+    height: "2.8",
+    rx: "1.4",
+    fill: "#FBF6EA",
+    stroke: OUTLINE,
+    strokeWidth: "0.5"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "18.2",
+    cy: "-1.4",
+    r: "1.9",
+    fill: "#FBF6EA",
+    stroke: OUTLINE,
+    strokeWidth: "0.5"
+  })),
   hat_star:
   /*#__PURE__*/
   /* 星星髮箍：星星大很多 */
@@ -888,6 +920,12 @@ function mxFitHat(fit, key) {
     y: ov.y != null ? ov.y : base.y,
     s: ov.s != null ? ov.s : base.s
   };
+}
+/* v753：聖誕期間「沒戴帽子」就補一頂聖誕帽。自己買的帽子照戴；穿整套造型時不加。
+   只改畫出來的樣子，wear 那份資料一個字都沒動，過完節自己回來。 */
+function mxFestHat(hat, cos) {
+  var none = !hat || hat === 'none';
+  return none && !cos && window.festIs && window.festIs('xmas') ? 'hat_santa' : hat;
 }
 function MxHat({
   id,
@@ -4011,7 +4049,7 @@ function MascotLayer() {
     role: "img",
     "aria-label": `吉祥物 ${name || (hwOn ? MX_HW_NAME : pet.zh)}`
   }, /*#__PURE__*/React.createElement(Art, {
-    hat: hwOn || bat ? 'none' : wear.hat || 'none',
+    hat: mxFestHat(hwOn || bat ? 'none' : wear.hat || 'none', wear.costume),
     cos: wear.costume || '',
     acc: hwOn || bat ? '' : wear.item,
     bat: bat

@@ -811,6 +811,7 @@ function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onView
       {window.festOn && window.festOn() && (
         <div className="fest-ribbon" aria-hidden="true"><i/></div>
       )}
+      <FestSnow/>
       <div className="gs-decor" aria-hidden="true">
         <span className="gs-blob gs-blob-a"/>
         <span className="gs-blob gs-blob-b"/>
@@ -823,6 +824,7 @@ function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onView
       </div>
       <div className="grade-selector-inner">
         <img src="icon.svg" alt="Alan's English Class" className="grade-sel-logo-img"/>
+        <FestGreet/>
         <div className="gs-kicker">Alan’s English Class</div>
         <h1 className="grade-sel-title">{doorMode ? (who ? `${greet}，${who}！` : `${greet}！`) : '現在讀幾年級呢？'}</h1>
         <p className="grade-sel-sub">
@@ -996,7 +998,8 @@ function StarBurst({ count = 20, onDone }) {
   const cy = typeof window !== 'undefined' ? window.innerHeight * 0.38 : 150;
 
   // Generate star data once (random, no memo needed — rendered once then removed)
-  const EMOJIS = (window.festIs && window.festIs('hw')) ? ['🎃','🎃','🦇','👻','🎃','✨'] : ['⭐','✨','🌟','💫','⭐','🌟'];
+  const EMOJIS = (window.festIs && window.festIs('hw')) ? ['🎃','🎃','🦇','👻','🎃','✨']
+    : (window.festIs && window.festIs('xmas')) ? ['⭐','🎄','❄️','🎁','⭐','✨'] : ['⭐','✨','🌟','💫','⭐','🌟'];
   const stars = React.useRef(
     Array.from({ length: count }, (_, i) => {
       const angle = (i / count) * 360 + (Math.random() - 0.5) * (360 / count);
@@ -1447,6 +1450,18 @@ function FestCountdown({ big }) {
   );
 }
 
+/* ───────── v753 🎄 飄雪＋英文祝福：節慶表裡有寫 snow／en 才出現 ─────────
+   ⚠ 只放封面、門口頁、大廳；作答頁不放（小朋友盯半小時的地方不可以有東西在動）。 */
+function FestSnow({ fixed }) {
+  const f = window.festNow && window.festNow();
+  if (!f || !f.snow) return null;
+  return <div className={'fest-snow' + (fixed ? ' fest-snow-fixed' : '')} aria-hidden="true"><i/><i/></div>;
+}
+function FestGreet() {
+  const f = window.festNow && window.festNow();
+  return f && f.en ? <div className="fest-greet" lang="en">{f.en}</div> : null;
+}
+
 /* ───────── v525 ④ 滑鼠特效（v528 擴到門口頁與大廳）─────────
    滑過去會留下一串小蝙蝠／小鬼／月亮，自己飄走。
 
@@ -1596,7 +1611,9 @@ function LoginScreen({ onLogin, onSkip, onBack, loggedIn, userName, onLogout }) 
       {window.festOn && window.festOn() && (
         <div className="fest-ribbon" aria-hidden="true"><i/></div>
       )}
+      <FestSnow/>
       {onBack && !enterMode && <button className="lc-back" onClick={onBack}>← 返回課程</button>}
+      <FestGreet/>
       <h1 className="lc-title">Alan's English Class</h1>
       <div className="lc-under2" aria-hidden="true"/>
       <p className="lc-subtitle">康橋每週進度</p>
@@ -2288,4 +2305,4 @@ function ReviewPathMap({ rp, isTeacher, just, onClose, onOpenItem, onEdit }) {
     </div>, document.body);
 }
 
-Object.assign(window, { fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS });
+Object.assign(window, { fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });

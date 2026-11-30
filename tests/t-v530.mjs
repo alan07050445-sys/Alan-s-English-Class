@@ -114,8 +114,9 @@ console.log('\n【6】出卷端');
 ok('⭐ 申論題可以勾「三項評分」並設定每項滿分', /checked=\{!!pt\.rubricMax\}/.test(ed) && /exed-rub/.test(ed));
 
 console.log('\n【7】🧛 萬聖節把裝扮脫掉');
+/* v753：帽子外面多包一層 mxFestHat（只有聖誕節會補聖誕帽，t-v753 守）；萬聖節照樣是 'none'。 */
 ok('⭐ 節慶期間不戴帽子也不掛配件',
-   /hat=\{\(hwOn \|\| bat\) \? 'none' : \(wear\.hat \|\| 'none'\)\}/.test(fx)
+   /hat=\{mxFestHat\(\(hwOn \|\| bat\) \? 'none' : \(wear\.hat \|\| 'none'\), wear\.costume\)\}/.test(fx)
    && /acc=\{\(hwOn \|\| bat\) \? '' : wear\.item\}/.test(fx));
 ok('⭐⭐ 只是**畫的時候不畫**，wear 這份資料一個字都沒動', (() => {
    /* 所以 11/01 之後他原本戴的那頂帽子會自己回來，不用任何還原動作。 */

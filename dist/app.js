@@ -4610,7 +4610,9 @@ function App() {
   }, "\u6B63\u5728\u767B\u51FA\u2026"))), appContent ? appContent : authReady && grade && /*#__PURE__*/React.createElement("div", {
     key: pageKey,
     className: `page${!catView && !editMode ? ' page-lobby' : ''}${catView && !editMode ? ' page-mission' : ''}${isSummer ? ' page-summer' : ''}`
-  }, /*#__PURE__*/React.createElement(window.Header, {
+  }, !catView && !editMode && window.FestSnow && /*#__PURE__*/React.createElement(window.FestSnow, {
+    fixed: true
+  }), /*#__PURE__*/React.createElement(window.Header, {
     week: week,
     weekOrder: viewOrder,
     weekIdx: weekIdx,
