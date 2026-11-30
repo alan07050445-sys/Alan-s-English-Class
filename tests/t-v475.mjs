@@ -40,7 +40,7 @@ ok('⭐ 建出來的單字卡真的有圖片', made[0].cards[0].imageUrl === 'ht
 ok('⭐ 一路都用同一個欄位名 imageUrl（學生端讀的就是它）',
    /card\.imageUrl/.test(fs.readFileSync(new URL('components-flashcard.jsx', ROOT), 'utf8')));
 ok('⭐ 走「再出一份」那條路（單字變成純文字）也要救得回來',
-   /defaultImages/.test(app) && /const withImgs = defaultImages/.test(ed) && /words: withImgs/.test(ed));
+   /defaultImages/.test(app) && /const imgMap = keptImgs \|\| defaultImages;/.test(ed) && /const withImgs = imgMap/.test(ed) && /words: withImgs/.test(ed));
 
 console.log('\n【2】字義選擇的排版');
 const OLD = { q: 'Ocean Floor Discovery\nThe diver found an astonishing collection of pottery.\n\nBased on the passage above, what does astonishing mean?' };

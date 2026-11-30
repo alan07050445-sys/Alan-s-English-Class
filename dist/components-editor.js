@@ -21,6 +21,144 @@ function useModalNudge() {
   return [on ? ' modal-nudge' : '', nudge];
 }
 
+/* ══ v751（Alan：「G6 昨天建立的 The Horse Healer 怎麼不見了」）══════════════
+   出好的題目在按「建立」之前只活在記憶體裡：按 ✕、取消、重新整理、分頁被收掉就整批沒了。
+   → 一出好就留底在這台裝置；關閉前先問；離開網頁前瀏覽器先問；下次打開同一個視窗可以接回來。
+   按下建立（交給存檔那條路，那邊另外有留底）才丟掉。 */
+var GEN_KEEP_KEY = 'alan.genKeep.v1';
+var GEN_KEEP_MS = 14 * 24 * 3600 * 1000;
+function gkLoad() {
+  try {
+    var a = JSON.parse(localStorage.getItem(GEN_KEEP_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(e => e && e.id && e.data && Date.now() - (e.t || 0) < GEN_KEEP_MS) : [];
+  } catch (e) {
+    return [];
+  }
+}
+function gkStore(list) {
+  try {
+    if (list.length) localStorage.setItem(GEN_KEEP_KEY, JSON.stringify(list));else localStorage.removeItem(GEN_KEEP_KEY);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function gkPut(entry) {
+  var list = gkLoad().filter(e => e.id !== entry.id).concat([entry]).slice(-12);
+  /* 空間不夠就從最舊的丟起，最新這一份優先 */
+  while (list.length) {
+    if (gkStore(list)) return true;
+    if (list.length === 1) return false;
+    list.shift();
+  }
+  return false;
+}
+function gkDrop(id) {
+  gkStore(gkLoad().filter(e => e.id !== id));
+}
+window.__genOpen = window.__genOpen || {};
+window.genUnsaved = () => Object.keys(window.__genOpen).some(k => window.__genOpen[k]);
+function useGenKeep(kind, {
+  open,
+  has,
+  busy,
+  title,
+  data,
+  apply
+}) {
+  var slot = kind + ':' + (window.__siteGrade || '');
+  var idRef = React.useRef('');
+  /* armed：這一次打開之後看過「還沒有結果」才開始寫——重新打開的第一個畫面還是上一次的舊內容 */
+  var armed = React.useRef(false);
+  var last = React.useRef('');
+  var [saved, setSaved] = useS([]);
+  var [stored, setStored] = useS(true);
+  useE(() => {
+    if (!open) return;
+    idRef.current = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    armed.current = false;
+    last.current = '';
+    setSaved(gkLoad().filter(e => e.slot === slot).reverse());
+  }, [open]);
+  useE(() => {
+    if (!open) return;
+    if (!has) {
+      armed.current = true;
+      return;
+    }
+    if (!armed.current) return;
+    var body = JSON.stringify(data);
+    if (body === last.current) return;
+    last.current = body;
+    setStored(gkPut({
+      id: idRef.current,
+      slot,
+      t: Date.now(),
+      title: title || '',
+      data: JSON.parse(body)
+    }));
+  });
+  useE(() => {
+    window.__genOpen[kind] = !!(open && (has || busy));
+    return () => {
+      window.__genOpen[kind] = false;
+    };
+  }, [open, has, busy]);
+  return {
+    saved: has || busy ? [] : saved,
+    close(onClose) {
+      if (has) {
+        if (!window.confirm(stored ? '出好的內容還沒建立。\n關掉的話會先留底，下次打開這個視窗可以接回來。\n\n確定要關掉嗎？' : '出好的內容還沒建立，而且這台瀏覽器空間不夠、沒辦法留底。\n關掉就沒了，確定嗎？')) return;
+      } else if (busy) {
+        if (!window.confirm('AI 還在出題，現在關掉的話這一次的內容就沒了。\n\n確定要關掉嗎？')) return;
+      }
+      window.__genOpen[kind] = false;
+      onClose();
+    },
+    done() {
+      armed.current = false;
+      gkDrop(idRef.current);
+      window.__genOpen[kind] = false;
+    },
+    restore(entry) {
+      idRef.current = entry.id;
+      armed.current = true;
+      last.current = '';
+      setSaved(x => x.filter(e => e.id !== entry.id));
+      apply(entry.data);
+    },
+    discard(entry) {
+      if (!window.confirm(`確定不要「${entry.title || '沒取名'}」這一份嗎？刪掉就找不回來了。`)) return;
+      gkDrop(entry.id);
+      setSaved(x => x.filter(e => e.id !== entry.id));
+    }
+  };
+}
+function GenKeepBar({
+  keep
+}) {
+  if (!keep.saved.length) return null;
+  var when = t => {
+    var d = new Date(t);
+    var p = n => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "gk-bar"
+  }, /*#__PURE__*/React.createElement("b", null, "\u4E0A\u6B21\u51FA\u597D\u3001\u9084\u6C92\u5EFA\u7ACB\u7684\u5167\u5BB9"), keep.saved.slice(0, 3).map(e => /*#__PURE__*/React.createElement("div", {
+    className: "gk-row",
+    key: e.id
+  }, /*#__PURE__*/React.createElement("span", null, e.title || '（沒取名）', /*#__PURE__*/React.createElement("em", null, when(e.t))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn primary",
+    onClick: () => keep.restore(e)
+  }, "\u63A5\u56DE\u4F86"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: () => keep.discard(e)
+  }, "\u4E0D\u8981\u4E86"))));
+}
+
 /* v377（Alan：「太多 item、太多沒什麼用的功能、也很亂」）
    拉了線上真實資料來看：248 個單元裡，單字卡 72／填空 53／選擇題 28／聽寫 23
    ＝ 這 4 種就佔 71%；其餘 12 種加起來只有 14 次，「圈出答案」一次都沒用過。
@@ -1400,6 +1538,30 @@ function GrammarGenModal({
       setWantCheck(true);
     }
   }, [open]);
+  var keep = useGenKeep('grgen', {
+    open,
+    has: !!res,
+    busy: !!busy,
+    title: ((T[tense] || {}).zh || '時態') + ' 時態題',
+    data: {
+      tense,
+      aG,
+      bC,
+      wantLesson,
+      wantCheck,
+      res
+    },
+    apply: d => {
+      setTense(d.tense);
+      setAG(d.aG);
+      setBC(d.bC);
+      setWantLesson(d.wantLesson);
+      setWantCheck(d.wantCheck);
+      setRes(d.res);
+      setTab(0);
+      setErr('');
+    }
+  });
   if (!open) return null;
   var meta = T[tense] || {};
   var totalUnits = (wantLesson ? 1 : 0) + +aG + +bC + (wantCheck ? 1 : 0);
@@ -1483,13 +1645,15 @@ function GrammarGenModal({
     }, /*#__PURE__*/React.createElement("h3", null, "\u51FA", /*#__PURE__*/React.createElement("em", null, "\u6642\u614B\u984C\u76EE")), /*#__PURE__*/React.createElement("button", {
       className: "modal-close",
       "aria-label": "\u95DC\u9589",
-      onClick: onClose
+      onClick: () => keep.close(onClose)
     }, /*#__PURE__*/React.createElement(Icon, {
       name: "close",
       size: 14
     }))), /*#__PURE__*/React.createElement("div", {
       className: "modal-body"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement(GenKeepBar, {
+      keep: keep
+    }), /*#__PURE__*/React.createElement("div", {
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"
@@ -1563,7 +1727,7 @@ function GrammarGenModal({
       className: "modal-foot"
     }, /*#__PURE__*/React.createElement("button", {
       className: "btn ghost",
-      onClick: onClose
+      onClick: () => keep.close(onClose)
     }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
       className: "btn primary",
       disabled: !!busy,
@@ -1605,7 +1769,7 @@ function GrammarGenModal({
   }, /*#__PURE__*/React.createElement("h3", null, "\u6821\u7A3F \xB7 ", /*#__PURE__*/React.createElement("em", null, meta.zh)), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
     "aria-label": "\u95DC\u9589",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, /*#__PURE__*/React.createElement(Icon, {
     name: "close",
     size: 14
@@ -1732,14 +1896,16 @@ function GrammarGenModal({
     onClick: () => setRes(null)
   }, "\u2190 \u91CD\u65B0\u8A2D\u5B9A"), /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
-    onClick: () => onCreate({
-      tense,
-      zh: meta.zh,
-      lesson: res.lesson,
-      A: res.A,
-      B: res.B,
-      check: res.check
-    })
+    onClick: () => {
+      if (onCreate({
+        tense,
+        zh: meta.zh,
+        lesson: res.lesson,
+        A: res.A,
+        B: res.B,
+        check: res.check
+      }) !== false) keep.done();
+    }
   }, "\u5EFA\u7ACB ", units.length, " \u500B\u55AE\u5143 \u2192"))));
 }
 
@@ -1873,6 +2039,49 @@ function QuickSetModal({
   var [assign, setAssign] = useS(true);
   var [due, setDue] = useS('');
   var [who, setWho] = useS([]); // 只有 perStudent 模式用得到
+  var [keptImgs, setKeptImgs] = useS(null); // v751：接回來的那一份原本帶的單字圖片
+  var imgMap = keptImgs || defaultImages;
+  var keep = useGenKeep('quickset', {
+    open,
+    has: !!rows,
+    busy: !!busy,
+    title: title.trim(),
+    data: {
+      text,
+      title,
+      cat,
+      picked,
+      grade,
+      aiNote,
+      rows,
+      stories,
+      sense,
+      maxQ,
+      useAI,
+      assign,
+      due,
+      who,
+      images: imgMap || null
+    },
+    apply: d => {
+      setText(d.text);
+      setTitle(d.title);
+      setCat(d.cat);
+      setPicked(d.picked);
+      setGrade(d.grade);
+      setAiNote(d.aiNote || '');
+      setMaxQ(d.maxQ);
+      setUseAI(d.useAI);
+      setAssign(d.assign);
+      setDue(d.due);
+      setWho(d.who || []);
+      setKeptImgs(d.images || null);
+      setStories(d.stories || []);
+      setSense(d.sense || []);
+      setRows(d.rows);
+      setAiErr('');
+    }
+  });
   useE(() => {
     if (open) {
       setText(defaultText || ''); /* v474：連現成的單字也先填好，不用再貼一次 */
@@ -1905,6 +2114,7 @@ function QuickSetModal({
       setAiErr('');
       setBusy(0);
       setUseAI(true);
+      setKeptImgs(null);
       setAssign(true);
       setWho([]);
       // 預設截止日＝這個週日（大部分作業都是一週）
@@ -2002,8 +2212,8 @@ function QuickSetModal({
   } : r));
   /* v475：單字表是純文字帶不了圖片，所以用「單字→圖片」對照表解析完再貼回去。
      不然「再出一份」補出來的單字卡又是白的。 */
-  var withImgs = defaultImages ? words.map(w => {
-    var u = defaultImages[String(w.term || '').toLowerCase()];
+  var withImgs = imgMap ? words.map(w => {
+    var u = imgMap[String(w.term || '').toLowerCase()];
     return u && !w.imageUrl ? {
       ...w,
       imageUrl: u
@@ -2081,7 +2291,7 @@ function QuickSetModal({
     }, /*#__PURE__*/React.createElement("h3", null, "\u6821\u7A3F \xB7 ", /*#__PURE__*/React.createElement("em", null, title)), /*#__PURE__*/React.createElement("button", {
       className: "modal-close",
       "aria-label": "\u95DC\u9589",
-      onClick: onClose
+      onClick: () => keep.close(onClose)
     }, /*#__PURE__*/React.createElement(Icon, {
       name: "close",
       size: 14
@@ -2272,9 +2482,11 @@ function QuickSetModal({
       disabled: !!busy
     }, busy ? '重新出題中…' : '↻ 重新出一次'), /*#__PURE__*/React.createElement("button", {
       className: "btn primary",
-      onClick: () => onCreate(payload({
-        ai: rows
-      }))
+      onClick: () => {
+        if (onCreate(payload({
+          ai: rows
+        })) !== false) keep.done();
+      }
     }, "\u5EFA\u7ACB ", chosen.length, " \u500B\u7DF4\u7FD2", assign ? '並指派' : '', " \u2192"))));
   }
   return /*#__PURE__*/React.createElement("div", {
@@ -2288,13 +2500,15 @@ function QuickSetModal({
   }, /*#__PURE__*/React.createElement("h3", null, "\u8CBC\u4E00\u6B21\u55AE\u5B57\uFF0C", /*#__PURE__*/React.createElement("em", null, "\u4E00\u6B21\u5EFA\u7ACB\u6574\u5957\u7DF4\u7FD2")), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
     "aria-label": "\u95DC\u9589",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, /*#__PURE__*/React.createElement(Icon, {
     name: "close",
     size: 14
   }))), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(GenKeepBar, {
+    keep: keep
+  }), /*#__PURE__*/React.createElement("div", {
     className: "qs-grid"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "field"
@@ -2425,7 +2639,7 @@ function QuickSetModal({
     className: "modal-foot"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, "\u53D6\u6D88"), wantAI ? /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
     disabled: !ready || !!busy,
@@ -2433,7 +2647,9 @@ function QuickSetModal({
   }, busy ? slow.length ? `${slow.join('、')}還在出…（要多檢查一輪）` : `AI 出題中… ${Math.floor(busy)}/${words.length}` : ready ? `✨ AI 出題（${words.length} 個字）→` : '先貼單字並取個名字') : /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
     disabled: !ready,
-    onClick: () => onCreate(payload())
+    onClick: () => {
+      if (onCreate(payload()) !== false) keep.done();
+    }
   }, ready ? `建立 ${chosen.length} 個練習${assign ? '並指派' : ''} →` : '先貼單字並取個名字'))));
 }
 
@@ -2601,6 +2817,14 @@ function ReviewGroupModal({
     setSlow([]);
     setBusy(0); // v476：失敗也要歸零
   };
+  var keep = useGenKeep('review', {
+    open,
+    has: false,
+    busy: !!busy,
+    title: groupName,
+    data: null,
+    apply: () => {}
+  });
   if (!open) return null;
   return /*#__PURE__*/React.createElement("div", {
     className: "modal-backdrop",
@@ -2613,7 +2837,7 @@ function ReviewGroupModal({
   }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDD01 \u6392\u4E00\u4EFD\u8907\u7FD2 ", /*#__PURE__*/React.createElement("em", null, groupName)), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
     "aria-label": "\u95DC\u9589",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, "\u2715")), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
   }, isGram ? /*#__PURE__*/React.createElement("div", {
@@ -2693,7 +2917,7 @@ function ReviewGroupModal({
     className: "modal-foot"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
     disabled: !week || !isGram && w.length < 2 || !!busy,
@@ -2960,6 +3184,39 @@ function WordStudyModal({
     d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  var keep = useGenKeep('wordstudy', {
+    open,
+    has: !!res,
+    busy: !!busy,
+    title: title.trim() || topic.trim(),
+    data: {
+      topic,
+      words,
+      title,
+      cat,
+      grade,
+      note,
+      picked,
+      res,
+      assign,
+      due,
+      who
+    },
+    apply: d => {
+      setTopic(d.topic);
+      setWords(d.words);
+      setTitle(d.title);
+      setCat(d.cat);
+      setGrade(d.grade);
+      setNote(d.note || '');
+      setPicked(d.picked);
+      setAssign(d.assign);
+      setDue(d.due);
+      setWho(d.who || []);
+      setRes(d.res);
+      setErr('');
+    }
+  });
   if (!open) return null;
   var run = async () => {
     if (!topic.trim()) {
@@ -3041,10 +3298,12 @@ function WordStudyModal({
   }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDCD8 \u4E00\u9375\u51FA Word Study"), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
     "aria-label": "\u95DC\u9589",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, "\u2715")), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
-  }, !res ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(GenKeepBar, {
+    keep: keep
+  }), !res ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "field-help",
     style: {
       marginBottom: 12
@@ -3138,7 +3397,7 @@ function WordStudyModal({
     className: "modal-foot"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, "\u53D6\u6D88"), !res ? /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
     disabled: !topic.trim() || !!busy,
@@ -3153,7 +3412,7 @@ function WordStudyModal({
     className: "btn primary",
     disabled: !built.length,
     onClick: () => {
-      onCreate({
+      if (onCreate({
         items: built,
         cat,
         assign: assign ? perStudent ? {
@@ -3161,8 +3420,10 @@ function WordStudyModal({
         } : {
           dueDate: due
         } : null
-      });
-      onClose();
+      }) !== false) {
+        keep.done();
+        onClose();
+      }
     }
   }, "\u5EFA\u7ACB ", built.length, " \u500B\u55AE\u5143 \u2192")))));
 }
@@ -10017,6 +10278,32 @@ function AskPanel({
   useE(() => {
     if (open && !briefing && !briefBusy && onRefreshBriefing) onRefreshBriefing();
   }, [open]);
+  /* v751：「出題給我看」出好、還沒按「存進本週」的也留底（照片不存，太大） */
+  var unsaved = Object.keys(gen).filter(i => gen[i] && gen[i].items && !(msgs[i] || {}).saved);
+  var keep = useGenKeep('ask', {
+    open: true,
+    has: unsaved.length > 0,
+    busy: Object.keys(gen).some(i => gen[i] && gen[i].busy),
+    title: unsaved.length ? ((msgs[unsaved[0]] || {}).plan || {}).title || (gen[unsaved[0]].items[0] || {}).title || '小助手出的題目' : '',
+    data: {
+      msgs: msgs.map(m => ({
+        ...m,
+        images: undefined,
+        plan: m.plan ? {
+          ...m.plan,
+          images: []
+        } : undefined
+      })),
+      gen: unsaved.reduce((a, i) => (a[i] = gen[i], a), {})
+    },
+    apply: d => {
+      var at = msgs.length;
+      setMsgs(m => m.concat(d.msgs || []));
+      setGen(x => Object.keys(d.gen || {}).reduce((a, i) => (a[at + +i] = d.gen[i], a), {
+        ...x
+      }));
+    }
+  });
   if (!open) return null;
   var addFiles = async files => {
     var room = 4 - imgs.length;
@@ -10172,7 +10459,9 @@ function AskPanel({
   }, r.name || r.email, " \u2192 ", r.emoji ? r.emoji + ' ' : '', r.itemName, "\uFF08", Number(r.cost).toLocaleString(), "\uD83C\uDF1F\uFF09")), redeemReqs.length > 5 && /*#__PURE__*/React.createElement("li", null, "\u2026\u9084\u6709 ", redeemReqs.length - 5, " \u7B46")), /*#__PURE__*/React.createElement("button", {
     className: "ask-redeem-go",
     onClick: onOpenRedeems
-  }, "\u53BB\u8655\u7406 \u2192"))), !msgs.length && /*#__PURE__*/React.createElement("div", {
+  }, "\u53BB\u8655\u7406 \u2192"))), /*#__PURE__*/React.createElement(GenKeepBar, {
+    keep: keep
+  }), !msgs.length && /*#__PURE__*/React.createElement("div", {
     className: "ask-hello"
   }, /*#__PURE__*/React.createElement("p", null, "\u76F4\u63A5\u8AAA\u4F60\u60F3\u505A\u4EC0\u9EBC\uFF0C\u6216\u628A\u55AE\u5B57\u8868\uFF0F\u6587\u7AE0\uFF0F\u4F5C\u696D\u7167\u7247\u4E1F\u9032\u4F86\u3002"), /*#__PURE__*/React.createElement("details", {
     className: "ask-can"
@@ -10273,7 +10562,8 @@ function AskPanel({
         }, /*#__PURE__*/React.createElement("button", {
           className: "btn primary",
           onClick: () => {
-            onSave(g.items, m.plan, hw);
+            if (onSave(g.items, m.plan, hw) === false) return;
+            if (unsaved.length <= 1) keep.done();
             setMsgs(x => x.map((y, k) => k === i ? {
               ...y,
               saved: true,
@@ -10422,6 +10712,21 @@ function ExamScanModal({
       setCat(defaultCat || 'reading');
     }
   }, [open]);
+  var keep = useGenKeep('examscan', {
+    open,
+    has: !!got,
+    busy: busy === true,
+    title: got && got.item && got.item.title || '拍考卷',
+    data: {
+      got,
+      cat
+    },
+    apply: d => {
+      setCat(d.cat);
+      setGot(d.got);
+      setErr('');
+    }
+  });
   if (!open) return null;
   var addFiles = async files => {
     var room = 8 - imgs.length;
@@ -10471,11 +10776,11 @@ function ExamScanModal({
       setErr('沒有讀到任何大題。');
       return;
     }
-    onCreate({
+    if (onCreate({
       ...got.item,
       id: 'ex' + Date.now().toString(36),
       _cat: cat
-    });
+    }) !== false) keep.done();
   };
   var T = got ? window.examTotals(got.item) : null;
   return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
@@ -10490,13 +10795,15 @@ function ExamScanModal({
     className: "modal-head"
   }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDCF8 \u62CD\u8003\u5377 ", /*#__PURE__*/React.createElement("em", null, "\u2192 \u4E92\u52D5\u7248")), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, /*#__PURE__*/React.createElement(Icon, {
     name: "close",
     size: 14
   }))), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(GenKeepBar, {
+    keep: keep
+  }), /*#__PURE__*/React.createElement("div", {
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
@@ -10681,6 +10988,30 @@ function ExamDraftModal({
   useE(() => {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [msgs, busy]);
+  var keep = useGenKeep('examdraft', {
+    open,
+    has: !!draft,
+    busy,
+    title: draft && draft.title || '大考考卷',
+    data: {
+      msgs,
+      draft,
+      notes,
+      words,
+      cat
+    },
+    apply: d => {
+      runRef.current++;
+      setMsgs(d.msgs || []);
+      setNotes(d.notes || []);
+      setWords(d.words || []);
+      setCat(d.cat);
+      setChanged({});
+      setBusy(false);
+      setErr('');
+      setDraft(d.draft);
+    }
+  });
   if (!open) return null;
   var T = draft && window.examTotals ? window.examTotals(draft) : null;
   var bad = checks.filter(c => c.level === 'bad');
@@ -10699,11 +11030,11 @@ function ExamDraftModal({
   var save = () => {
     if (!draft || !T || !T.parts) return;
     if (bad.length && !window.confirm(`還有 ${bad.length} 個「一定要改」的地方沒處理，確定先存起來嗎？\n（存起來之後可以在編輯單元裡繼續改）`)) return;
-    onCreate({
+    if (onCreate({
       ...draft,
       id: 'ex' + Date.now().toString(36),
       _cat: cat
-    });
+    }) !== false) keep.done();
   };
   var starters = ['幫我出一份大考考卷：這次考的單字是 ', '出一份完整的大考考卷（字詞 30%、詞彙 32%、閱讀 38%），我再告訴你內容'];
   return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
@@ -10718,11 +11049,13 @@ function ExamDraftModal({
     className: "modal-head"
   }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDDE3 \u8DDF AI \u51FA\u5927\u8003\u8003\u5377 ", /*#__PURE__*/React.createElement("em", null, "\u2192 \u6709\u914D\u5206\u7684\u8003\u5377")), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, /*#__PURE__*/React.createElement(Icon, {
     name: "close",
     size: 14
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), /*#__PURE__*/React.createElement(GenKeepBar, {
+    keep: keep
+  }), /*#__PURE__*/React.createElement("div", {
     className: "edr-body"
   }, /*#__PURE__*/React.createElement("div", {
     className: "edr-chat"
@@ -10952,6 +11285,46 @@ function GrammarNotesModal({
     d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  /* 🔴 v751：這兩個本來寫在 `if (!res) return …` 後面——題目一出好（res 有值）就多跑兩個 hook，
+     React 直接整頁白掉（Minified error #310），出好的內容全沒。hook 一定要在任何 return 之前。 */
+  var [ciIx, setCiIx] = useS(0);
+  var [soIx, setSoIx] = useS(0);
+  var keep = useGenKeep('grnotes', {
+    open,
+    has: !!res,
+    busy: !!busy,
+    title: title.trim() || res && res.sheet && res.sheet.topic || '文法',
+    data: {
+      title,
+      text,
+      cat,
+      grade,
+      aiNote,
+      res,
+      assign,
+      due,
+      who,
+      gnMaxQ
+    },
+    apply: d => {
+      runRef.current++;
+      setTitle(d.title);
+      setText(d.text);
+      setCat(d.cat);
+      setGrade(d.grade);
+      setAiNote(d.aiNote || '');
+      setAssign(d.assign);
+      setDue(d.due);
+      setWho(d.who || []);
+      setGnMaxQ(d.gnMaxQ);
+      setBusy(null);
+      setErr('');
+      setTab('lesson');
+      setCiIx(0);
+      setSoIx(0);
+      setRes(d.res);
+    }
+  });
   if (!open) return null;
   var addFiles = async files => {
     setErr('');
@@ -11158,13 +11531,15 @@ function GrammarNotesModal({
     }, /*#__PURE__*/React.createElement("h3", null, "\u270F\uFE0F \u51FA\u6587\u6CD5 ", /*#__PURE__*/React.createElement("em", null, "\u4E0A\u50B3\u8001\u5E2B\u7684\u4F5C\u696D\uFF0C\u4E00\u6B21\u505A\u597D\u300C\u4E92\u52D5\u6559\u5B78\uFF0B\u9078\u64C7\uFF0B\u586B\u7A7A\uFF0B\u4E2D\u7FFB\u82F1\u300D")), /*#__PURE__*/React.createElement("button", {
       className: "modal-close",
       "aria-label": "\u95DC\u9589",
-      onClick: onClose
+      onClick: () => keep.close(onClose)
     }, /*#__PURE__*/React.createElement(Icon, {
       name: "close",
       size: 14
     }))), /*#__PURE__*/React.createElement("div", {
       className: "modal-body"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement(GenKeepBar, {
+      keep: keep
+    }), /*#__PURE__*/React.createElement("div", {
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"
@@ -11346,7 +11721,7 @@ function GrammarNotesModal({
       className: "modal-foot"
     }, /*#__PURE__*/React.createElement("button", {
       className: "btn ghost",
-      onClick: onClose
+      onClick: () => keep.close(onClose)
     }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
       className: "btn primary",
       disabled: !ready || !!busy,
@@ -11361,8 +11736,6 @@ function GrammarNotesModal({
      舊的呼叫端（gnValidCircle 的提示、unitsN 計數）才不會失準。 */
   var ciSets = res.circleSets && res.circleSets.length ? res.circleSets : (res.circle || []).length ? [res.circle] : [];
   var soSets = res.sortSets && res.sortSets.length ? res.sortSets : res.sort ? [res.sort] : [];
-  var [ciIx, setCiIx] = useS(0);
-  var [soIx, setSoIx] = useS(0);
   var ciCur = ciSets[Math.min(ciIx, Math.max(0, ciSets.length - 1))] || [];
   var soCur = soSets[Math.min(soIx, Math.max(0, soSets.length - 1))] || null;
   // 改「第 k 組」：同步更新 circleSets[k]，k===0 時連 res.circle 一起更新
@@ -11415,7 +11788,7 @@ function GrammarNotesModal({
   }, /*#__PURE__*/React.createElement("h3", null, "\u6821\u7A3F \xB7 ", /*#__PURE__*/React.createElement("em", null, title || res.sheet.topic)), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
     "aria-label": "\u95DC\u9589",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, /*#__PURE__*/React.createElement(Icon, {
     name: "close",
     size: 14
@@ -12419,7 +12792,7 @@ function GrammarNotesModal({
     disabled: lsBusy || !unitsN,
     onClick: () => {
       if (!steps.length && !confirm('這一份沒有互動教學，練習就不會上鎖（學生可以直接做題）。\n確定要先建立嗎？')) return;
-      onCreate({
+      if (onCreate({
         maxQ: gnMaxQ,
         title: (title || res.sheet.topic || '文法練習').trim(),
         cat,
@@ -12450,7 +12823,7 @@ function GrammarNotesModal({
         } : {
           dueDate: due
         } : null
-      });
+      }) !== false) keep.done();
     }
   }, "\u5EFA\u7ACB ", unitsN, " \u500B\u55AE\u5143 \u2192"))));
 }
@@ -13074,6 +13447,41 @@ function ReadingGenModal({
     d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  var keep = useGenKeep('reading', {
+    open,
+    has: !!res,
+    busy: !!busy,
+    title: title.trim(),
+    data: {
+      title,
+      text,
+      cat,
+      grade,
+      aiNote,
+      res,
+      bg,
+      keepPassage,
+      assign,
+      due,
+      who
+    },
+    apply: d => {
+      setTitle(d.title);
+      setText(d.text);
+      setCat(d.cat);
+      setGrade(d.grade);
+      setAiNote(d.aiNote || '');
+      setBg(d.bg);
+      setKeepPassage(d.keepPassage);
+      setAssign(d.assign);
+      setDue(d.due);
+      setWho(d.who || []);
+      setBusy(null);
+      setErr('');
+      setTab(0);
+      setRes(d.res);
+    }
+  });
   if (!open) return null;
   var kinds = Object.keys(SK).filter(k => skills[k]);
   var QSK = window.RC_QSKILLS || {};
@@ -13264,10 +13672,12 @@ function ReadingGenModal({
     }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDCD6 \u51FA\u95B1\u8B80\u7406\u89E3 ", /*#__PURE__*/React.createElement("em", null, "\u8CBC\u6587\u5B57\u7A3F\uFF0C\u4E00\u6B21\u51FA\u9078\u64C7\u984C\uFF0B\u7C21\u7B54\uFF0B\u95B1\u8B80\u6280\u5DE7")), /*#__PURE__*/React.createElement("button", {
       className: "modal-close",
       "aria-label": "\u95DC\u9589",
-      onClick: onClose
+      onClick: () => keep.close(onClose)
     }, "\u2715")), /*#__PURE__*/React.createElement("div", {
       className: "modal-body"
-    }, /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement(GenKeepBar, {
+      keep: keep
+    }), /*#__PURE__*/React.createElement("div", {
       className: "rc-two"
     }, /*#__PURE__*/React.createElement("label", {
       className: "rc-lab"
@@ -13433,7 +13843,7 @@ function ReadingGenModal({
       className: "modal-foot"
     }, /*#__PURE__*/React.createElement("button", {
       className: "btn ghost",
-      onClick: onClose,
+      onClick: () => keep.close(onClose),
       disabled: !!busy
     }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
       className: "btn primary",
@@ -13481,7 +13891,7 @@ function ReadingGenModal({
   }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDCD6 \u6821\u7A3F \xB7 ", title, " ", /*#__PURE__*/React.createElement("em", null, "\u6539\u5B8C\u518D\u5EFA\u7ACB\u2014\u2014\u9019\u662F\u984C\u5EAB\uFF0C\u5B78\u751F\u6BCF\u6B21\u770B\u5230\u7684\u90FD\u662F\u9019\u4E00\u4EFD")), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
     "aria-label": "\u95DC\u9589",
-    onClick: onClose
+    onClick: () => keep.close(onClose)
   }, "\u2715")), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
   }, /*#__PURE__*/React.createElement("div", {
@@ -13592,7 +14002,9 @@ function ReadingGenModal({
     onClick: () => setRes(null)
   }, "\u2190 \u91CD\u65B0\u8A2D\u5B9A"), /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
-    onClick: () => onCreate(payload()),
+    onClick: () => {
+      if (onCreate(payload()) !== false) keep.done();
+    },
     disabled: !nUnits || badTabs.length > 0
   }, "\u5EFA\u7ACB ", nUnits, " \u500B\u55AE\u5143", assign ? '並指派' : '', " \u2192"))));
 }

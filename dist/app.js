@@ -18,6 +18,114 @@ function Lazy({
   return C ? React.createElement(C, p) : null;
 }
 
+/* ══ v751（Alan：「G6 昨天建立的 The Horse Healer 怎麼不見了」）══════════════════
+   「畫面上看得到」不等於「存進雲端」。模擬重現了兩個洞：
+     ① 斷網時照樣顯示建好了，重新整理後單元消失、沒有任何備份；
+     ② 存檔失敗的備份只有一格，下一次成功的存檔（哪個年級都算）就把它刪掉。
+   做法：每個「新出現的單元」存檔前先記一筆在這台裝置（一個單元一筆），
+   **雲端回覆那次存檔成功**才劃掉；沒回覆、被拒絕、中途關掉，下次打開都補得回來。 */
+var OUTBOX_KEY = 'alan-outbox.v1';
+function obxLoad() {
+  try {
+    var a = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(e => e && e.grade && e.item && e.item.id) : [];
+  } catch (e) {
+    return [];
+  }
+}
+function obxStore(list) {
+  try {
+    if (list.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(list.slice(-300)));else localStorage.removeItem(OUTBOX_KEY);
+    return true;
+  } catch (e) {
+    return false;
+  } // 無痕模式／空間滿了：畫面上要講「沒辦法留底」
+}
+/* 整份週次 → id 對照（在哪一週、哪一類、有沒有作業期限） */
+function obxUnits(weeks) {
+  var m = new Map();
+  Object.keys(weeks || {}).forEach(weekId => {
+    var wk = weeks[weekId] || {};
+    Object.keys(wk.items || {}).forEach(cat => (wk.items[cat] || []).forEach(item => {
+      if (item && item.id) m.set(item.id, {
+        weekId,
+        cat,
+        item,
+        hw: (wk.homework || {})[item.id] || null
+      });
+    }));
+  });
+  return m;
+}
+/* 存之前記帳：新出現的記下來；老師自己拿掉的（原本有、這次沒有）就劃掉。
+   回傳的 ids ＝ 這次存檔如果成功，會一起確認掉的那幾筆。 */
+function obxTrack(list, grade, prev, next, now) {
+  var a = obxUnits(prev),
+    b = obxUnits(next);
+  var out = list.filter(e => !(e.grade === grade && a.has(e.item.id) && !b.has(e.item.id)));
+  b.forEach((u, id) => {
+    var i = out.findIndex(e => e.grade === grade && e.item.id === id);
+    if (i >= 0) out[i] = {
+      grade,
+      t: out[i].t,
+      ...u
+    };else if (!a.has(id)) out.push({
+      grade,
+      t: now,
+      ...u
+    });
+  });
+  return {
+    list: out,
+    ids: out.filter(e => e.grade === grade && b.has(e.item.id)).map(e => e.item.id)
+  };
+}
+function obxConfirm(list, grade, sent) {
+  var b = obxUnits(sent);
+  return list.filter(e => !(e.grade === grade && b.has(e.item.id)));
+}
+/* 某一次存檔成功之後，失敗提示要怎麼辦：別的年級的成功不算數；
+   失敗的單元全都跟著這次進雲端了才收掉，不然就一直掛著（stale＝不能再整份重送，會蓋掉後來的改動）。 */
+function saveFailAfterOk(f, grade, sent) {
+  if (!f || f.grade !== grade) return f;
+  if (f.weeks === sent) return null;
+  var b = obxUnits(sent);
+  var left = f.ids.filter(id => !b.has(id));
+  if (f.ids.length && !left.length) return null;
+  return {
+    ...f,
+    ids: left,
+    stale: true
+  };
+}
+/* 視窗裡出好、還沒按建立的題目（components-editor.jsx 的 useGenKeep 寫的） */
+var GEN_KIND_ZH = {
+  quickset: '一鍵出單字',
+  grgen: '出時態題目',
+  wordstudy: '一鍵出 Word Study',
+  grnotes: '一鍵出文法',
+  reading: '一鍵出閱讀理解',
+  examscan: '拍考卷',
+  examdraft: '跟 AI 出大考考卷',
+  ask: '小助手'
+};
+/* 提示條上的名字：同一組常常好幾個單元同名，只列一次 */
+function obxNames(entries) {
+  var a = Array.from(new Set(entries.map(e => e.item.title || e.item.id)));
+  return a.slice(0, 3).join('、') + (a.length > 3 ? '…' : '');
+}
+function genKeptFor(grade) {
+  try {
+    var a = JSON.parse(localStorage.getItem('alan.genKeep.v1') || '[]');
+    return (Array.isArray(a) ? a : []).filter(e => e && String(e.slot || '').split(':')[1] === grade && Date.now() - (e.t || 0) < 14 * 86400000).sort((x, y) => (y.t || 0) - (x.t || 0)).map(e => ({
+      ...e,
+      kind: String(e.slot).split(':')[0]
+    }));
+  } catch (e) {
+    return [];
+  }
+}
+
 // ── Capture G3 originals at module load (before any grade-switch overrides) ──
 var _CATS_G3 = window.CATEGORIES;
 var _saveWeeksG3 = window.saveWeeks;
@@ -781,11 +889,13 @@ function App() {
   useAppEffect(() => {
     weeksRef.current = weeks;
   }, [weeks]);
+  window.__siteGrade = grade || ''; // v751：出題視窗的留底按年級分開
   // v340: 週次「只在第一次載入時自動跳到本週」，之後保留使用者選的那一週（提前備課不會被彈回）
   var weekPickedRef = useAppRef(false);
   // v355: 雲端課程資料回來過了沒。沒回來之前 weeks 是「本機快取或空白預設值」，
   //       這時候存檔會把雲端整份蓋掉（2026-08-13 暑假題庫 87 個單元就是這樣沒的）。
   var cloudReadyRef = useAppRef(false);
+  var [cloudFor, setCloudFor] = useAppState('');
   var weekOrderRef = useAppRef(viewOrder);
   useAppEffect(() => {
     weekOrderRef.current = viewOrder;
@@ -846,6 +956,11 @@ function App() {
       grammar: window.GR_ORDER_KEY
     });
     cloudReadyRef.current = false; // v355: 換年級／換教室 → 重新等雲端
+    /* v751：換過年級之後，之前失敗的那一份不能整份重送（這段時間雲端可能改過）——改成只補單元 */
+    setSaveFail(f => f && f.grade !== grade && !f.stale ? {
+      ...f,
+      stale: true
+    } : f);
     /* v550：換年級／重新訂閱時把等待狀態歸零（有沒有快取見 cloudNeeded）。
        ⚠ 重連（cloudRetry > 0）時不要把狀態重設回去，不然會一直重新開始計時。 */
     if (cloudRetry === 0) {
@@ -867,6 +982,7 @@ function App() {
       cloudReadyRef.current = true;
       setCloudSeen(true);
       setCloudSlow(false);
+      setCloudFor(grade); // v751：weeks 是哪一個年級的（找回沒存到的單元要對得上）
       setWeeks(newWeeks);
       setWeekOrder(newOrder);
       // v340: 只在「這個年級第一次載入」時自動跳到本週。
@@ -984,23 +1100,19 @@ function App() {
   // v355: 所有課程內容的存檔都走這裡——雲端還沒回來就不准寫，寫失敗要讓老師看得到。
   //       （以前是直接呼叫 window.saveWeeks，失敗只會靜靜地變成 unhandled rejection。）
   /* v447（Alan：「分段不見了」）：存檔失敗以前只跳一次 alert，畫面上的東西還在
-     ——他以為存好了，重新整理才發現沒有。現在改成「失敗就一直掛在畫面上，可以再試一次」，
-     而且整份內容先寫進 localStorage，重新整理也還在。 */
-  var [saveFail, setSaveFail] = useAppState(null); // { msg, at, weeks }
-  var markSaveFail = (w, e) => {
+     ——他以為存好了，重新整理才發現沒有。現在改成「失敗就一直掛在畫面上，可以再試一次」。
+     v751：失敗的單元一筆一筆留在 outbox，提示不會被別的成功存檔收掉。 */
+  var [saveFail, setSaveFail] = useAppState(null); // { grade, msg, at, weeks, ids, stale }
+  var markSaveFail = (g, w, e, ids) => {
     var msg = e && e.message || String(e || '存檔失敗');
-    try {
-      localStorage.setItem('alan-unsaved-weeks', JSON.stringify({
-        t: Date.now(),
-        grade,
-        weeks: w
-      }));
-    } catch (x) {}
-    setSaveFail({
+    setSaveFail(f => ({
+      grade: g,
       msg,
       at: Date.now(),
-      weeks: w
-    });
+      weeks: w,
+      stale: false,
+      ids: Array.from(new Set((f && f.grade === g ? f.ids : []).concat(ids || [])))
+    }));
   };
   /* 🔴 v486（Alan 截到聯絡簿整排都是 qs1791348746400sp 這種亂碼）：
      那些是「幽靈作業」——單元早就刪了，week.homework 裡那一筆 id 還留著。
@@ -1076,53 +1188,126 @@ function App() {
      ③ 'alan-unsaved-weeks' 寫了從來沒人讀 → 下面那個 effect 開機時比對，把沒存到的單元補回來（只加不刪）。
      ④ 存檔還在送、或編輯器開著時關分頁／重新整理，沒有任何提醒 → beforeunload 攔一下。 */
   var savePendingRef = useAppRef(0);
+  var savingIdsRef = useAppRef(new Set()); // v751：每一筆「送出了、雲端還沒回」的單元 id 清單
+  var [pendingN, setPendingN] = useAppState(0); // v751：畫面上要講「存進雲端中／還沒回應」
+  var [syncSlow, setSyncSlow] = useAppState(false);
+  var [savedAt, setSavedAt] = useAppState(0);
+  var [keepFailed, setKeepFailed] = useAppState(false);
   var saveWeeksSafe = (w, onOk) => {
+    var g = grade,
+      prev = weeksRef.current;
     if (!cloudReadyRef.current) {
       alert('資料還在從雲端載入中，先等兩秒再存一次。\n（這是為了避免把雲端已經有的內容蓋掉）' + (onOk ? '' : '\n剛剛的內容已先備份在這台裝置，重新整理後可以「補回」。'));
       /* v638：沒有 onOk 的呼叫端（AI 一鍵生成、匯入、批次整理…）不會處理 false，
-         內容已經先顯示在畫面上卻沒進雲端 → 先把整份備份在這台裝置，重新整理後會跳「補回」黃條（只加不刪）。 */
+         內容已經先顯示在畫面上卻沒進雲端 → 先把新單元留底在這台裝置，重新整理後會跳「補回」黃條（只加不刪）。 */
       if (!onOk) {
-        try {
-          localStorage.setItem('alan-unsaved-weeks', JSON.stringify({
-            t: Date.now(),
-            grade,
-            weeks: w
-          }));
-        } catch (x) {}
+        setKeepFailed(!obxStore(obxTrack(obxLoad(), g, prev, w, Date.now()).list));
       }
       return false;
     }
     pruneGhostHomework(w); // v486：存進去的永遠不帶幽靈作業
+    var tracked = obxTrack(obxLoad(), g, prev, w, Date.now());
+    setKeepFailed(!obxStore(tracked.list));
+    /* 失敗提示還掛著時又做了別的事 → 那一份舊的不能再整份重送 */
+    setSaveFail(f => f && f.grade === g && f.weeks !== w ? {
+      ...f,
+      stale: true
+    } : f);
+    var job = {
+      grade: g,
+      ids: tracked.ids
+    };
+    savingIdsRef.current.add(job);
     savePendingRef.current++;
+    setPendingN(savePendingRef.current);
     var settle = () => {
+      savingIdsRef.current.delete(job);
       savePendingRef.current = Math.max(0, savePendingRef.current - 1);
+      setPendingN(savePendingRef.current);
     };
     var ok = () => {
       settle();
-      setSaveFail(null);
-      try {
-        localStorage.removeItem('alan-unsaved-weeks');
-      } catch (x) {}
+      obxStore(obxConfirm(obxLoad(), g, w)); // 只劃掉「這次真的寫進雲端」的那幾筆
+      setSaveFail(f => saveFailAfterOk(f, g, w));
+      setSavedAt(Date.now());
       if (onOk) {
         try {
           onOk();
         } catch (x) {}
       }
     };
+    var bad = e => {
+      settle();
+      markSaveFail(g, w, e, tracked.ids);
+    };
     try {
       var p = window.saveWeeks(w);
-      if (p && p.then) p.then(ok, e => {
-        settle();
-        markSaveFail(w, e);
-      });else ok();
+      if (p && p.then) p.then(ok, bad);else ok();
     } catch (e) {
-      settle();
-      markSaveFail(w, e);
+      bad(e);
     }
     return true;
   };
 
-  /* v637 ④：存檔還在送、存檔失敗還沒處理、或編輯器開著——這時候關分頁／重新整理，瀏覽器先問一聲。 */
+  /* v751：雲端 6 秒沒回應（或根本沒網路）→ 畫面上掛著，直到回來為止。 */
+  var saving = pendingN > 0;
+  useAppEffect(() => {
+    if (!saving) {
+      setSyncSlow(false);
+      return;
+    }
+    var off = () => setSyncSlow(true);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) off();
+    var t = setTimeout(off, 6000);
+    window.addEventListener('offline', off);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('offline', off);
+    };
+  }, [saving]);
+  useAppEffect(() => {
+    if (!savedAt) return;
+    var t = setTimeout(() => setSavedAt(0), 3500);
+    return () => clearTimeout(t);
+  }, [savedAt]);
+
+  /* v751：把留底的單元補回目前的內容（只加不刪）。回傳 { added, gone } 或 null（雲端還沒好）。 */
+  var restoreUnits = entries => {
+    var w = JSON.parse(JSON.stringify(weeksRef.current));
+    var have = obxUnits(w);
+    var added = 0,
+      gone = 0;
+    entries.forEach(({
+      weekId: wid,
+      cat,
+      item,
+      hw
+    }) => {
+      if (have.has(item.id)) return;
+      if (!w[wid]) {
+        gone++;
+        return;
+      }
+      w[wid].items = w[wid].items || {};
+      w[wid].items[cat] = (w[wid].items[cat] || []).concat([item]);
+      if (hw) {
+        w[wid].homework = w[wid].homework || {};
+        w[wid].homework[item.id] = hw;
+      }
+      added++;
+    });
+    if (added) {
+      if (!saveWeeksSafe(w)) return null;
+      setWeeks(w);
+    }
+    return {
+      added,
+      gone
+    };
+  };
+
+  /* v637 ④：存檔還在送、存檔失敗還沒處理、編輯器開著、或出題視窗裡有還沒建立的內容——
+     這時候關分頁／重新整理，瀏覽器先問一聲。 */
   var editorOpenRef = useAppRef(false);
   useAppEffect(() => {
     editorOpenRef.current = editorOpen;
@@ -1134,7 +1319,7 @@ function App() {
   useAppEffect(() => {
     var h = e => {
       if (!isTeacherRef.current) return;
-      if (savePendingRef.current > 0 || saveFailRef.current || editorOpenRef.current) {
+      if (savePendingRef.current > 0 || saveFailRef.current || editorOpenRef.current || window.genUnsaved && window.genUnsaved()) {
         e.preventDefault();
         e.returnValue = '還有內容沒存進雲端，確定要離開嗎？';
         return e.returnValue;
@@ -1145,57 +1330,70 @@ function App() {
   }, []);
 
   /* v637 ③：開機時（雲端資料回來後）找「上次沒存進雲端的東西」：
-       a. 'alan-unsaved-weeks'（存檔失敗當下的整份內容）裡，雲端現在沒有的單元；
-       b. 編輯器草稿裡，雲端現在沒有的單元。
-     只列出來、讓老師按了才補——補的時候「只加不刪」，不會蓋掉雲端現在的內容。 */
-  var [recoverInfo, setRecoverInfo] = useAppState(null); // { missing:[{weekId,cat,item}], drafts:[{weekId,form,t}] }
+       a. outbox 裡雲端現在沒有的單元（v751：一個單元一筆，雲端確認有了才劃掉）；
+       b. 編輯器草稿裡，雲端現在沒有的單元；
+       c. 出題視窗裡出好、還沒按建立的內容。
+     只列出來、讓老師按了才補——補的時候「只加不刪」，不會蓋掉雲端現在的內容。
+     ⚠ v751：一定要等「這個年級」的雲端資料（cloudFor）——換年級的那一瞬間 weeks 還是上一個年級的。 */
+  var [recoverInfo, setRecoverInfo] = useAppState(null); // { grade, missing:[outbox 筆], drafts:[{weekId,form,t}], gen:[] }
   var recoverCheckedRef = useAppRef('');
   useAppEffect(() => {
-    if (!cloudSeen || !grade || !isTeacher) return;
+    if (!cloudSeen || !grade || !isTeacher || cloudFor !== grade) return;
     if (recoverCheckedRef.current === grade) return;
     recoverCheckedRef.current = grade;
-    var has = (wid, id) => Object.values((weeks[wid] || {}).items || {}).some(arr => (arr || []).some(it => it && it.id === id));
-    var missing = [];
+    var cloud = obxUnits(weeks);
+    var list = obxLoad();
+    /* v750 以前的整份備份 → 拆成一個單元一筆搬過來 */
     try {
       var raw = JSON.parse(localStorage.getItem('alan-unsaved-weeks') || 'null');
-      if (raw && raw.grade === grade && raw.weeks && Date.now() - (raw.t || 0) < 14 * 86400000) {
-        Object.keys(raw.weeks).forEach(wid => {
-          var items = raw.weeks[wid] && raw.weeks[wid].items || {};
-          Object.keys(items).forEach(cat => (items[cat] || []).forEach(it => {
-            if (it && it.id && !has(wid, it.id)) missing.push({
-              weekId: wid,
-              cat,
-              item: it
+      if (raw && raw.grade === grade) {
+        if (raw.weeks && Date.now() - (raw.t || 0) < 14 * 86400000) {
+          obxUnits(raw.weeks).forEach((u, id) => {
+            if (!cloud.has(id) && !list.some(e => e.grade === grade && e.item.id === id)) list.push({
+              grade,
+              t: raw.t,
+              ...u
             });
-          }));
-        });
+          });
+        }
+        if (obxStore(list)) localStorage.removeItem('alan-unsaved-weeks');
       }
     } catch (e) {}
-    var drafts = (window.edDraftAll ? window.edDraftAll() : []).filter(d => weeks[d.weekId] && !has(d.weekId, d.form.id)).filter(d => !missing.some(m => m.item.id === d.form.id));
-    if (missing.length || drafts.length) setRecoverInfo({
-      missing,
-      drafts
+    var busy = new Set();
+    savingIdsRef.current.forEach(j => {
+      if (j.grade === grade) j.ids.forEach(id => busy.add(id));
     });
-  }, [cloudSeen, grade, isTeacher]);
+    list = list.filter(e => !(e.grade === grade && cloud.has(e.item.id) && !busy.has(e.item.id)));
+    obxStore(list);
+    var missing = list.filter(e => e.grade === grade && !cloud.has(e.item.id) && !busy.has(e.item.id));
+    var drafts = (window.edDraftAll ? window.edDraftAll() : []).filter(d => weeks[d.weekId] && !cloud.has(d.form.id)).filter(d => !missing.some(m => m.item.id === d.form.id));
+    var gen = genKeptFor(grade);
+    setRecoverInfo(missing.length || drafts.length || gen.length ? {
+      grade,
+      missing,
+      drafts,
+      gen
+    } : null);
+  }, [cloudSeen, cloudFor, grade, isTeacher]);
   var restoreMissing = () => {
     if (!recoverInfo || !recoverInfo.missing.length) return;
-    var w = JSON.parse(JSON.stringify(weeksRef.current));
-    recoverInfo.missing.forEach(({
-      weekId: wid,
-      cat,
-      item
-    }) => {
-      if (!w[wid]) return;
-      w[wid].items = w[wid].items || {};
-      w[wid].items[cat] = (w[wid].items[cat] || []).concat([item]);
-    });
-    if (!saveWeeksSafe(w)) return;
-    setWeeks(w);
-    setRecoverInfo(r => r && r.drafts.length ? {
-      missing: [],
-      drafts: r.drafts
+    var r = restoreUnits(recoverInfo.missing);
+    if (!r) return;
+    setRecoverInfo(x => x && (x.drafts.length || x.gen.length) ? {
+      ...x,
+      missing: []
     } : null);
-    showToast(`已補回 ${recoverInfo.missing.length} 個沒存到的單元 ✓`);
+    showToast(`補回 ${r.added} 個沒存到的單元${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
+  };
+  var dropMissing = () => {
+    if (!recoverInfo || !recoverInfo.missing.length) return;
+    if (!window.confirm(`確定不要這 ${recoverInfo.missing.length} 個留底的單元嗎？刪掉就找不回來了。`)) return;
+    var ids = new Set(recoverInfo.missing.map(m => m.item.id));
+    obxStore(obxLoad().filter(e => !(e.grade === recoverInfo.grade && ids.has(e.item.id))));
+    setRecoverInfo(x => x && (x.drafts.length || x.gen.length) ? {
+      ...x,
+      missing: []
+    } : null);
   };
   var mySummerPlan = user && user.email && (summerMeta.students || {})[user.email.toLowerCase()] || null;
   var hasSummerPlan = !!(mySummerPlan && Object.values(mySummerPlan.weeks || {}).some(a => a && a.length));
@@ -1865,7 +2063,7 @@ function App() {
     saveWeeksSafe(nextWeeks);
     window.saveWeekOrder(nextOrder);
     setTermOpen(false);
-    showToast(`已建立 ${added.length} 週 · 內容還沒放的週次學生看不到`);
+    showToast(`建立了 ${added.length} 週 · 內容還沒放的週次學生看不到`);
   };
 
   // Edit existing week (label, dateRange, theme) — or rename its ID
@@ -1909,7 +2107,7 @@ function App() {
       saveWeeksSafe(w);
     }
     setWeekEditOpen(false);
-    showToast("已儲存 ✓");
+    showToast("改好了");
   };
 
   /* v398：封存／取消封存這一週。跟 Delete 的差別是「只加一個旗標」——
@@ -1986,12 +2184,12 @@ function App() {
   }) => {
     if (!items || !items.length) {
       showToast('沒有產生任何單元');
-      return;
+      return false;
     }
     var w = JSON.parse(JSON.stringify(weeksRef.current));
     if (!w[weekId]) {
       showToast('請先選一個週次');
-      return;
+      return false;
     }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
@@ -2078,12 +2276,12 @@ function App() {
       setQuickSetOpen(false);
       setRegenFor(null);
       showToast('這次沒有生出任何單元——勾的題型都還沒有題目，請先按「AI 出題」再建立');
-      return;
+      return false;
     }
     var w = JSON.parse(JSON.stringify(weeksRef.current));
     if (!w[weekId]) {
       showToast('請先選一個週次');
-      return;
+      return false;
     }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
@@ -2126,7 +2324,7 @@ function App() {
     }
     setQuickSetOpen(false);
     setOpenCat(cat);
-    showToast(`已建立 ${items.length} 個練習 · ${merged.length} 個單字${assignedNote}`);
+    showToast(`建立了 ${items.length} 個練習 · ${merged.length} 個單字${assignedNote}`);
   };
 
   /* 📸 v516：已經做好的單元直接寫進這一週（拍考卷用）。
@@ -3124,12 +3322,12 @@ function App() {
     }) => it);
     if (!items.length) {
       showToast('沒有東西可以存');
-      return;
+      return false;
     }
     var w = JSON.parse(JSON.stringify(weeksRef.current));
     if (!w[weekId]) {
       showToast('請先選一個週次');
-      return;
+      return false;
     }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
@@ -3149,7 +3347,7 @@ function App() {
     setWeeks(w);
     saveWeeksSafe(w);
     setOpenCat(cat);
-    showToast(`已建立 ${items.length} 個單元${note}`);
+    showToast(`建立了 ${items.length} 個單元${note}`);
   };
 
   /* v382: 時態出題完成 → 建立成多個單元（Type A→type-answer、Type B→cloze），
@@ -3183,7 +3381,7 @@ function App() {
     });
     if (!items.length) {
       showToast('沒有可以建立的題目');
-      return;
+      return false;
     }
     // 蓋上作者：後台「只看我的」會依 owner 篩，沒蓋的話老師看不到自己剛生的單元
     var me = (user && user.email || '').toLowerCase();
@@ -3193,7 +3391,7 @@ function App() {
     var w = JSON.parse(JSON.stringify(weeksRef.current));
     if (!w[weekId]) {
       showToast('請先選一個週次');
-      return;
+      return false;
     }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
@@ -3240,13 +3438,13 @@ function App() {
       'short-answer': '閱讀簡答',
       lesson: '互動教學'
     }[it.type] || it.type).join('、');
-    showToast(`已建立 ${items.length} 個單元 · ${names}${note}`);
+    showToast(`建立了 ${items.length} 個單元 · ${names}${note}`);
   };
 
   // v428: ✏️ 出文法
   var handleGrammarNotesCreate = payload => {
     var items = window.gnBuildItems(payload);
-    handleReadingCreate({
+    return handleReadingCreate({
       cat: payload.cat,
       assign: payload.assign,
       prebuilt: items
@@ -3256,13 +3454,13 @@ function App() {
     var items = window.grBuildItems(payload);
     if (!items.length) {
       setGrGenOpen(false);
-      return;
+      return false;
     }
     var cat = payload.tense; // 分類 id 就是 t1~t5
     var w = JSON.parse(JSON.stringify(weeksRef.current));
     if (!w[weekId]) {
       showToast('找不到題庫週次');
-      return;
+      return false;
     }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
@@ -3273,7 +3471,7 @@ function App() {
     setOpenCat(cat);
     var nA = items.filter(i => i.type === 'type-answer').length;
     var nB = items.filter(i => i.type === 'cloze').length;
-    showToast(`已建立 ${items.length} 個單元 · 單句 ${nA} 組、短文 ${nB} 篇`);
+    showToast(`建立了 ${items.length} 個單元 · 單句 ${nA} 組、短文 ${nB} 篇`);
   };
   var handleAddItem = (catId, assignEmail, groupOptions) => {
     // Pre-generate final ID so the PDF storage path is stable before save.
@@ -3374,7 +3572,7 @@ function App() {
         ...plan,
         name: plan.name || '',
         weeks: weeksPlan
-      })).catch(() => showToast(`已存檔，但指派給 ${assignedName} 失敗——請用單元列的 👤 再試一次`));
+      })).catch(() => showToast(`指派給 ${assignedName} 失敗——請用單元列的 👤 再試一次`));
     }
     setEditorAssign(null);
     // v360: 新出的單元在暑假題庫 → 直接把「指派給哪些學生」打開，一次勾多人
@@ -3382,7 +3580,7 @@ function App() {
       setAssignAfterSave(cleanForm.id);
     }
     var nSide = side.length; // 用真的加進去的數量，不是 __side 的長度（重存時會被去重擋掉）
-    showToast(nSide ? `已存檔，另外建立了 ${nSide} 個附帶單元` : isNew ? assignedName ? `已新增並指派給 ${assignedName}` : "Item added" : "Item saved");
+    showToast(nSide ? `另外建立了 ${nSide} 個附帶單元` : isNew ? assignedName ? `新增了單元，指派給 ${assignedName}` : "新增了單元" : "改好了");
   };
 
   // v360: 依「完整的 id 順序」重排單元——群組內互換、整組上下移都走這裡。
@@ -5011,7 +5209,7 @@ function App() {
     onGenerate: askGenerate,
     onSave: (items, plan, dueDate) => {
       var cat = openCat || (plan.intent === 'reading' && activeCategories.find(c => c.id === 'reading') ? 'reading' : '') || (plan.intent === 'exam' && activeCategories.find(c => c.id === 'mock') ? 'mock' : '') || (plan.intent === 'vocab' && plan.side === 'lt' && activeCategories.find(c => c.id === 'ltvocab') ? 'ltvocab' : '') || activeCategories[0] && activeCategories[0].id || 'vocab';
-      handleAddBuiltItems(items, cat, dueDate);
+      return handleAddBuiltItems(items, cat, dueDate);
     }
   }), window.ExamScanModal && /*#__PURE__*/React.createElement(window.ExamScanModal, {
     open: examScanOpen,
@@ -5024,7 +5222,7 @@ function App() {
       ...item
     }) => {
       setExamScanOpen(false);
-      handleAddBuiltItems([item], _cat || 'reading');
+      return handleAddBuiltItems([item], _cat || 'reading');
     }
   }), window.ExamDraftModal && /*#__PURE__*/React.createElement(window.ExamDraftModal, {
     open: !!examDraft,
@@ -5038,7 +5236,7 @@ function App() {
       ...item
     }) => {
       setExamDraft(null);
-      handleAddBuiltItems([item], _cat || 'reading');
+      return handleAddBuiltItems([item], _cat || 'reading');
     }
   }), window.ExamPrepModal && /*#__PURE__*/React.createElement(window.ExamPrepModal, {
     open: !!examSide,
@@ -5219,27 +5417,50 @@ function App() {
         location.reload();
       } catch (e) {}
     }
-  }, "\u91CD\u65B0\u8F09\u5165")), recoverInfo && /*#__PURE__*/React.createElement("div", {
-    className: "save-fail-bar recover-bar"
-  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u4E0A\u6B21\u6709\u5167\u5BB9\u6C92\u5B58\u9032\u96F2\u7AEF"), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\uFF1A\u627E\u5230 ", recoverInfo.missing.length, " \u500B\u55AE\u5143\uFF08", recoverInfo.missing.slice(0, 3).map(m => m.item.title || m.item.id).join('、'), recoverInfo.missing.length > 3 ? '…' : '', "\uFF09\u3002"), recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \u7DE8\u8F2F\u5230\u4E00\u534A\u7684\u8349\u7A3F\uFF1A", recoverInfo.drafts.slice(0, 3).map(d => `${d.form.title || '(沒標題)'}（${(weeks[d.weekId] || {}).label || d.weekId}）`).join('、'), "\u3002\u5230\u90A3\u4E00\u9031\u6309\u300C\u65B0\u589E\u300D\u9078\u540C\u4E00\u7A2E\u984C\u578B\uFF0C\u5C31\u6703\u554F\u4F60\u8981\u4E0D\u8981\u63A5\u56DE\u4F86\u3002")), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement("button", {
-    onClick: restoreMissing
-  }, "\u88DC\u56DE ", recoverInfo.missing.length, " \u500B\u55AE\u5143"), recoverInfo.missing.length === 0 && recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement("button", {
-    onClick: () => goWeekId(recoverInfo.drafts[0].weekId)
-  }, "\u53BB\u90A3\u4E00\u9031"), /*#__PURE__*/React.createElement("button", {
-    className: "ghost",
-    onClick: () => setRecoverInfo(null)
-  }, "\u5148\u95DC\u6389")), saveFail && /*#__PURE__*/React.createElement("div", {
-    className: "save-fail-bar"
-  }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u525B\u525B\u90A3\u6B21\u8B8A\u66F4\u6C92\u6709\u5B58\u9032\u96F2\u7AEF"), "\uFF1A", saveFail.msg), /*#__PURE__*/React.createElement("button", {
-    onClick: () => {
-      var w = saveFail.weeks;
-      setSaveFail(null);
-      saveWeeksSafe(w);
-    }
-  }, "\u518D\u5B58\u4E00\u6B21"), /*#__PURE__*/React.createElement("button", {
-    className: "ghost",
-    onClick: () => setSaveFail(null)
-  }, "\u5148\u95DC\u6389")), mistakesOpen && user && /*#__PURE__*/React.createElement(window.MistakesPanel, {
+  }, "\u91CD\u65B0\u8F09\u5165")), recoverInfo && recoverInfo.grade === grade && (() => {
+    /* 出題內容接回來、建立或丟掉之後就從提示裡拿掉 */
+    var still = new Set(genKeptFor(grade).map(e => e.id));
+    var gen = recoverInfo.gen.filter(e => still.has(e.id));
+    if (!recoverInfo.missing.length && !recoverInfo.drafts.length && !gen.length) return null;
+    return /*#__PURE__*/React.createElement("div", {
+      className: "save-fail-bar recover-bar"
+    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u4E0A\u6B21\u6709\u5167\u5BB9\u6C92\u5B58\u9032\u96F2\u7AEF"), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\uFF1A\u627E\u5230 ", recoverInfo.missing.length, " \u500B\u55AE\u5143\uFF08", obxNames(recoverInfo.missing), "\uFF09\u3002"), recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \u7DE8\u8F2F\u5230\u4E00\u534A\u7684\u8349\u7A3F\uFF1A", recoverInfo.drafts.slice(0, 3).map(d => `${d.form.title || '(沒標題)'}（${(weeks[d.weekId] || {}).label || d.weekId}）`).join('、'), "\u3002\u5230\u90A3\u4E00\u9031\u6309\u300C\u65B0\u589E\u300D\u9078\u540C\u4E00\u7A2E\u984C\u578B\uFF0C\u5C31\u6703\u554F\u4F60\u8981\u4E0D\u8981\u63A5\u56DE\u4F86\u3002"), gen.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \u51FA\u597D\u9084\u6C92\u5EFA\u7ACB\u7684\u984C\u76EE\uFF1A", gen.slice(0, 3).map(e => `${e.title || '(沒取名)'}（打開「${GEN_KIND_ZH[e.kind] || e.kind}」接回來）`).join('、'), "\u3002")), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement("button", {
+      onClick: restoreMissing
+    }, "\u88DC\u56DE ", recoverInfo.missing.length, " \u500B\u55AE\u5143"), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement("button", {
+      className: "ghost",
+      onClick: dropMissing
+    }, "\u4E0D\u8981\u4E86"), recoverInfo.missing.length === 0 && recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement("button", {
+      onClick: () => goWeekId(recoverInfo.drafts[0].weekId)
+    }, "\u53BB\u90A3\u4E00\u9031"), /*#__PURE__*/React.createElement("button", {
+      className: "ghost",
+      onClick: () => setRecoverInfo(null)
+    }, "\u5148\u95DC\u6389"));
+  })(), saveFail && (() => {
+    var here = saveFail.grade === grade;
+    var held = obxLoad().filter(e => e.grade === saveFail.grade && saveFail.ids.indexOf(e.item.id) >= 0);
+    var gName = String(saveFail.grade || '').toUpperCase();
+    return /*#__PURE__*/React.createElement("div", {
+      className: "save-fail-bar"
+    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 ", here ? '剛剛那次變更' : `${gName} 的一次變更`, "\u6C92\u6709\u5B58\u9032\u96F2\u7AEF"), "\uFF1A", saveFail.msg, held.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000", held.length, " \u500B\u55AE\u5143\u5DF2\u7559\u5E95\u5728\u9019\u53F0\u88DD\u7F6E\uFF08", obxNames(held), "\uFF09\u3002"), keepFailed && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u26A0 \u9019\u53F0\u700F\u89BD\u5668\u7A7A\u9593\u4E0D\u5920\uFF0C\u6C92\u8FA6\u6CD5\u7559\u5E95\u2014\u2014\u5148\u4E0D\u8981\u95DC\u6389\u9019\u500B\u9801\u9762\u3002"), !here && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u5207\u56DE ", gName, " \u624D\u80FD\u518D\u5B58\u3002"), here && saveFail.stale && !held.length && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u4E4B\u5F8C\u7684\u5B58\u6A94\u6709\u6210\u529F\uFF0C\u4F46\u8ACB\u6AA2\u67E5\u90A3\u4E00\u6B21\u7684\u6539\u52D5\uFF0C\u6C92\u770B\u5230\u5C31\u518D\u505A\u4E00\u6B21\u3002")), here && !saveFail.stale && /*#__PURE__*/React.createElement("button", {
+      onClick: () => {
+        if (saveWeeksSafe(saveFail.weeks)) setSaveFail(null);
+      }
+    }, "\u518D\u5B58\u4E00\u6B21"), here && saveFail.stale && held.length > 0 && /*#__PURE__*/React.createElement("button", {
+      onClick: () => {
+        var r = restoreUnits(held);
+        if (r) {
+          setSaveFail(null);
+          showToast(`補回 ${r.added} 個單元`);
+        }
+      }
+    }, "\u88DC\u56DE ", held.length, " \u500B\u55AE\u5143"), /*#__PURE__*/React.createElement("button", {
+      className: "ghost",
+      onClick: () => setSaveFail(null)
+    }, "\u5148\u95DC\u6389"));
+  })(), isTeacher && !saveFail && (pendingN > 0 || savedAt > 0) && /*#__PURE__*/React.createElement("div", {
+    className: 'sync-chip' + (pendingN > 0 ? syncSlow ? ' slow' : '' : ' ok'),
+    role: "status"
+  }, pendingN === 0 ? '✓ 已存進雲端' : !syncSlow ? '⏳ 存進雲端中…' : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u9084\u6C92\u5B58\u9032\u96F2\u7AEF"), "\uFF1A", typeof navigator !== 'undefined' && navigator.onLine === false ? '現在沒有網路。' : '雲端一直沒回應。', "\u5148\u4E0D\u8981\u95DC\u6389\u6216\u91CD\u65B0\u6574\u7406\u9019\u500B\u9801\u9762\u3002", keepFailed ? '（這台瀏覽器空間不夠，沒辦法留底）' : '（新建的單元有留底在這台裝置）')), mistakesOpen && user && /*#__PURE__*/React.createElement(window.MistakesPanel, {
     user: user,
     progressItems: myProgressItems,
     weeks: weeks,

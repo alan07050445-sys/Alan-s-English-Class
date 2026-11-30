@@ -3405,6 +3405,16 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
 .save-fail-bar button { border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13.5px; font-weight: 700;
   background: #fff; color: #7A1F1F; cursor: pointer; }
 .save-fail-bar button.ghost { background: transparent; color: #FFD9D9; border: 1px solid rgba(255,255,255,.4); }
+/* v751：開機找回的黃條放上面，才不會跟存檔失敗的紅條疊在一起 */
+.save-fail-bar.recover-bar { bottom: auto; top: 72px; }
+/* v751：存檔狀態——雲端回覆前不說「已存」 */
+/* z-index 比出題視窗（100）低：不可以蓋住視窗底下的「取消／建立」 */
+.sync-chip { position: fixed; left: 16px; bottom: 84px; z-index: 90; max-width: min(92vw, 440px);
+  padding: 8px 14px; border-radius: 14px; background: #2B2620; color: #fff; pointer-events: none;
+  font-family: var(--sans); font-size: 13.5px; line-height: 1.5; box-shadow: 0 8px 22px rgba(0,0,0,.22); }
+.sync-chip.ok { background: #1F6B45; font-weight: 700; }
+.sync-chip.slow { background: #8A3B00; font-size: 14.5px; }
+.sync-chip b { font-weight: 800; }
 
 /* v449：AI 失敗訊息現在會多帶一段「上游回了什麼」——換行要留著才看得懂 */
 .notify-msg.err, .gr-ai-err, .gn-ls-miss span, .qs-story-warn { white-space: pre-line; }

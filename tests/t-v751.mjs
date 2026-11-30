@@ -1,0 +1,85 @@
+// v751 內容不可以悄悄不見：沒存進雲端的單元留底、出好還沒建立的題目留底、出文法不再整頁白掉
+import fs from 'fs';
+const rd = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const app = rd('app.jsx'), ed = rd('components-editor.jsx');
+let pass = 0, fail = 0;
+const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++; console.log('  ❌', m); } };
+
+/* 把 app.jsx 裡記帳用的純函式拿出來實際跑 */
+const a = app.indexOf('const OUTBOX_KEY'), b = app.indexOf('/* 提示條上的名字');
+const mem = {};
+const ls = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+const F = new Function('localStorage', app.slice(a, b) + '\nreturn { obxLoad, obxStore, obxUnits, obxTrack, obxConfirm, saveFailAfterOk };')(ls);
+const wk = (ids, hw) => ({ w1: { items: { vocab: ids.map(id => ({ id, title: id })) }, homework: hw || {} } });
+
+console.log('\n【留底：一個單元一筆，雲端回覆成功才劃掉】');
+const base = wk(['old']);
+const t1 = F.obxTrack([], 'g6', base, wk(['old', 'horse'], { horse: { dueDate: '2026-12-06' } }), 1);
+ok('⭐ 新單元記下來（含週次、分類、作業期限）', t1.list.length === 1 && t1.list[0].item.id === 'horse'
+  && t1.list[0].weekId === 'w1' && t1.list[0].cat === 'vocab' && t1.list[0].hw.dueDate === '2026-12-06');
+ok('本來就在雲端的不記', !t1.list.some(e => e.item.id === 'old'));
+ok('⭐ 別的年級存成功，不可以劃掉它', F.obxConfirm(t1.list, 'g3', wk(['x'])).length === 1);
+ok('⭐ 同年級另一次存檔成功但沒帶到它，也不可以劃掉', F.obxConfirm(t1.list, 'g6', wk(['old', 'other'])).length === 1);
+ok('真的寫進雲端才劃掉', F.obxConfirm(t1.list, 'g6', wk(['old', 'horse'])).length === 0);
+/* 失敗後雲端回滾：下一次存檔的 prev / next 都沒有 horse */
+const t2 = F.obxTrack(t1.list, 'g6', base, wk(['old', 'other']), 2);
+ok('⭐ 失敗回滾後再建別的，之前那一筆還在', t2.list.map(e => e.item.id).sort().join() === 'horse,other');
+ok('這次存檔只會確認它帶到的那一筆', t2.ids.join() === 'other');
+/* 斷網中又存一次：horse 還在畫面上 */
+const t3 = F.obxTrack(t1.list, 'g6', wk(['old', 'horse']), wk(['old', 'horse', 'b']), 3);
+ok('還沒確認的跟著下一次存檔一起確認', t3.ids.sort().join() === 'b,horse');
+ok('⭐ 老師自己刪掉的就劃掉（不要一直叫他補回）',
+  F.obxTrack(t1.list, 'g6', wk(['old', 'horse']), wk(['old']), 4).list.length === 0);
+ok('localStorage 讀寫', F.obxStore(t1.list) && F.obxLoad().length === 1 && F.obxStore([]) && !('alan-outbox.v1' in mem));
+
+console.log('\n【失敗提示什麼時候收掉】');
+const fw = wk(['old', 'horse']);
+const f = { grade: 'g6', weeks: fw, ids: ['horse'], msg: 'x', stale: false };
+ok('⭐ 別的年級成功：原封不動', F.saveFailAfterOk(f, 'g3', wk(['z'])) === f);
+const f2 = F.saveFailAfterOk(f, 'g6', wk(['old', 'other']));
+ok('⭐ 同年級別的存檔成功：還掛著，而且不能整份重送', f2 && f2.stale === true && f2.ids.join() === 'horse');
+ok('那個單元進雲端了才收掉', F.saveFailAfterOk(f2, 'g6', wk(['old', 'other', 'horse'])) === null);
+ok('同一份重送成功就收掉', F.saveFailAfterOk(f, 'g6', fw) === null);
+ok('沒有新單元的改動失敗，之後別的成功了也還要講', F.saveFailAfterOk({ ...f, ids: [] }, 'g6', wk(['old'])).stale === true);
+
+console.log('\n【app.jsx 接線】');
+ok('⭐ 不再有「任何成功就刪掉整份備份」', !/const ok = \(\) => \{[\s\S]{0,200}removeItem\('alan-unsaved-weeks'\)/.test(app));
+ok('⭐ 失敗的那一份是別的年級時，不給「再存一次」（會寫進現在這個年級）', /\{here && !saveFail\.stale && <button/.test(app));
+ok('舊版整份備份會搬進新的留底', /localStorage\.getItem\('alan-unsaved-weeks'\)[\s\S]{0,700}removeItem\('alan-unsaved-weeks'\)/.test(app));
+ok('開機找回要等「這個年級」的雲端資料', /cloudFor !== grade\) return;/.test(app) && /setCloudFor\(grade\)/.test(app));
+ok('⭐ 雲端回覆前不說「已存」，6 秒沒回應就掛著', /✓ 已存進雲端/.test(app) && /還沒存進雲端/.test(app) && /setTimeout\(off, 6000\)/.test(app));
+ok('建立的訊息不再寫「已建立」', !/showToast\([^)]*已建立/.test(app));
+ok('離開網頁前也看出題視窗', /window\.genUnsaved && window\.genUnsaved\(\)/.test(app));
+
+console.log('\n【出題視窗】');
+const body = (fn) => { const i = ed.indexOf('\nfunction ' + fn + '('); return ed.slice(i, ed.indexOf('\n}\n', i)); };
+const kinds = { GrammarGenModal: 'grgen', QuickSetModal: 'quickset', WordStudyModal: 'wordstudy', ExamScanModal: 'examscan',
+  ExamDraftModal: 'examdraft', GrammarNotesModal: 'grnotes', ReadingGenModal: 'reading', AskPanel: 'ask', ReviewGroupModal: 'review' };
+Object.keys(kinds).forEach(fn => ok(`${fn} 有留底`, body(fn).includes(`useGenKeep('${kinds[fn]}'`)));
+Object.keys(kinds).filter(fn => fn !== 'AskPanel').forEach(fn =>
+  ok(`⭐ ${fn} 的 ✕／取消都先問`, !/onClick=\{onClose\}/.test(body(fn)) && /keep\.close\(onClose\)/.test(body(fn))));
+['GrammarGenModal', 'QuickSetModal', 'WordStudyModal', 'ExamScanModal', 'ExamDraftModal', 'GrammarNotesModal', 'ReadingGenModal']
+  .forEach(fn => ok(`${fn} 建立成功才丟掉留底`, /!== false\)[\s\S]{0,40}keep\.done\(\)/.test(body(fn))));
+
+console.log('\n【hook 一定要在提早 return 之前】');
+/* GrammarNotesModal 在 if (!res) return 之後又呼叫 useS → 題目一出好整頁白掉（React #310） */
+const bad = [];
+['app.jsx', ...fs.readdirSync(new URL('..', import.meta.url)).filter(x => /^components-.*\.jsx$/.test(x))].forEach(file => {
+  let fn = null, early = false, inIf = false;
+  rd(file).split('\n').forEach((s, i) => {
+    const m = s.match(/^(?:export )?(?:async )?function ([A-Z]\w*|use[A-Z]\w*)\s*\(/);
+    if (m) { fn = m[1]; early = false; inIf = false; return; }
+    if (/^}/.test(s)) { fn = null; return; }
+    if (!fn) return;
+    if (/^  if \(.*\)\s*return\b/.test(s)) early = true;
+    else if (/^  if \(.*\)\s*\{\s*(\/\/.*)?$/.test(s)) inIf = true;
+    else if (inIf && /^    return\b/.test(s)) early = true;
+    else if (/^  }/.test(s)) inIf = false;
+    if (early && /^  \S.*\b(React\.)?use[A-Z_]\w*\s*\(/.test(s)) bad.push(`${file}:${i + 1} ${fn}`);
+  });
+});
+if (bad.length) console.log('    ' + bad.join('\n    '));
+ok('⭐ 沒有元件在提早 return 之後才呼叫 hook', bad.length === 0);
+
+console.log(fail ? `\n❌ t-v751：${pass} 過 / ${fail} 失敗` : `\n✅ t-v751：${pass} 過 / 0 失敗`);
+process.exit(fail ? 1 : 0);

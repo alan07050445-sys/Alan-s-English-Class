@@ -14,6 +14,101 @@ function useModalNudge() {
   return [on ? ' modal-nudge' : '', nudge];
 }
 
+/* ══ v751（Alan：「G6 昨天建立的 The Horse Healer 怎麼不見了」）══════════════
+   出好的題目在按「建立」之前只活在記憶體裡：按 ✕、取消、重新整理、分頁被收掉就整批沒了。
+   → 一出好就留底在這台裝置；關閉前先問；離開網頁前瀏覽器先問；下次打開同一個視窗可以接回來。
+   按下建立（交給存檔那條路，那邊另外有留底）才丟掉。 */
+const GEN_KEEP_KEY = 'alan.genKeep.v1';
+const GEN_KEEP_MS = 14 * 24 * 3600 * 1000;
+function gkLoad() {
+  try { const a = JSON.parse(localStorage.getItem(GEN_KEEP_KEY) || '[]');
+        return Array.isArray(a) ? a.filter(e => e && e.id && e.data && Date.now() - (e.t || 0) < GEN_KEEP_MS) : []; }
+  catch (e) { return []; }
+}
+function gkStore(list) {
+  try { if (list.length) localStorage.setItem(GEN_KEEP_KEY, JSON.stringify(list)); else localStorage.removeItem(GEN_KEEP_KEY); return true; }
+  catch (e) { return false; }
+}
+function gkPut(entry) {
+  const list = gkLoad().filter(e => e.id !== entry.id).concat([entry]).slice(-12);
+  /* 空間不夠就從最舊的丟起，最新這一份優先 */
+  while (list.length) { if (gkStore(list)) return true; if (list.length === 1) return false; list.shift(); }
+  return false;
+}
+function gkDrop(id) { gkStore(gkLoad().filter(e => e.id !== id)); }
+window.__genOpen = window.__genOpen || {};
+window.genUnsaved = () => Object.keys(window.__genOpen).some(k => window.__genOpen[k]);
+
+function useGenKeep(kind, { open, has, busy, title, data, apply }) {
+  const slot = kind + ':' + (window.__siteGrade || '');
+  const idRef = React.useRef('');
+  /* armed：這一次打開之後看過「還沒有結果」才開始寫——重新打開的第一個畫面還是上一次的舊內容 */
+  const armed = React.useRef(false);
+  const last = React.useRef('');
+  const [saved, setSaved] = useS([]);
+  const [stored, setStored] = useS(true);
+  useE(() => {
+    if (!open) return;
+    idRef.current = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    armed.current = false; last.current = '';
+    setSaved(gkLoad().filter(e => e.slot === slot).reverse());
+  }, [open]);
+  useE(() => {
+    if (!open) return;
+    if (!has) { armed.current = true; return; }
+    if (!armed.current) return;
+    const body = JSON.stringify(data);
+    if (body === last.current) return;
+    last.current = body;
+    setStored(gkPut({ id: idRef.current, slot, t: Date.now(), title: title || '', data: JSON.parse(body) }));
+  });
+  useE(() => {
+    window.__genOpen[kind] = !!(open && (has || busy));
+    return () => { window.__genOpen[kind] = false; };
+  }, [open, has, busy]);
+  return {
+    saved: (has || busy) ? [] : saved,
+    close(onClose) {
+      if (has) {
+        if (!window.confirm(stored
+          ? '出好的內容還沒建立。\n關掉的話會先留底，下次打開這個視窗可以接回來。\n\n確定要關掉嗎？'
+          : '出好的內容還沒建立，而且這台瀏覽器空間不夠、沒辦法留底。\n關掉就沒了，確定嗎？')) return;
+      } else if (busy) {
+        if (!window.confirm('AI 還在出題，現在關掉的話這一次的內容就沒了。\n\n確定要關掉嗎？')) return;
+      }
+      window.__genOpen[kind] = false;
+      onClose();
+    },
+    done() { armed.current = false; gkDrop(idRef.current); window.__genOpen[kind] = false; },
+    restore(entry) {
+      idRef.current = entry.id; armed.current = true; last.current = '';
+      setSaved(x => x.filter(e => e.id !== entry.id));
+      apply(entry.data);
+    },
+    discard(entry) {
+      if (!window.confirm(`確定不要「${entry.title || '沒取名'}」這一份嗎？刪掉就找不回來了。`)) return;
+      gkDrop(entry.id); setSaved(x => x.filter(e => e.id !== entry.id));
+    },
+  };
+}
+function GenKeepBar({ keep }) {
+  if (!keep.saved.length) return null;
+  const when = (t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  return (
+    <div className="gk-bar">
+      <b>上次出好、還沒建立的內容</b>
+      {keep.saved.slice(0, 3).map(e => (
+        <div className="gk-row" key={e.id}>
+          <span>{e.title || '（沒取名）'}<em>{when(e.t)}</em></span>
+          <button type="button" className="btn primary" onClick={() => keep.restore(e)}>接回來</button>
+          <button type="button" className="btn ghost" onClick={() => keep.discard(e)}>不要了</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* v377（Alan：「太多 item、太多沒什麼用的功能、也很亂」）
    拉了線上真實資料來看：248 個單元裡，單字卡 72／填空 53／選擇題 28／聽寫 23
    ＝ 這 4 種就佔 71%；其餘 12 種加起來只有 14 次，「圈出答案」一次都沒用過。
@@ -1138,6 +1233,10 @@ function GrammarGenModal({ open, defaultTense, onClose, onCreate }) {
 
   useE(() => { if (open) { setTense(defaultTense || 't1'); setAG(3); setBC(5); setBusy(null); setErr(''); setRes(null); setTab(0);
     setWantLesson(true); setWantCheck(true); } }, [open]);
+  const keep = useGenKeep('grgen', { open, has: !!res, busy: !!busy,
+    title: ((T[tense] || {}).zh || '時態') + ' 時態題',
+    data: { tense, aG, bC, wantLesson, wantCheck, res },
+    apply: (d) => { setTense(d.tense); setAG(d.aG); setBC(d.bC); setWantLesson(d.wantLesson); setWantCheck(d.wantCheck); setRes(d.res); setTab(0); setErr(''); } });
   if (!open) return null;
 
   const meta = T[tense] || {};
@@ -1172,9 +1271,10 @@ function GrammarGenModal({ open, defaultTense, onClose, onCreate }) {
         <div className={"modal" + nudgeCls} onClick={e => e.stopPropagation()}>
           <div className="modal-head">
             <h3>出<em>時態題目</em></h3>
-            <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
+            <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
           </div>
           <div className="modal-body">
+            <GenKeepBar keep={keep}/>
             <div className="field">
               <label className="field-label">哪一個時態</label>
               <div className="gr-tense-pick">
@@ -1223,7 +1323,7 @@ function GrammarGenModal({ open, defaultTense, onClose, onCreate }) {
             )}
           </div>
           <div className="modal-foot">
-            <button className="btn ghost" onClick={onClose}>取消</button>
+            <button className="btn ghost" onClick={() => keep.close(onClose)}>取消</button>
             <button className="btn primary" disabled={!!busy} onClick={run}>
               {busy ? '出題中…' : `✨ 開始出題（${totalUnits} 個單元）→`}
             </button>
@@ -1245,7 +1345,7 @@ function GrammarGenModal({ open, defaultTense, onClose, onCreate }) {
       <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>校稿 · <em>{meta.zh}</em></h3>
-          <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
+          <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
         </div>
         <div className="modal-body">
           <div className="gr-tabs">
@@ -1322,7 +1422,7 @@ function GrammarGenModal({ open, defaultTense, onClose, onCreate }) {
         </div>
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => setRes(null)}>← 重新設定</button>
-          <button className="btn primary" onClick={() => onCreate({ tense, zh: meta.zh, lesson: res.lesson, A: res.A, B: res.B, check: res.check })}>
+          <button className="btn primary" onClick={() => { if (onCreate({ tense, zh: meta.zh, lesson: res.lesson, A: res.A, B: res.B, check: res.check }) !== false) keep.done(); }}>
             建立 {units.length} 個單元 →
           </button>
         </div>
@@ -1402,6 +1502,13 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
   const [assign, setAssign] = useS(true);
   const [due, setDue]       = useS('');
   const [who, setWho]       = useS([]);       // 只有 perStudent 模式用得到
+  const [keptImgs, setKeptImgs] = useS(null);   // v751：接回來的那一份原本帶的單字圖片
+  const imgMap = keptImgs || defaultImages;
+  const keep = useGenKeep('quickset', { open, has: !!rows, busy: !!busy, title: title.trim(),
+    data: { text, title, cat, picked, grade, aiNote, rows, stories, sense, maxQ, useAI, assign, due, who, images: imgMap || null },
+    apply: (d) => { setText(d.text); setTitle(d.title); setCat(d.cat); setPicked(d.picked); setGrade(d.grade); setAiNote(d.aiNote || '');
+      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); setDue(d.due); setWho(d.who || []); setKeptImgs(d.images || null);
+      setStories(d.stories || []); setSense(d.sense || []); setRows(d.rows); setAiErr(''); } });
   useE(() => {
     if (open) { setText(defaultText || '');   /* v474：連現成的單字也先填好，不用再貼一次 */ setTitle(defaultTitle || '');   /* v454：在同一組再出一份＝名字先填好 */
       /* 🔴 v475（Alan：「我只是這一組忘記生成哪一個，不應該全部重刪掉再生成一次」）：
@@ -1417,7 +1524,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
         setPicked(QS_KINDS.reduce((a3, k) => { a3[k.id] = alreadyHave.indexOf(k.id) < 0; return a3; }, {}));
       } else {
         setPicked(QS_DEFAULT_KINDS.reduce((a3, k) => { a3[k] = true; return a3; }, {}));
-      } setCat(defaultCat || 'vocab'); setRows(null); setStories([]); setSense([]); setReStoryAt(-1); setAiErr(''); setBusy(0); setUseAI(true);
+      } setCat(defaultCat || 'vocab'); setRows(null); setStories([]); setSense([]); setReStoryAt(-1); setAiErr(''); setBusy(0); setUseAI(true); setKeptImgs(null);
       setAssign(true); setWho([]);
       // 預設截止日＝這個週日（大部分作業都是一週）
       const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
@@ -1496,8 +1603,8 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
   const updRow = (i, k, v) => setRows(rs => rs.map((r, j) => j === i ? { ...r, [k]: v } : r));
   /* v475：單字表是純文字帶不了圖片，所以用「單字→圖片」對照表解析完再貼回去。
      不然「再出一份」補出來的單字卡又是白的。 */
-  const withImgs = defaultImages
-    ? words.map(w => { const u = defaultImages[String(w.term || '').toLowerCase()];
+  const withImgs = imgMap
+    ? words.map(w => { const u = imgMap[String(w.term || '').toLowerCase()];
                        return u && !w.imageUrl ? { ...w, imageUrl: u } : w; })
     : words;
   const payload = (extra) => ({ words: withImgs, title: title.trim(), cat, kinds: chosen.map(k => k.id),
@@ -1549,7 +1656,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
         <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
           <div className="modal-head">
             <h3>校稿 · <em>{title}</em></h3>
-            <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
+            <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
           </div>
           <div className="modal-body">
             <div className="field-help" style={{ marginBottom: 10 }}>
@@ -1704,7 +1811,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
           <div className="modal-foot">
             <button className="btn ghost" onClick={() => setRows(null)}>← 回上一步</button>
             <button className="btn ghost" onClick={runAI} disabled={!!busy}>{busy ? '重新出題中…' : '↻ 重新出一次'}</button>
-            <button className="btn primary" onClick={() => onCreate(payload({ ai: rows }))}>
+            <button className="btn primary" onClick={() => { if (onCreate(payload({ ai: rows })) !== false) keep.done(); }}>
               建立 {chosen.length} 個練習{assign ? '並指派' : ''} →
             </button>
           </div>
@@ -1718,10 +1825,11 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
       <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>貼一次單字，<em>一次建立整套練習</em></h3>
-          <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
+          <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
         </div>
 
         <div className="modal-body">
+          <GenKeepBar keep={keep}/>
           <div className="qs-grid">
             <div>
               <div className="field">
@@ -1833,14 +1941,14 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
         </div>
 
         <div className="modal-foot">
-          <button className="btn ghost" onClick={onClose}>取消</button>
+          <button className="btn ghost" onClick={() => keep.close(onClose)}>取消</button>
           {wantAI ? (
             <button className="btn primary" disabled={!ready || !!busy} onClick={runAI}>
               {busy ? (slow.length ? `${slow.join('、')}還在出…（要多檢查一輪）` : `AI 出題中… ${Math.floor(busy)}/${words.length}`)
                     : ready ? `✨ AI 出題（${words.length} 個字）→` : '先貼單字並取個名字'}
             </button>
           ) : (
-            <button className="btn primary" disabled={!ready} onClick={() => onCreate(payload())}>
+            <button className="btn primary" disabled={!ready} onClick={() => { if (onCreate(payload()) !== false) keep.done(); }}>
               {ready ? `建立 ${chosen.length} 個練習${assign ? '並指派' : ''} →` : '先貼單字並取個名字'}
             </button>
           )}
@@ -1962,13 +2070,14 @@ function ReviewGroupModal({ open, groupName, catId, items, weekChoices, curWeekI
     setSlow([]); setBusy(0);   // v476：失敗也要歸零
   };
 
+  const keep = useGenKeep('review', { open, has: false, busy: !!busy, title: groupName, data: null, apply: () => {} });
   if (!open) return null;
   return (
     <div className="modal-backdrop" onClick={nudge}>
       <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>🔁 排一份複習 <em>{groupName}</em></h3>
-          <button className="modal-close" aria-label="關閉" onClick={onClose}>✕</button>
+          <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}>✕</button>
         </div>
         <div className="modal-body">
           {isGram ? (
@@ -2035,7 +2144,7 @@ function ReviewGroupModal({ open, groupName, catId, items, weekChoices, curWeekI
           {err && <div className="gr-warn">{err}</div>}
         </div>
         <div className="modal-foot">
-          <button className="btn ghost" onClick={onClose}>取消</button>
+          <button className="btn ghost" onClick={() => keep.close(onClose)}>取消</button>
           <button className="btn primary" disabled={!week || (!isGram && w.length < 2) || !!busy} onClick={run}>
             {busy
               ? (isGram ? '重出題目中…'
@@ -2233,6 +2342,10 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
     const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  const keep = useGenKeep('wordstudy', { open, has: !!res, busy: !!busy, title: title.trim() || topic.trim(),
+    data: { topic, words, title, cat, grade, note, picked, res, assign, due, who },
+    apply: (d) => { setTopic(d.topic); setWords(d.words); setTitle(d.title); setCat(d.cat); setGrade(d.grade); setNote(d.note || '');
+      setPicked(d.picked); setAssign(d.assign); setDue(d.due); setWho(d.who || []); setRes(d.res); setErr(''); } });
   if (!open) return null;
 
   const run = async () => {
@@ -2291,9 +2404,10 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
       <div className={'modal wide' + nudgeCls} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>📘 一鍵出 Word Study</h3>
-          <button className="modal-close" aria-label="關閉" onClick={onClose}>✕</button>
+          <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}>✕</button>
         </div>
         <div className="modal-body">
+          <GenKeepBar keep={keep}/>
           {!res ? (
             <>
               <div className="field-help" style={{ marginBottom: 12 }}>
@@ -2368,7 +2482,7 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
           {err && <div className="gr-warn">{err}</div>}
         </div>
         <div className="modal-foot">
-          <button className="btn ghost" onClick={onClose}>取消</button>
+          <button className="btn ghost" onClick={() => keep.close(onClose)}>取消</button>
           {!res
             ? <button className="btn primary" disabled={!topic.trim() || !!busy} onClick={run}>
                 {busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/3）` : '✨ 出題 →'}
@@ -2376,8 +2490,8 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
             : <>
                 <button className="btn ghost" onClick={() => { setRes(null); setErr(''); }}>↻ 重出一次</button>
                 <button className="btn primary" disabled={!built.length}
-                  onClick={() => { onCreate({ items: built, cat,
-                    assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null }); onClose(); }}>
+                  onClick={() => { if (onCreate({ items: built, cat,
+                    assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null }) !== false) { keep.done(); onClose(); } }}>
                   建立 {built.length} 個單元 →
                 </button>
               </>}
@@ -6435,6 +6549,18 @@ function AskPanel({ open, categories, roster, catalog, grade, redeemReqs, briefi
   useE(() => { if (endRef.current) try { endRef.current.scrollIntoView({ block: 'end' }); } catch (e) {} }, [msgs, busy]);
   /* v683：打開面板時，還沒有簡報（例如靜音沒自動講）就現在算一份——他自己打開就是想看，不算打擾。 */
   useE(() => { if (open && !briefing && !briefBusy && onRefreshBriefing) onRefreshBriefing(); }, [open]);
+  /* v751：「出題給我看」出好、還沒按「存進本週」的也留底（照片不存，太大） */
+  const unsaved = Object.keys(gen).filter(i => gen[i] && gen[i].items && !(msgs[i] || {}).saved);
+  const keep = useGenKeep('ask', { open: true, has: unsaved.length > 0,
+    busy: Object.keys(gen).some(i => gen[i] && gen[i].busy),
+    title: unsaved.length ? (((msgs[unsaved[0]] || {}).plan || {}).title || (gen[unsaved[0]].items[0] || {}).title || '小助手出的題目') : '',
+    data: { msgs: msgs.map(m => ({ ...m, images: undefined, plan: m.plan ? { ...m.plan, images: [] } : undefined })),
+            gen: unsaved.reduce((a, i) => (a[i] = gen[i], a), {}) },
+    apply: (d) => {
+      const at = msgs.length;
+      setMsgs(m => m.concat(d.msgs || []));
+      setGen(x => Object.keys(d.gen || {}).reduce((a, i) => (a[at + (+i)] = d.gen[i], a), { ...x }));
+    } });
   if (!open) return null;
 
   const addFiles = async (files) => {
@@ -6553,6 +6679,7 @@ function AskPanel({ open, categories, roster, catalog, grade, redeemReqs, briefi
             </div>
           </div>
         )}
+        <GenKeepBar keep={keep}/>
         {!msgs.length && (
           <div className="ask-hello">
             <p>直接說你想做什麼，或把單字表／文章／作業照片丟進來。</p>
@@ -6657,7 +6784,8 @@ function AskPanel({ open, categories, roster, catalog, grade, redeemReqs, briefi
                           </div>
                           <div className="ask-plan-btn">
                             <button className="btn primary" onClick={() => {
-                              onSave(g.items, m.plan, hw);
+                              if (onSave(g.items, m.plan, hw) === false) return;
+                              if (unsaved.length <= 1) keep.done();
                               setMsgs(x => x.map((y, k) => k === i ? { ...y, saved: true, hw } : y));
                             }}>就這些，存進本週</button>
                             <button className="btn ghost" onClick={() => {
@@ -6738,6 +6866,9 @@ function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, on
   const fileRef = React.useRef(null);
 
   useE(() => { if (open) { setImgs([]); setGot(null); setErr(''); setBusy(false); setCat(defaultCat || 'reading'); } }, [open]);
+  const keep = useGenKeep('examscan', { open, has: !!got, busy: busy === true,
+    title: (got && got.item && got.item.title) || '拍考卷', data: { got, cat },
+    apply: (d) => { setCat(d.cat); setGot(d.got); setErr(''); } });
   if (!open) return null;
 
   const addFiles = async (files) => {
@@ -6776,7 +6907,7 @@ function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, on
     if (!got) return;
     const T = window.examTotals(got.item);
     if (!T.parts) { setErr('沒有讀到任何大題。'); return; }
-    onCreate({ ...got.item, id: 'ex' + Date.now().toString(36), _cat: cat });
+    if (onCreate({ ...got.item, id: 'ex' + Date.now().toString(36), _cat: cat }) !== false) keep.done();
   };
 
   const T = got ? window.examTotals(got.item) : null;
@@ -6786,9 +6917,10 @@ function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, on
       <div className={'modal wide ' + nudgeCls} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>📸 拍考卷 <em>→ 互動版</em></h3>
-          <button className="modal-close" onClick={onClose}><Icon name="close" size={14}/></button>
+          <button className="modal-close" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
         </div>
         <div className="modal-body">
+          <GenKeepBar keep={keep}/>
 
           {/* ① 選照片 */}
           <div className="field">
@@ -6949,6 +7081,10 @@ function ExamDraftModal({ open, categories, defaultCat, defaultGrade, brief, onC
     if (brief && String(brief).trim()) setTimeout(() => send(String(brief).trim()), 0);
   }, [open]);
   useE(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [msgs, busy]);
+  const keep = useGenKeep('examdraft', { open, has: !!draft, busy, title: (draft && draft.title) || '大考考卷',
+    data: { msgs, draft, notes, words, cat },
+    apply: (d) => { runRef.current++; setMsgs(d.msgs || []); setNotes(d.notes || []); setWords(d.words || []); setCat(d.cat);
+      setChanged({}); setBusy(false); setErr(''); setDraft(d.draft); } });
   if (!open) return null;
 
   const T = draft && window.examTotals ? window.examTotals(draft) : null;
@@ -6963,7 +7099,7 @@ function ExamDraftModal({ open, categories, defaultCat, defaultGrade, brief, onC
   const save = () => {
     if (!draft || !T || !T.parts) return;
     if (bad.length && !window.confirm(`還有 ${bad.length} 個「一定要改」的地方沒處理，確定先存起來嗎？\n（存起來之後可以在編輯單元裡繼續改）`)) return;
-    onCreate({ ...draft, id: 'ex' + Date.now().toString(36), _cat: cat });
+    if (onCreate({ ...draft, id: 'ex' + Date.now().toString(36), _cat: cat }) !== false) keep.done();
   };
 
   const starters = [
@@ -6976,8 +7112,9 @@ function ExamDraftModal({ open, categories, defaultCat, defaultGrade, brief, onC
       <div className={'modal edr-modal ' + nudgeCls} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>🗣 跟 AI 出大考考卷 <em>→ 有配分的考卷</em></h3>
-          <button className="modal-close" onClick={onClose}><Icon name="close" size={14}/></button>
+          <button className="modal-close" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
         </div>
+        <GenKeepBar keep={keep}/>
         <div className="edr-body">
 
           {/* ── 左：對話 ── */}
@@ -7173,6 +7310,15 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
     const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  /* 🔴 v751：這兩個本來寫在 `if (!res) return …` 後面——題目一出好（res 有值）就多跑兩個 hook，
+     React 直接整頁白掉（Minified error #310），出好的內容全沒。hook 一定要在任何 return 之前。 */
+  const [ciIx, setCiIx] = useS(0);
+  const [soIx, setSoIx] = useS(0);
+  const keep = useGenKeep('grnotes', { open, has: !!res, busy: !!busy,
+    title: title.trim() || (res && res.sheet && res.sheet.topic) || '文法',
+    data: { title, text, cat, grade, aiNote, res, assign, due, who, gnMaxQ },
+    apply: (d) => { runRef.current++; setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || '');
+      setAssign(d.assign); setDue(d.due); setWho(d.who || []); setGnMaxQ(d.gnMaxQ); setBusy(null); setErr(''); setTab('lesson'); setCiIx(0); setSoIx(0); setRes(d.res); } });
   if (!open) return null;
 
   const addFiles = async (files) => {
@@ -7279,9 +7425,10 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
         <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
           <div className="modal-head">
             <h3>✏️ 出文法 <em>上傳老師的作業，一次做好「互動教學＋選擇＋填空＋中翻英」</em></h3>
-            <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
+            <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
           </div>
           <div className="modal-body">
+            <GenKeepBar keep={keep}/>
             <div className="field">
               <label className="field-label">老師的作業（教學 notes＋題目）</label>
               <div className={'gn-drop' + (imgs.length ? ' has' : '')}
@@ -7412,7 +7559,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
             )}
           </div>
           <div className="modal-foot">
-            <button className="btn ghost" onClick={onClose}>取消</button>
+            <button className="btn ghost" onClick={() => keep.close(onClose)}>取消</button>
             <button className="btn primary" disabled={!ready || !!busy} onClick={run}>
               {busy ? '處理中…' : '✨ 讀作業並出題 →'}
             </button>
@@ -7429,8 +7576,6 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
      舊的呼叫端（gnValidCircle 的提示、unitsN 計數）才不會失準。 */
   const ciSets = (res.circleSets && res.circleSets.length) ? res.circleSets : ((res.circle || []).length ? [res.circle] : []);
   const soSets = (res.sortSets   && res.sortSets.length)   ? res.sortSets   : (res.sort ? [res.sort] : []);
-  const [ciIx, setCiIx] = useS(0);
-  const [soIx, setSoIx] = useS(0);
   const ciCur = ciSets[Math.min(ciIx, Math.max(0, ciSets.length - 1))] || [];
   const soCur = soSets[Math.min(soIx, Math.max(0, soSets.length - 1))] || null;
   // 改「第 k 組」：同步更新 circleSets[k]，k===0 時連 res.circle 一起更新
@@ -7472,7 +7617,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
       <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>校稿 · <em>{title || res.sheet.topic}</em></h3>
-          <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
+          <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
         </div>
         <div className="modal-body">
           <div className="gr-tabs">
@@ -7947,7 +8092,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
           <button className="btn ghost" onClick={() => setRes(null)}>← 重新設定</button>
           <button className="btn primary" disabled={lsBusy || !unitsN} onClick={() => {
             if (!steps.length && !confirm('這一份沒有互動教學，練習就不會上鎖（學生可以直接做題）。\n確定要先建立嗎？')) return;
-            onCreate({
+            if (onCreate({
               maxQ: gnMaxQ,
               title: (title || res.sheet.topic || '文法練習').trim(), cat, grade, topic: res.sheet.topic,
               lesson: res.lesson, mcq: res.mcq, fill: res.fill, tr: res.tr, rw: res.rw || [],
@@ -7958,7 +8103,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
               circleSets: ciSets, sortSets: soSets,          // v461：每一組各建一個單元
               caseMatters: !!res.caseMatters,
               assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null,
-            });
+            }) !== false) keep.done();
           }}>建立 {unitsN} 個單元 →</button>
         </div>
       </div>
@@ -8268,6 +8413,10 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
     const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  const keep = useGenKeep('reading', { open, has: !!res, busy: !!busy, title: title.trim(),
+    data: { title, text, cat, grade, aiNote, res, bg, keepPassage, assign, due, who },
+    apply: (d) => { setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || ''); setBg(d.bg);
+      setKeepPassage(d.keepPassage); setAssign(d.assign); setDue(d.due); setWho(d.who || []); setBusy(null); setErr(''); setTab(0); setRes(d.res); } });
   if (!open) return null;
 
   const kinds = Object.keys(SK).filter(k => skills[k]);
@@ -8368,9 +8517,10 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
         <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
           <div className="modal-head">
             <h3>📖 出閱讀理解 <em>貼文字稿，一次出選擇題＋簡答＋閱讀技巧</em></h3>
-            <button className="modal-close" aria-label="關閉" onClick={onClose}>✕</button>
+            <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}>✕</button>
           </div>
           <div className="modal-body">
+            <GenKeepBar keep={keep}/>
             <div className="rc-two">
               <label className="rc-lab">文章標題（會變成這一組的名字）
                 <input value={title} onChange={e => setTitle(e.target.value)} placeholder="例：Wolf Island"/>
@@ -8481,7 +8631,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
             )}
           </div>
           <div className="modal-foot">
-            <button className="btn ghost" onClick={onClose} disabled={!!busy}>取消</button>
+            <button className="btn ghost" onClick={() => keep.close(onClose)} disabled={!!busy}>取消</button>
             <button className="btn primary" onClick={run} disabled={!ready || !!busy}>
               {/* v415: 閱讀技巧題自成一個單元，數量要算進去 */}
               {busy ? '出題中…' : `✨ 開始出題（${(nMcq ? 1 : 0) + (nSa ? 1 : 0) + (kinds.length ? 1 : 0) + ((qKinds.length && qsN) ? 1 : 0)} 個單元）`}
@@ -8514,7 +8664,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
       <div className="modal wide" onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>📖 校稿 · {title} <em>改完再建立——這是題庫，學生每次看到的都是這一份</em></h3>
-          <button className="modal-close" aria-label="關閉" onClick={onClose}>✕</button>
+          <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}>✕</button>
         </div>
         <div className="modal-body">
           <div className="gr-tabs">
@@ -8580,7 +8730,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
         </div>
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => setRes(null)}>← 重新設定</button>
-          <button className="btn primary" onClick={() => onCreate(payload())} disabled={!nUnits || badTabs.length > 0}>
+          <button className="btn primary" onClick={() => { if (onCreate(payload()) !== false) keep.done(); }} disabled={!nUnits || badTabs.length > 0}>
             建立 {nUnits} 個單元{assign ? '並指派' : ''} →
           </button>
         </div>

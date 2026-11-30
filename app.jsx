@@ -7,6 +7,78 @@ const { useState: useAppState, useEffect: useAppEffect, useMemo: useAppMemo, use
    整個畫面白掉（Element type is invalid）。所以一律經過這個：元件還沒到就什麼都不畫。 */
 function Lazy({ n, ...p }) { const C = window[n]; return C ? React.createElement(C, p) : null; }
 
+/* ══ v751（Alan：「G6 昨天建立的 The Horse Healer 怎麼不見了」）══════════════════
+   「畫面上看得到」不等於「存進雲端」。模擬重現了兩個洞：
+     ① 斷網時照樣顯示建好了，重新整理後單元消失、沒有任何備份；
+     ② 存檔失敗的備份只有一格，下一次成功的存檔（哪個年級都算）就把它刪掉。
+   做法：每個「新出現的單元」存檔前先記一筆在這台裝置（一個單元一筆），
+   **雲端回覆那次存檔成功**才劃掉；沒回覆、被拒絕、中途關掉，下次打開都補得回來。 */
+const OUTBOX_KEY = 'alan-outbox.v1';
+function obxLoad() {
+  try { const a = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); return Array.isArray(a) ? a.filter(e => e && e.grade && e.item && e.item.id) : []; }
+  catch (e) { return []; }
+}
+function obxStore(list) {
+  try {
+    if (list.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(list.slice(-300)));
+    else localStorage.removeItem(OUTBOX_KEY);
+    return true;
+  } catch (e) { return false; }   // 無痕模式／空間滿了：畫面上要講「沒辦法留底」
+}
+/* 整份週次 → id 對照（在哪一週、哪一類、有沒有作業期限） */
+function obxUnits(weeks) {
+  const m = new Map();
+  Object.keys(weeks || {}).forEach(weekId => {
+    const wk = weeks[weekId] || {};
+    Object.keys(wk.items || {}).forEach(cat => (wk.items[cat] || []).forEach(item => {
+      if (item && item.id) m.set(item.id, { weekId, cat, item, hw: (wk.homework || {})[item.id] || null });
+    }));
+  });
+  return m;
+}
+/* 存之前記帳：新出現的記下來；老師自己拿掉的（原本有、這次沒有）就劃掉。
+   回傳的 ids ＝ 這次存檔如果成功，會一起確認掉的那幾筆。 */
+function obxTrack(list, grade, prev, next, now) {
+  const a = obxUnits(prev), b = obxUnits(next);
+  const out = list.filter(e => !(e.grade === grade && a.has(e.item.id) && !b.has(e.item.id)));
+  b.forEach((u, id) => {
+    const i = out.findIndex(e => e.grade === grade && e.item.id === id);
+    if (i >= 0) out[i] = { grade, t: out[i].t, ...u };
+    else if (!a.has(id)) out.push({ grade, t: now, ...u });
+  });
+  return { list: out, ids: out.filter(e => e.grade === grade && b.has(e.item.id)).map(e => e.item.id) };
+}
+function obxConfirm(list, grade, sent) {
+  const b = obxUnits(sent);
+  return list.filter(e => !(e.grade === grade && b.has(e.item.id)));
+}
+/* 某一次存檔成功之後，失敗提示要怎麼辦：別的年級的成功不算數；
+   失敗的單元全都跟著這次進雲端了才收掉，不然就一直掛著（stale＝不能再整份重送，會蓋掉後來的改動）。 */
+function saveFailAfterOk(f, grade, sent) {
+  if (!f || f.grade !== grade) return f;
+  if (f.weeks === sent) return null;
+  const b = obxUnits(sent);
+  const left = f.ids.filter(id => !b.has(id));
+  if (f.ids.length && !left.length) return null;
+  return { ...f, ids: left, stale: true };
+}
+/* 視窗裡出好、還沒按建立的題目（components-editor.jsx 的 useGenKeep 寫的） */
+const GEN_KIND_ZH = { quickset: '一鍵出單字', grgen: '出時態題目', wordstudy: '一鍵出 Word Study',
+  grnotes: '一鍵出文法', reading: '一鍵出閱讀理解', examscan: '拍考卷', examdraft: '跟 AI 出大考考卷', ask: '小助手' };
+/* 提示條上的名字：同一組常常好幾個單元同名，只列一次 */
+function obxNames(entries) {
+  const a = Array.from(new Set(entries.map(e => e.item.title || e.item.id)));
+  return a.slice(0, 3).join('、') + (a.length > 3 ? '…' : '');
+}
+function genKeptFor(grade) {
+  try {
+    const a = JSON.parse(localStorage.getItem('alan.genKeep.v1') || '[]');
+    return (Array.isArray(a) ? a : []).filter(e => e && String(e.slot || '').split(':')[1] === grade && Date.now() - (e.t || 0) < 14 * 86400000)
+      .sort((x, y) => (y.t || 0) - (x.t || 0))
+      .map(e => ({ ...e, kind: String(e.slot).split(':')[0] }));
+  } catch (e) { return []; }
+}
+
 // ── Capture G3 originals at module load (before any grade-switch overrides) ──
 const _CATS_G3           = window.CATEGORIES;
 const _saveWeeksG3       = window.saveWeeks;
@@ -573,11 +645,13 @@ function App() {
   // Always-fresh ref to weeks — prevents stale-closure bugs in CRUD handlers.
   const weeksRef = useAppRef(weeks);
   useAppEffect(() => { weeksRef.current = weeks; }, [weeks]);
+  window.__siteGrade = grade || '';   // v751：出題視窗的留底按年級分開
   // v340: 週次「只在第一次載入時自動跳到本週」，之後保留使用者選的那一週（提前備課不會被彈回）
   const weekPickedRef = useAppRef(false);
   // v355: 雲端課程資料回來過了沒。沒回來之前 weeks 是「本機快取或空白預設值」，
   //       這時候存檔會把雲端整份蓋掉（2026-08-13 暑假題庫 87 個單元就是這樣沒的）。
   const cloudReadyRef = useAppRef(false);
+  const [cloudFor, setCloudFor] = useAppState('');
   const weekOrderRef  = useAppRef(viewOrder);
   useAppEffect(() => { weekOrderRef.current = viewOrder; }, [viewOrder]);
   // v341: 去補做「之前沒完成的作業」時，記住原本在哪一週——補完返回就回到原來那一週，
@@ -598,6 +672,8 @@ function App() {
     const orderKey    = _gradeOf(grade, { g1: 'alans-english-g1-order-v1', g2: 'alans-english-g2-order-v1', g4: 'alans-english-g4-order-v1', g5: 'alans-english-g5-order-v1', g6: 'alans-english-g6-order-v1', g3: 'alans-english-week-order-v1', summer: (t) => window.summerApi(t).orderKey, grammar: window.GR_ORDER_KEY });
 
     cloudReadyRef.current = false;          // v355: 換年級／換教室 → 重新等雲端
+    /* v751：換過年級之後，之前失敗的那一份不能整份重送（這段時間雲端可能改過）——改成只補單元 */
+    setSaveFail(f => (f && f.grade !== grade && !f.stale) ? { ...f, stale: true } : f);
     /* v550：換年級／重新訂閱時把等待狀態歸零（有沒有快取見 cloudNeeded）。
        ⚠ 重連（cloudRetry > 0）時不要把狀態重設回去，不然會一直重新開始計時。 */
     if (cloudRetry === 0) { setCloudSeen(false); setCloudSlow(false); setCloudWaitedOut(false); }
@@ -609,6 +685,7 @@ function App() {
       setAccessLocked(false);
       cloudReadyRef.current = true;
       setCloudSeen(true); setCloudSlow(false);
+      setCloudFor(grade);              // v751：weeks 是哪一個年級的（找回沒存到的單元要對得上）
       setWeeks(newWeeks);
       setWeekOrder(newOrder);
       // v340: 只在「這個年級第一次載入」時自動跳到本週。
@@ -702,13 +779,13 @@ function App() {
   // v355: 所有課程內容的存檔都走這裡——雲端還沒回來就不准寫，寫失敗要讓老師看得到。
   //       （以前是直接呼叫 window.saveWeeks，失敗只會靜靜地變成 unhandled rejection。）
   /* v447（Alan：「分段不見了」）：存檔失敗以前只跳一次 alert，畫面上的東西還在
-     ——他以為存好了，重新整理才發現沒有。現在改成「失敗就一直掛在畫面上，可以再試一次」，
-     而且整份內容先寫進 localStorage，重新整理也還在。 */
-  const [saveFail, setSaveFail] = useAppState(null);   // { msg, at, weeks }
-  const markSaveFail = (w, e) => {
+     ——他以為存好了，重新整理才發現沒有。現在改成「失敗就一直掛在畫面上，可以再試一次」。
+     v751：失敗的單元一筆一筆留在 outbox，提示不會被別的成功存檔收掉。 */
+  const [saveFail, setSaveFail] = useAppState(null);   // { grade, msg, at, weeks, ids, stale }
+  const markSaveFail = (g, w, e, ids) => {
     const msg = (e && e.message) || String(e || '存檔失敗');
-    try { localStorage.setItem('alan-unsaved-weeks', JSON.stringify({ t: Date.now(), grade, weeks: w })); } catch (x) {}
-    setSaveFail({ msg, at: Date.now(), weeks: w });
+    setSaveFail(f => ({ grade: g, msg, at: Date.now(), weeks: w, stale: false,
+      ids: Array.from(new Set(((f && f.grade === g) ? f.ids : []).concat(ids || []))) }));
   };
   /* 🔴 v486（Alan 截到聯絡簿整排都是 qs1791348746400sp 這種亂碼）：
      那些是「幽靈作業」——單元早就刪了，week.homework 裡那一筆 id 還留著。
@@ -775,32 +852,85 @@ function App() {
      ③ 'alan-unsaved-weeks' 寫了從來沒人讀 → 下面那個 effect 開機時比對，把沒存到的單元補回來（只加不刪）。
      ④ 存檔還在送、或編輯器開著時關分頁／重新整理，沒有任何提醒 → beforeunload 攔一下。 */
   const savePendingRef = useAppRef(0);
+  const savingIdsRef = useAppRef(new Set());        // v751：每一筆「送出了、雲端還沒回」的單元 id 清單
+  const [pendingN, setPendingN] = useAppState(0);   // v751：畫面上要講「存進雲端中／還沒回應」
+  const [syncSlow, setSyncSlow] = useAppState(false);
+  const [savedAt, setSavedAt] = useAppState(0);
+  const [keepFailed, setKeepFailed] = useAppState(false);
   const saveWeeksSafe = (w, onOk) => {
+    const g = grade, prev = weeksRef.current;
     if (!cloudReadyRef.current) {
       alert('資料還在從雲端載入中，先等兩秒再存一次。\n（這是為了避免把雲端已經有的內容蓋掉）' + (onOk ? '' : '\n剛剛的內容已先備份在這台裝置，重新整理後可以「補回」。'));
       /* v638：沒有 onOk 的呼叫端（AI 一鍵生成、匯入、批次整理…）不會處理 false，
-         內容已經先顯示在畫面上卻沒進雲端 → 先把整份備份在這台裝置，重新整理後會跳「補回」黃條（只加不刪）。 */
-      if (!onOk) { try { localStorage.setItem('alan-unsaved-weeks', JSON.stringify({ t: Date.now(), grade, weeks: w })); } catch (x) {} }
+         內容已經先顯示在畫面上卻沒進雲端 → 先把新單元留底在這台裝置，重新整理後會跳「補回」黃條（只加不刪）。 */
+      if (!onOk) { setKeepFailed(!obxStore(obxTrack(obxLoad(), g, prev, w, Date.now()).list)); }
       return false;
     }
     pruneGhostHomework(w);   // v486：存進去的永遠不帶幽靈作業
+    const tracked = obxTrack(obxLoad(), g, prev, w, Date.now());
+    setKeepFailed(!obxStore(tracked.list));
+    /* 失敗提示還掛著時又做了別的事 → 那一份舊的不能再整份重送 */
+    setSaveFail(f => (f && f.grade === g && f.weeks !== w) ? { ...f, stale: true } : f);
+    const job = { grade: g, ids: tracked.ids };
+    savingIdsRef.current.add(job);
     savePendingRef.current++;
-    const settle = () => { savePendingRef.current = Math.max(0, savePendingRef.current - 1); };
+    setPendingN(savePendingRef.current);
+    const settle = () => {
+      savingIdsRef.current.delete(job);
+      savePendingRef.current = Math.max(0, savePendingRef.current - 1);
+      setPendingN(savePendingRef.current);
+    };
     const ok = () => {
       settle();
-      setSaveFail(null);
-      try { localStorage.removeItem('alan-unsaved-weeks'); } catch (x) {}
+      obxStore(obxConfirm(obxLoad(), g, w));     // 只劃掉「這次真的寫進雲端」的那幾筆
+      setSaveFail(f => saveFailAfterOk(f, g, w));
+      setSavedAt(Date.now());
       if (onOk) { try { onOk(); } catch (x) {} }
     };
+    const bad = (e) => { settle(); markSaveFail(g, w, e, tracked.ids); };
     try {
       const p = window.saveWeeks(w);
-      if (p && p.then) p.then(ok, e => { settle(); markSaveFail(w, e); });
+      if (p && p.then) p.then(ok, bad);
       else ok();
-    } catch (e) { settle(); markSaveFail(w, e); }
+    } catch (e) { bad(e); }
     return true;
   };
 
-  /* v637 ④：存檔還在送、存檔失敗還沒處理、或編輯器開著——這時候關分頁／重新整理，瀏覽器先問一聲。 */
+  /* v751：雲端 6 秒沒回應（或根本沒網路）→ 畫面上掛著，直到回來為止。 */
+  const saving = pendingN > 0;
+  useAppEffect(() => {
+    if (!saving) { setSyncSlow(false); return; }
+    const off = () => setSyncSlow(true);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) off();
+    const t = setTimeout(off, 6000);
+    window.addEventListener('offline', off);
+    return () => { clearTimeout(t); window.removeEventListener('offline', off); };
+  }, [saving]);
+  useAppEffect(() => {
+    if (!savedAt) return;
+    const t = setTimeout(() => setSavedAt(0), 3500);
+    return () => clearTimeout(t);
+  }, [savedAt]);
+
+  /* v751：把留底的單元補回目前的內容（只加不刪）。回傳 { added, gone } 或 null（雲端還沒好）。 */
+  const restoreUnits = (entries) => {
+    const w = JSON.parse(JSON.stringify(weeksRef.current));
+    const have = obxUnits(w);
+    let added = 0, gone = 0;
+    entries.forEach(({ weekId: wid, cat, item, hw }) => {
+      if (have.has(item.id)) return;
+      if (!w[wid]) { gone++; return; }
+      w[wid].items = w[wid].items || {};
+      w[wid].items[cat] = (w[wid].items[cat] || []).concat([item]);
+      if (hw) { w[wid].homework = w[wid].homework || {}; w[wid].homework[item.id] = hw; }
+      added++;
+    });
+    if (added) { if (!saveWeeksSafe(w)) return null; setWeeks(w); }
+    return { added, gone };
+  };
+
+  /* v637 ④：存檔還在送、存檔失敗還沒處理、編輯器開著、或出題視窗裡有還沒建立的內容——
+     這時候關分頁／重新整理，瀏覽器先問一聲。 */
   const editorOpenRef = useAppRef(false);
   useAppEffect(() => { editorOpenRef.current = editorOpen; }, [editorOpen]);
   const saveFailRef = useAppRef(null);
@@ -808,7 +938,8 @@ function App() {
   useAppEffect(() => {
     const h = (e) => {
       if (!isTeacherRef.current) return;
-      if (savePendingRef.current > 0 || saveFailRef.current || editorOpenRef.current) {
+      if (savePendingRef.current > 0 || saveFailRef.current || editorOpenRef.current
+          || (window.genUnsaved && window.genUnsaved())) {
         e.preventDefault(); e.returnValue = '還有內容沒存進雲端，確定要離開嗎？'; return e.returnValue;
       }
     };
@@ -817,45 +948,55 @@ function App() {
   }, []);
 
   /* v637 ③：開機時（雲端資料回來後）找「上次沒存進雲端的東西」：
-       a. 'alan-unsaved-weeks'（存檔失敗當下的整份內容）裡，雲端現在沒有的單元；
-       b. 編輯器草稿裡，雲端現在沒有的單元。
-     只列出來、讓老師按了才補——補的時候「只加不刪」，不會蓋掉雲端現在的內容。 */
-  const [recoverInfo, setRecoverInfo] = useAppState(null);   // { missing:[{weekId,cat,item}], drafts:[{weekId,form,t}] }
+       a. outbox 裡雲端現在沒有的單元（v751：一個單元一筆，雲端確認有了才劃掉）；
+       b. 編輯器草稿裡，雲端現在沒有的單元；
+       c. 出題視窗裡出好、還沒按建立的內容。
+     只列出來、讓老師按了才補——補的時候「只加不刪」，不會蓋掉雲端現在的內容。
+     ⚠ v751：一定要等「這個年級」的雲端資料（cloudFor）——換年級的那一瞬間 weeks 還是上一個年級的。 */
+  const [recoverInfo, setRecoverInfo] = useAppState(null);   // { grade, missing:[outbox 筆], drafts:[{weekId,form,t}], gen:[] }
   const recoverCheckedRef = useAppRef('');
   useAppEffect(() => {
-    if (!cloudSeen || !grade || !isTeacher) return;
+    if (!cloudSeen || !grade || !isTeacher || cloudFor !== grade) return;
     if (recoverCheckedRef.current === grade) return;
     recoverCheckedRef.current = grade;
-    const has = (wid, id) => Object.values(((weeks[wid] || {}).items) || {}).some(arr => (arr || []).some(it => it && it.id === id));
-    const missing = [];
+    const cloud = obxUnits(weeks);
+    let list = obxLoad();
+    /* v750 以前的整份備份 → 拆成一個單元一筆搬過來 */
     try {
       const raw = JSON.parse(localStorage.getItem('alan-unsaved-weeks') || 'null');
-      if (raw && raw.grade === grade && raw.weeks && Date.now() - (raw.t || 0) < 14 * 86400000) {
-        Object.keys(raw.weeks).forEach(wid => {
-          const items = (raw.weeks[wid] && raw.weeks[wid].items) || {};
-          Object.keys(items).forEach(cat => (items[cat] || []).forEach(it => {
-            if (it && it.id && !has(wid, it.id)) missing.push({ weekId: wid, cat, item: it });
-          }));
-        });
+      if (raw && raw.grade === grade) {
+        if (raw.weeks && Date.now() - (raw.t || 0) < 14 * 86400000) {
+          obxUnits(raw.weeks).forEach((u, id) => {
+            if (!cloud.has(id) && !list.some(e => e.grade === grade && e.item.id === id)) list.push({ grade, t: raw.t, ...u });
+          });
+        }
+        if (obxStore(list)) localStorage.removeItem('alan-unsaved-weeks');
       }
     } catch (e) {}
+    const busy = new Set();
+    savingIdsRef.current.forEach(j => { if (j.grade === grade) j.ids.forEach(id => busy.add(id)); });
+    list = list.filter(e => !(e.grade === grade && cloud.has(e.item.id) && !busy.has(e.item.id)));
+    obxStore(list);
+    const missing = list.filter(e => e.grade === grade && !cloud.has(e.item.id) && !busy.has(e.item.id));
     const drafts = (window.edDraftAll ? window.edDraftAll() : [])
-      .filter(d => weeks[d.weekId] && !has(d.weekId, d.form.id))
+      .filter(d => weeks[d.weekId] && !cloud.has(d.form.id))
       .filter(d => !missing.some(m => m.item.id === d.form.id));
-    if (missing.length || drafts.length) setRecoverInfo({ missing, drafts });
-  }, [cloudSeen, grade, isTeacher]);
+    const gen = genKeptFor(grade);
+    setRecoverInfo((missing.length || drafts.length || gen.length) ? { grade, missing, drafts, gen } : null);
+  }, [cloudSeen, cloudFor, grade, isTeacher]);
   const restoreMissing = () => {
     if (!recoverInfo || !recoverInfo.missing.length) return;
-    const w = JSON.parse(JSON.stringify(weeksRef.current));
-    recoverInfo.missing.forEach(({ weekId: wid, cat, item }) => {
-      if (!w[wid]) return;
-      w[wid].items = w[wid].items || {};
-      w[wid].items[cat] = (w[wid].items[cat] || []).concat([item]);
-    });
-    if (!saveWeeksSafe(w)) return;
-    setWeeks(w);
-    setRecoverInfo(r => (r && r.drafts.length) ? { missing: [], drafts: r.drafts } : null);
-    showToast(`已補回 ${recoverInfo.missing.length} 個沒存到的單元 ✓`);
+    const r = restoreUnits(recoverInfo.missing);
+    if (!r) return;
+    setRecoverInfo(x => (x && (x.drafts.length || x.gen.length)) ? { ...x, missing: [] } : null);
+    showToast(`補回 ${r.added} 個沒存到的單元${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
+  };
+  const dropMissing = () => {
+    if (!recoverInfo || !recoverInfo.missing.length) return;
+    if (!window.confirm(`確定不要這 ${recoverInfo.missing.length} 個留底的單元嗎？刪掉就找不回來了。`)) return;
+    const ids = new Set(recoverInfo.missing.map(m => m.item.id));
+    obxStore(obxLoad().filter(e => !(e.grade === recoverInfo.grade && ids.has(e.item.id))));
+    setRecoverInfo(x => (x && (x.drafts.length || x.gen.length)) ? { ...x, missing: [] } : null);
   };
 
   const mySummerPlan = (user && user.email && (summerMeta.students || {})[user.email.toLowerCase()]) || null;
@@ -1332,7 +1473,7 @@ function App() {
     saveWeeksSafe(nextWeeks);
     window.saveWeekOrder(nextOrder);
     setTermOpen(false);
-    showToast(`已建立 ${added.length} 週 · 內容還沒放的週次學生看不到`);
+    showToast(`建立了 ${added.length} 週 · 內容還沒放的週次學生看不到`);
   };
 
   // Edit existing week (label, dateRange, theme) — or rename its ID
@@ -1358,7 +1499,7 @@ function App() {
       saveWeeksSafe(w);
     }
     setWeekEditOpen(false);
-    showToast("已儲存 ✓");
+    showToast("改好了");
   };
 
   /* v398：封存／取消封存這一週。跟 Delete 的差別是「只加一個旗標」——
@@ -1417,9 +1558,9 @@ function App() {
      ⚠ 刻意跟 handleQuickSet 走同一套「寫進去＋指派」的流程（學期＝設作業、暑假＝派給學生），
        不要另寫一份——那兩段邏輯一分家就會有一邊忘了更新。 */
   const handleWordStudy = ({ items, cat, assign }) => {
-    if (!items || !items.length) { showToast('沒有產生任何單元'); return; }
+    if (!items || !items.length) { showToast('沒有產生任何單元'); return false; }
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('請先選一個週次'); return; }
+    if (!w[weekId]) { showToast('請先選一個週次'); return false; }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
     w[weekId].items[cat] = w[weekId].items[cat].concat(items);
@@ -1470,10 +1611,10 @@ function App() {
     if (!items.length) {
       setQuickSetOpen(false); setRegenFor(null);
       showToast('這次沒有生出任何單元——勾的題型都還沒有題目，請先按「AI 出題」再建立');
-      return;
+      return false;
     }
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('請先選一個週次'); return; }
+    if (!w[weekId]) { showToast('請先選一個週次'); return false; }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
     w[weekId].items[cat] = w[weekId].items[cat].concat(items);
@@ -1506,7 +1647,7 @@ function App() {
 
     setQuickSetOpen(false);
     setOpenCat(cat);
-    showToast(`已建立 ${items.length} 個練習 · ${merged.length} 個單字${assignedNote}`);
+    showToast(`建立了 ${items.length} 個練習 · ${merged.length} 個單字${assignedNote}`);
   };
 
   /* 📸 v516：已經做好的單元直接寫進這一週（拍考卷用）。
@@ -2229,9 +2370,9 @@ function App() {
   const handleAddBuiltItems = (list, cat, dueDate) => {
     /* ⚠ _warn 是給聊天室畫面看的校稿提醒，不可以跟著寫進課程資料。 */
     const items = (list || []).filter(Boolean).map(({ _warn, ...it }) => it);
-    if (!items.length) { showToast('沒有東西可以存'); return; }
+    if (!items.length) { showToast('沒有東西可以存'); return false; }
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('請先選一個週次'); return; }
+    if (!w[weekId]) { showToast('請先選一個週次'); return false; }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
     w[weekId].items[cat] = w[weekId].items[cat].concat(items);
@@ -2246,7 +2387,7 @@ function App() {
     setWeeks(w);
     saveWeeksSafe(w);
     setOpenCat(cat);
-    showToast(`已建立 ${items.length} 個單元${note}`);
+    showToast(`建立了 ${items.length} 個單元${note}`);
   };
 
   /* v382: 時態出題完成 → 建立成多個單元（Type A→type-answer、Type B→cloze），
@@ -2259,12 +2400,12 @@ function App() {
     // v428: ✏️ 出文法也走這裡（prebuilt＝已經建好的單元）——存檔、作業期限、指派的邏輯一模一樣
     // v436：background＝讀之前的互動式背景知識（會變成一個 lesson 單元，其他單元要學完才解鎖）
     const items = prebuilt || window.rcBuildItems({ title, passage, mcq, sa, blocks, skillQs, background });
-    if (!items.length) { showToast('沒有可以建立的題目'); return; }
+    if (!items.length) { showToast('沒有可以建立的題目'); return false; }
     // 蓋上作者：後台「只看我的」會依 owner 篩，沒蓋的話老師看不到自己剛生的單元
     const me = (user && user.email || '').toLowerCase();
     if (me) items.forEach(it => { it.owner = me; });
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('請先選一個週次'); return; }
+    if (!w[weekId]) { showToast('請先選一個週次'); return false; }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
     w[weekId].items[cat] = w[weekId].items[cat].concat(items);
@@ -2298,21 +2439,21 @@ function App() {
     setOpenCat(cat);
     const names = items.map(it => it.type === 'type-answer' ? (it.variant === 'translate' ? '中翻英' : '填空')
       : ({ quiz: '選擇題', 'reading-skill': '閱讀技巧', 'short-answer': '閱讀簡答', lesson: '互動教學' })[it.type] || it.type).join('、');
-    showToast(`已建立 ${items.length} 個單元 · ${names}${note}`);
+    showToast(`建立了 ${items.length} 個單元 · ${names}${note}`);
   };
 
   // v428: ✏️ 出文法
   const handleGrammarNotesCreate = (payload) => {
     const items = window.gnBuildItems(payload);
-    handleReadingCreate({ cat: payload.cat, assign: payload.assign, prebuilt: items });
+    return handleReadingCreate({ cat: payload.cat, assign: payload.assign, prebuilt: items });
   };
 
   const handleGrammarCreate = (payload) => {
     const items = window.grBuildItems(payload);
-    if (!items.length) { setGrGenOpen(false); return; }
+    if (!items.length) { setGrGenOpen(false); return false; }
     const cat = payload.tense;                       // 分類 id 就是 t1~t5
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('找不到題庫週次'); return; }
+    if (!w[weekId]) { showToast('找不到題庫週次'); return false; }
     if (!w[weekId].items) w[weekId].items = {};
     if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
     w[weekId].items[cat] = w[weekId].items[cat].concat(items);
@@ -2322,7 +2463,7 @@ function App() {
     setOpenCat(cat);
     const nA = items.filter(i => i.type === 'type-answer').length;
     const nB = items.filter(i => i.type === 'cloze').length;
-    showToast(`已建立 ${items.length} 個單元 · 單句 ${nA} 組、短文 ${nB} 篇`);
+    showToast(`建立了 ${items.length} 個單元 · 單句 ${nA} 組、短文 ${nB} 篇`);
   };
 
   const handleAddItem = (catId, assignEmail, groupOptions) => {
@@ -2402,7 +2543,7 @@ function App() {
       weeksPlan[sfx] = Array.from(cur);
       assignedName = _englishName(plan.name || '') || email.split('@')[0];
       Promise.resolve(window.saveSummerStudent(email, { ...plan, name: plan.name || '', weeks: weeksPlan }))
-        .catch(() => showToast(`已存檔，但指派給 ${assignedName} 失敗——請用單元列的 👤 再試一次`));
+        .catch(() => showToast(`指派給 ${assignedName} 失敗——請用單元列的 👤 再試一次`));
     }
     setEditorAssign(null);
     // v360: 新出的單元在暑假題庫 → 直接把「指派給哪些學生」打開，一次勾多人
@@ -2411,8 +2552,8 @@ function App() {
     }
     const nSide = side.length;   // 用真的加進去的數量，不是 __side 的長度（重存時會被去重擋掉）
     showToast(nSide
-      ? `已存檔，另外建立了 ${nSide} 個附帶單元`
-      : (isNew ? (assignedName ? `已新增並指派給 ${assignedName}` : "Item added") : "Item saved"));
+      ? `另外建立了 ${nSide} 個附帶單元`
+      : (isNew ? (assignedName ? `新增了單元，指派給 ${assignedName}` : "新增了單元") : "改好了"));
   };
 
   // v360: 依「完整的 id 順序」重排單元——群組內互換、整組上下移都走這裡。
@@ -3679,7 +3820,7 @@ function App() {
                   || (plan.intent === 'exam' && activeCategories.find(c => c.id === 'mock') ? 'mock' : '')
                   || (plan.intent === 'vocab' && plan.side === 'lt' && activeCategories.find(c => c.id === 'ltvocab') ? 'ltvocab' : '')
                   || (activeCategories[0] && activeCategories[0].id) || 'vocab';
-                handleAddBuiltItems(items, cat, dueDate);
+                return handleAddBuiltItems(items, cat, dueDate);
               }}
             />
           )}
@@ -3694,7 +3835,7 @@ function App() {
               onClose={() => setExamScanOpen(false)}
               onCreate={({ _cat, ...item }) => {
                 setExamScanOpen(false);
-                handleAddBuiltItems([item], _cat || 'reading');
+                return handleAddBuiltItems([item], _cat || 'reading');
               }}
             />
           )}
@@ -3709,7 +3850,7 @@ function App() {
               onClose={() => setExamDraft(null)}
               onCreate={({ _cat, ...item }) => {
                 setExamDraft(null);
-                handleAddBuiltItems([item], _cat || 'reading');
+                return handleAddBuiltItems([item], _cat || 'reading');
               }}
             />
           )}
@@ -3832,22 +3973,49 @@ function App() {
               <button onClick={() => { try { location.reload(); } catch (e) {} }}>重新載入</button>
             </div>
           )}
-          {recoverInfo && (
+          {recoverInfo && recoverInfo.grade === grade && (() => {
+            /* 出題內容接回來、建立或丟掉之後就從提示裡拿掉 */
+            const still = new Set(genKeptFor(grade).map(e => e.id));
+            const gen = recoverInfo.gen.filter(e => still.has(e.id));
+            if (!recoverInfo.missing.length && !recoverInfo.drafts.length && !gen.length) return null;
+            return (
             <div className="save-fail-bar recover-bar">
               <span><b>⚠ 上次有內容沒存進雲端</b>
-                {recoverInfo.missing.length > 0 && <>：找到 {recoverInfo.missing.length} 個單元（{recoverInfo.missing.slice(0, 3).map(m => m.item.title || m.item.id).join('、')}{recoverInfo.missing.length > 3 ? '…' : ''}）。</>}
+                {recoverInfo.missing.length > 0 && <>：找到 {recoverInfo.missing.length} 個單元（{obxNames(recoverInfo.missing)}）。</>}
                 {recoverInfo.drafts.length > 0 && <> 編輯到一半的草稿：{recoverInfo.drafts.slice(0, 3).map(d => `${d.form.title || '(沒標題)'}（${(weeks[d.weekId] || {}).label || d.weekId}）`).join('、')}。到那一週按「新增」選同一種題型，就會問你要不要接回來。</>}
+                {gen.length > 0 && <> 出好還沒建立的題目：{gen.slice(0, 3).map(e => `${e.title || '(沒取名)'}（打開「${GEN_KIND_ZH[e.kind] || e.kind}」接回來）`).join('、')}。</>}
               </span>
               {recoverInfo.missing.length > 0 && <button onClick={restoreMissing}>補回 {recoverInfo.missing.length} 個單元</button>}
+              {recoverInfo.missing.length > 0 && <button className="ghost" onClick={dropMissing}>不要了</button>}
               {recoverInfo.missing.length === 0 && recoverInfo.drafts.length > 0 && <button onClick={() => goWeekId(recoverInfo.drafts[0].weekId)}>去那一週</button>}
               <button className="ghost" onClick={() => setRecoverInfo(null)}>先關掉</button>
             </div>
-          )}
-          {saveFail && (
-            <div className="save-fail-bar">
-              <span><b>⚠ 剛剛那次變更沒有存進雲端</b>：{saveFail.msg}</span>
-              <button onClick={() => { const w = saveFail.weeks; setSaveFail(null); saveWeeksSafe(w); }}>再存一次</button>
-              <button className="ghost" onClick={() => setSaveFail(null)}>先關掉</button>
+            );
+          })()}
+          {saveFail && (() => {
+            const here = saveFail.grade === grade;
+            const held = obxLoad().filter(e => e.grade === saveFail.grade && saveFail.ids.indexOf(e.item.id) >= 0);
+            const gName = String(saveFail.grade || '').toUpperCase();
+            return (
+              <div className="save-fail-bar">
+                <span><b>⚠ {here ? '剛剛那次變更' : `${gName} 的一次變更`}沒有存進雲端</b>：{saveFail.msg}
+                  {held.length > 0 && <>　{held.length} 個單元已留底在這台裝置（{obxNames(held)}）。</>}
+                  {keepFailed && <>　⚠ 這台瀏覽器空間不夠，沒辦法留底——先不要關掉這個頁面。</>}
+                  {!here && <>　切回 {gName} 才能再存。</>}
+                  {here && saveFail.stale && !held.length && <>　之後的存檔有成功，但請檢查那一次的改動，沒看到就再做一次。</>}
+                </span>
+                {here && !saveFail.stale && <button onClick={() => { if (saveWeeksSafe(saveFail.weeks)) setSaveFail(null); }}>再存一次</button>}
+                {here && saveFail.stale && held.length > 0 && <button onClick={() => { const r = restoreUnits(held); if (r) { setSaveFail(null); showToast(`補回 ${r.added} 個單元`); } }}>補回 {held.length} 個單元</button>}
+                <button className="ghost" onClick={() => setSaveFail(null)}>先關掉</button>
+              </div>
+            );
+          })()}
+          {isTeacher && !saveFail && (pendingN > 0 || savedAt > 0) && (
+            <div className={'sync-chip' + (pendingN > 0 ? (syncSlow ? ' slow' : '') : ' ok')} role="status">
+              {pendingN === 0 ? '✓ 已存進雲端'
+                : !syncSlow ? '⏳ 存進雲端中…'
+                : <><b>⚠ 還沒存進雲端</b>：{(typeof navigator !== 'undefined' && navigator.onLine === false) ? '現在沒有網路。' : '雲端一直沒回應。'}
+                    先不要關掉或重新整理這個頁面。{keepFailed ? '（這台瀏覽器空間不夠，沒辦法留底）' : '（新建的單元有留底在這台裝置）'}</>}
             </div>
           )}
 

@@ -487,6 +487,15 @@
 .ed-recover-tx { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; }
 .ed-recover-tx b { font-family: var(--sans); font-size: 14px; color: #6B551A; }
 .ed-recover-tx span { font-family: var(--sans); font-size: 12.5px; color: #8A7434; }
+/* v751：出題視窗「上次出好、還沒建立的內容」 */
+.gk-bar { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #FFF3CF; border: 1px solid #E3CE8C;
+  display: flex; flex-direction: column; gap: 8px; font-family: var(--sans); text-align: left; }
+.gk-bar > b { font-size: 14px; color: #6B551A; }
+.gk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gk-row span { flex: 1 1 160px; font-size: 14px; color: #3A2F12; font-weight: 700; }
+.gk-row em { margin-left: 8px; font-style: normal; font-weight: 500; font-size: 12.5px; color: #8A7434; }
+.gk-row .btn { font-size: 13px; padding: 6px 12px; }
+.edr-modal > .gk-bar { margin: 12px 16px 0; }
 
 /* v448：後台「買過的裝扮」與退費 */
 .stars-buys { margin: 10px 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, #fff); }
