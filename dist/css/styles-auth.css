@@ -1714,14 +1714,15 @@
 .ci-sub { font-size: 13.5px; color: var(--ink-2, #5c554a); margin: 0; }
 .ci-sub b { color: var(--g-c, #8B3120); font-size: 16px; }
 
-.ci-rail { position: relative; margin: 26px 6px 34px; }
+/* v759：下面要留 44px 給兩行的里程碑字（本來 34px，「+10」「+20」壓在日期格子上） */
+.ci-rail { position: relative; margin: 26px 6px 44px; }
 .ci-rail-line { height: 5px; background: #eadfc4; border-radius: 4px; overflow: hidden; }
 .ci-rail-line i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #C9862B, #E0B84A); transition: width .5s cubic-bezier(.22,1,.36,1); }
 .ci-rail-marks { position: relative; height: 0; }
 .ci-mark { position: absolute; top: -12px; transform: translateX(-50%); text-align: center; }
 .ci-mark-dot { display: block; width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 2.5px solid #dcd0b0; margin: 0 auto; }
 .ci-mark.on .ci-mark-dot { background: #C9862B; border-color: #C9862B; box-shadow: 0 0 0 4px rgba(201,134,43,.18); }
-.ci-mark-lab { display: block; margin-top: 5px; font-size: 10.5px; color: var(--ink-3, #8a8270); white-space: nowrap; }
+.ci-mark-lab { display: block; margin-top: 5px; font-size: 10.5px; line-height: 1.35; color: var(--ink-3, #8a8270); white-space: nowrap; }
 .ci-mark-lab em { font-style: normal; display: block; font-family: var(--mono, monospace); font-weight: 700; color: #a8842f; }
 .ci-mark.on .ci-mark-lab { color: var(--ink, #15130e); }
 
@@ -1776,6 +1777,14 @@
   .ci-cell-amt { font-size: 9px; }
   .ci-mark-lab { font-size: 9.5px; }
   .ci-btn { width: 100%; }
+  /* v759：手機格子窄，日期數字會蓋住星星 → 格子高一點、內容靠下 */
+  .ci-cell { aspect-ratio: auto; min-height: 60px; justify-content: flex-end; padding-bottom: 5px; }
+}
+/* v759：矮的橫向畫面（iPad 橫放＋Safari 工具列）格子壓扁一點，簽到鈕不用捲就看得到 */
+@media (min-width: 641px) and (max-height: 760px) {
+  .ci-cell { aspect-ratio: 5 / 4; }
+  .ci-head { margin-bottom: 10px; }
+  .ci-rail { margin-top: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .ci-cell.today { animation: none; } }
 /* v362：header 的簽到小按鈕 */
