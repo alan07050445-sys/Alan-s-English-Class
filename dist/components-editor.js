@@ -10142,7 +10142,7 @@ async function gnFileToImage(file) {
 /* ══ v562 📄 PDF 也能當考卷／講義來源（Alan：「有些檔案不是圖片檔，而是 PDF」）══════
    做法：pdf.js（用到才從 CDN 載，跟分段閱讀匯入 PDF 同一個版本）把每一頁畫成 1600px 的 JPEG，
    之後**跟照片完全同一條路**——不另外寫一套「讀 PDF」的辨識。
-   ⚠ 一次最多讀 room 頁（拍考卷是 8 張）；超過的不是默默丟掉，而是回報「只讀了前 N 頁」。
+   ⚠ 一次最多讀 room 頁（拍考卷是 15 張）；超過的不是默默丟掉，而是回報「只讀了前 N 頁」。
    ⚠ 有密碼的、壞掉的 PDF 會丟錯，呼叫端要接得住並說人話。 */
 function gnIsPdf(f) {
   return !!f && (/pdf$/i.test(f.type || '') || /\.pdf$/i.test(f.name || ''));
@@ -10769,6 +10769,8 @@ function AskPanel({
     onClick: send
   }, "\u9001\u51FA")))), document.body);
 }
+var EXS_MAX = 15; // v764 拍考卷一次最多幾頁（Alan：8 頁不夠）。⚠ aiReadExamSheet 裡的上限要一起改
+
 function ExamScanModal({
   open,
   categories,
@@ -10811,10 +10813,10 @@ function ExamScanModal({
   });
   if (!open) return null;
   var addFiles = async files => {
-    var room = 8 - imgs.length;
+    var room = EXS_MAX - imgs.length;
     if (!(files || []).length) return;
     if (room <= 0) {
-      setErr('最多 8 張，先刪掉幾張再加。');
+      setErr(`最多 ${EXS_MAX} 張，先刪掉幾張再加。`);
       return;
     }
     setErr('');
@@ -10889,7 +10891,7 @@ function ExamScanModal({
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
-  }, "\u8003\u5377\u7167\u7247\u6216 PDF\uFF08\u4E00\u9801\u4E00\u5F35\uFF0C\u6700\u591A 8 \u9801\uFF09"), /*#__PURE__*/React.createElement("div", {
+  }, "\u8003\u5377\u7167\u7247\u6216 PDF\uFF08\u4E00\u9801\u4E00\u5F35\uFF0C\u6700\u591A ", EXS_MAX, " \u9801\uFF09"), /*#__PURE__*/React.createElement("div", {
     className: "exs-shots"
   }, imgs.map((im, i) => /*#__PURE__*/React.createElement("div", {
     className: "exs-shot",
@@ -10899,7 +10901,7 @@ function ExamScanModal({
     alt: ""
   }), /*#__PURE__*/React.createElement("button", {
     onClick: () => setImgs(v => v.filter((_, k) => k !== i))
-  }, "\u2715"))), imgs.length < 8 && /*#__PURE__*/React.createElement("button", {
+  }, "\u2715"))), imgs.length < EXS_MAX && /*#__PURE__*/React.createElement("button", {
     className: "exs-add",
     disabled: !!busy,
     onClick: () => fileRef.current && fileRef.current.click()
@@ -10923,7 +10925,7 @@ function ExamScanModal({
     className: "btn primary exs-go",
     disabled: !imgs.length || busy,
     onClick: read
-  }, busy ? `讀取中… ${prog[0]}/${prog[1]} 張` : imgs.length ? `讀這 ${imgs.length} 張` : '先加幾張照片'), got && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, busy === 'pdf' ? '檔案轉換中…' : busy ? `讀取中… ${prog[0]}/${prog[1]} 張` : imgs.length ? `讀這 ${imgs.length} 張` : '先加幾張照片'), got && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "exs-sum"
   }, /*#__PURE__*/React.createElement("b", null, got.item.title), /*#__PURE__*/React.createElement("span", {
     className: T.total === 100 ? 'ok' : ''

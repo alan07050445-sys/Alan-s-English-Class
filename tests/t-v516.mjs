@@ -78,7 +78,8 @@ ok('⭐ 有校稿頁（讀到什麼就攤開什麼，看過才存）',
 ok('⭐ 存檔走自己的路，不借 handleQuickSet', (() => {
    const i = app.indexOf('const handleAddBuiltItems');
    return i > 0 && /刻意不借 handleQuickSet/.test(app); })());
-ok('   最多 8 張（再多就是在燒錢也讀不準）', /\.slice\(0, 8\)/.test(data) && /imgs\.length < 8/.test(ed));
+/* v764：Alan 要 15 頁（11 頁的文法卷一次傳不完）。畫面與資料層兩邊的上限要一樣 */
+ok('   最多 15 張，畫面與讀卷的上限一致', /aiReadExamSheet\([^)]*\) \{\n  const imgs = \(images \|\| \[\]\)\.slice\(0, 15\)/.test(data) && /const EXS_MAX = 15;/.test(ed) && /imgs\.length < EXS_MAX/.test(ed) && /EXS_MAX - imgs\.length/.test(ed));
 ok('   同一張可以刪掉重拍', /setImgs\(v => v\.filter\(\(_, k\) => k !== i\)\)/.test(ed));
 
 console.log(fail ? `\n❌ ${fail} failed, ${pass} passed` : `\n🎉 全部通過：${pass} passed, 0 failed`);

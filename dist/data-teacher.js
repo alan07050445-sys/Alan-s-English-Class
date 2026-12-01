@@ -5860,7 +5860,7 @@ async function _examCropFigure(img, box) {
   return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/jpeg', 0.88));
 }
 async function aiReadExamSheet({ images = [], onProgress } = {}) {
-  const imgs = (images || []).slice(0, 8);
+  const imgs = (images || []).slice(0, 15);   // v764：8 → 15（同時送出的請求仍由 _aiGate 控在 4 個）
   if (!imgs.length) throw new Error('請先選幾張考卷照片。');
   const parts = imgs.map((im, i) => ({
     label: `第 ${i + 1} 張`,
