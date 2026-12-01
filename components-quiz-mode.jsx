@@ -647,7 +647,7 @@ function CatIcon({ catId, className }) {
    MAIN SCREEN — 4 blocks
    editMode=true → show edit controls + week metadata editing
 ══════════════════════════════════════════════════════ */
-function QuizModeBlocks({ week, weekId, onEnterCat, editMode, onUpdateWeek, onAddItem, categories, cloudProg }) {
+function QuizModeBlocks({ week, weekId, onEnterCat, editMode, onUpdateWeek, onAddItem, categories, cloudProg, syncing }) {
   const activeCats = categories || window.CATEGORIES;
   // v265: 優先用 app.jsx 傳下來的「本機＋雲端合併」進度——只看本機會漏掉
   // 換裝置（或 v257 本機 key 換新）之前做完、只存在雲端的紀錄
@@ -774,7 +774,7 @@ function QuizModeBlocks({ week, weekId, onEnterCat, editMode, onUpdateWeek, onAd
                 ) : editMode ? (
                   <div className="qm-block-count">{allCatItems.length} items · no quiz yet</div>
                 ) : (
-                  <div className="qm-block-empty">{/^sl-/.test(weekId) ? '這週沒有安排這類練習' : '目前無練習題目'}</div>
+                  <div className="qm-block-empty">{syncing ? '讀取中…' : (/^sl-/.test(weekId) ? '這週沒有安排這類練習' : '目前無練習題目')}</div>
                 )}
               </div>
               {editMode ? (
@@ -6478,7 +6478,7 @@ function ClozePlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
    狀態：從 qmProg 抓孩子的完成/分數。可收合。
 ══════════════════════════════════════════════════════ */
 /* ── 本週總覽 hero：週次/主題/日期 + 完成度圓環 + 繼續練習 ── */
-function WeekHero({ week, weekIdx, weekOrder, done, total, who, onPrevWeek, onNextWeek, weekAvg, onOpenGrowth }) {
+function WeekHero({ week, weekIdx, weekOrder, done, total, who, onPrevWeek, onNextWeek, weekAvg, onOpenGrowth, syncing }) {
   const pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
   const weekNum = ((week.label || '').match(/(\d+)\s*$/) || [])[1] || (weekIdx + 1);
   const title = week.themeZh || week.theme || (who ? `${who} 的第 ${weekNum} 週任務` : `第 ${weekNum} 週的練習`);
@@ -6565,7 +6565,7 @@ function WeekHero({ week, weekIdx, weekOrder, done, total, who, onPrevWeek, onNe
             </div>
           </>
         ) : (
-          <span className="wh-empty">老師正在準備本週內容，可以先回顧前幾週</span>
+          <span className="wh-empty">{syncing ? '正在讀取最新內容…' : '老師正在準備本週內容，可以先回顧前幾週'}</span>
         )}
       </div>
     </section>
@@ -6577,7 +6577,7 @@ function WeekHero({ week, weekIdx, weekOrder, done, total, who, onPrevWeek, onNe
    點一條直達該單元；做到一半顯示「繼續」；完成打勾。
    （老師編輯模式仍用下面的 WeeklyContactBook 來釘作業/寫給家長的話）
 ══════════════════════════════════════════════════════ */
-function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, weeks, weekOrder, onOpenPastTask }) {
+function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, weeks, weekOrder, onOpenPastTask, syncing }) {
   /* 🔴 v509（Alan：「一樣預設都是合起來的，不然太長了，小朋友自己點開即可；
        以及如果跳出頁面再回來，一樣要合起來」）
      ⚠ v505 我修錯地方了：Alan 給的圖是**側欄**，我就只改了側欄的 qm-ugroup，
@@ -6939,7 +6939,7 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
       )}
 
       {tasks.length === 0 ? (
-        <div className="tt-empty">這週老師沒有指定作業——從下面的六大分類挑一個練習吧！</div>
+        <div className="tt-empty">{syncing ? '正在讀取最新的作業…' : '這週老師沒有指定作業——從下面的六大分類挑一個練習吧！'}</div>
       ) : (
         <div className="tt-list">
           {flat.map((e, i) => {

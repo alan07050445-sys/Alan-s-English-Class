@@ -257,6 +257,100 @@ var _CLOUD_CACHE_KEYS = {
   g5: 'alans-english-g5-data-v1',
   g6: 'alans-english-g6-data-v1'
 };
+var _CLOUD_ORDER_KEYS = {
+  g1: 'alans-english-g1-order-v1',
+  g2: 'alans-english-g2-order-v1',
+  g3: 'alans-english-week-order-v1',
+  g4: 'alans-english-g4-order-v1',
+  g5: 'alans-english-g5-order-v1',
+  g6: 'alans-english-g6-order-v1'
+};
+
+/* ══ 🔴 v754（Alan：「G4 week14 又變成沒有任何題目，重新整理又出現了」）═══════════════
+   開網站時先畫的是上次存在這台裝置的副本。以前每個年級存**兩份**（一份顯示用、一份 :bak 沒有任何程式在讀），
+   G4 一份就 86 萬字，幾個年級就把瀏覽器的 localStorage 塞滿；塞滿之後 setItem 丟錯、被 catch 吞掉，
+   舊副本就永遠停在塞滿那一天——之後每次開網站都先看到好幾天前的內容。
+   規則：① 救援備份改放 IndexedDB（容量大）② 放不下就清掉別的年級的副本再存
+         ③ 還是放不下就把這一份舊的也拿掉——寧可等雲端，也不要拿舊的當新的 ④ 每份副本記存檔時間。 */
+var CLOUD_CACHE_FRESH = 60 * 60 * 1000; // 超過一小時的副本：載入畫面等雲端（最多 5 秒）再揭曉
+var CLOUD_RESYNC_AFTER = 10 * 60 * 1000; // 離開／睡眠超過 10 分鐘：回來時重新連線、重讀一次
+
+function cloudCacheDrop(key, orderKey) {
+  [key, orderKey, key + ':at'].forEach(k => {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {}
+  });
+}
+function cloudCacheMakeRoom(keep) {
+  Object.keys(_CLOUD_CACHE_KEYS).forEach(g => {
+    var k = _CLOUD_CACHE_KEYS[g];
+    if (k !== keep) cloudCacheDrop(k, _CLOUD_ORDER_KEYS[g]);
+    try {
+      localStorage.removeItem(k + ':bak');
+    } catch (e) {}
+  });
+}
+function cloudCacheStore(key, orderKey, weeks, order) {
+  var data = JSON.stringify(weeks),
+    ord = JSON.stringify(order);
+  var put = () => {
+    localStorage.setItem(key, data);
+    localStorage.setItem(orderKey, ord);
+    localStorage.setItem(key + ':at', String(Date.now()));
+  };
+  try {
+    put();
+    return true;
+  } catch (e) {}
+  cloudCacheMakeRoom(key);
+  try {
+    put();
+    return true;
+  } catch (e) {}
+  cloudCacheDrop(key, orderKey);
+  return false;
+}
+function cloudCacheOld(key) {
+  var at = +localStorage.getItem(key + ':at') || 0;
+  return Date.now() - at > CLOUD_CACHE_FRESH;
+}
+/* 「有題目」的救援備份（v359：雲端萬一被寫空還救得回來）。放 IndexedDB 'alans-english-backup' → weeks。 */
+function cloudBackup(key, text, done) {
+  try {
+    var req = indexedDB.open('alans-english-backup', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('weeks');
+    req.onsuccess = () => {
+      var db = req.result;
+      try {
+        var tx = db.transaction('weeks', 'readwrite');
+        tx.objectStore('weeks').put(text, key);
+        tx.oncomplete = () => {
+          db.close();
+          if (done) done();
+        };
+        tx.onabort = () => db.close();
+      } catch (e) {
+        db.close();
+      }
+    };
+  } catch (e) {}
+}
+/* 開機整理（要在讀副本之前）：舊的 :bak 搬走騰出空間（搬成功才刪）；沒有存檔時間的副本不知道多舊 → 丟掉重抓。 */
+(function tidyCloudCache() {
+  try {
+    Object.keys(_CLOUD_CACHE_KEYS).forEach(g => {
+      var k = _CLOUD_CACHE_KEYS[g];
+      var bak = localStorage.getItem(k + ':bak');
+      if (bak) cloudBackup(k, bak, () => {
+        try {
+          localStorage.removeItem(k + ':bak');
+        } catch (e) {}
+      });
+      if (localStorage.getItem(k) != null && !localStorage.getItem(k + ':at')) cloudCacheDrop(k, _CLOUD_ORDER_KEYS[g]);
+    });
+  } catch (e) {}
+})();
 
 /* 🔴 v669：清掉「被種子污染」的本機快取——整份都是空白的 g?-2026-Wxx 種子週（沒有任何單元）。
    v668 以前的版本會把種子寫進快取（見訂閱 callback 的 isSeed）；已經中招的 iPad 要在這裡一次清掉，
@@ -689,15 +783,18 @@ function App() {
   /* 沒有快取＝沒東西可以先顯示＝一定要等雲端。
      ⚠ 在 render 時**直接算**，不放進 effect 裡 setState：effect 比 render 晚一步，
        中間那一拍載入畫面可能已經開始淡出了。只管六個一般年級（暑假／文法有自己的載入流程）。 */
+  /* v754：副本太舊（超過一小時）跟沒有一樣要等——幾天前的課表看起來完全像真的。
+     ⚠ 載入畫面收掉之後一律 false：不然背景重讀時揭曉條件會翻兩次，整頁重掛、做到一半的題目不見。 */
   var cloudNeeded = useAppMemo(() => {
     var k = _CLOUD_CACHE_KEYS[grade];
     if (!k) return false;
+    if (!showLoader) return false;
     try {
-      return localStorage.getItem(k) == null;
+      return localStorage.getItem(k) == null || cloudCacheOld(k);
     } catch (e) {
       return false;
     }
-  }, [grade, cloudSeen, cloudRetry]);
+  }, [grade, cloudSeen, cloudRetry, showLoader]);
   var revealReady = authReady && (window.isAdminUser(user) || summerMetaReady) && (!cloudNeeded || cloudSeen || cloudWaitedOut);
   useAppEffect(() => {
     if (revealReady) {
@@ -928,9 +1025,55 @@ function App() {
   // ── Firestore real-time subscription (grade-aware) ────
   // Switches between G2 and G3 Firestore collections based on active grade.
   // Also points window.saveWeeks / saveWeekOrder at the right collection.
+  /* v754：分頁放著很久（切走、電腦睡眠、iPad 背景）再回來——連線可能已經悄悄斷掉，畫面停在舊資料。
+     → 重新連線、重讀一次；讀到之前不讓存檔（cloudReadyRef），免得拿舊畫面蓋掉新內容。 */
+  var [wakeSeq, setWakeSeq] = useAppState(0);
+  var wakeDoneRef = useAppRef(0);
+  var pickSigRef = useAppRef('');
+  useAppEffect(() => {
+    var hiddenAt = 0,
+      beat = Date.now();
+    var resync = () => {
+      hiddenAt = 0;
+      beat = Date.now();
+      setWakeSeq(n => n + 1);
+      setCloudRetry(0);
+    };
+    var vis = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt && Date.now() - hiddenAt >= CLOUD_RESYNC_AFTER) resync();
+    };
+    var tick = () => {
+      // 電腦睡眠不一定有 visibilitychange：看心跳斷了多久
+      var gap = Date.now() - beat;
+      beat = Date.now();
+      if (!document.hidden && gap >= CLOUD_RESYNC_AFTER) resync();
+    };
+    var back = e => {
+      if (e.persisted) resync();
+    };
+    var iv = setInterval(tick, 20000);
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('pageshow', back);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('pageshow', back);
+    };
+  }, []);
   useAppEffect(() => {
     if (!grade) return; // wait until grade is chosen
-    weekPickedRef.current = false; // v340: 換年級/換教室 → 重新自動跳到本週
+    var woke = wakeDoneRef.current !== wakeSeq;
+    wakeDoneRef.current = wakeSeq;
+    var sig = grade + '|' + (user && user.uid || '');
+    if (pickSigRef.current !== sig) {
+      // 背景重讀不算：老師正在看哪一週就留在哪一週
+      pickSigRef.current = sig;
+      weekPickedRef.current = false; // v340: 換年級/換教室 → 重新自動跳到本週
+    }
     window.saveWeeks = _gradeOf(grade, {
       g1: window.saveWeeksG1,
       g2: window.saveWeeksG2,
@@ -967,12 +1110,7 @@ function App() {
       grammar: window.GR_STORAGE_KEY
     });
     var orderKey = _gradeOf(grade, {
-      g1: 'alans-english-g1-order-v1',
-      g2: 'alans-english-g2-order-v1',
-      g4: 'alans-english-g4-order-v1',
-      g5: 'alans-english-g5-order-v1',
-      g6: 'alans-english-g6-order-v1',
-      g3: 'alans-english-week-order-v1',
+      ..._CLOUD_ORDER_KEYS,
       summer: t => window.summerApi(t).orderKey,
       grammar: window.GR_ORDER_KEY
     });
@@ -998,56 +1136,66 @@ function App() {
       }
     }, 4000 * (cloudRetry + 1));
     var waitT = setTimeout(() => setCloudWaitedOut(true), 5000);
-    var unsub = subscribeFn((newWeeks, newOrder, isSeed) => {
-      setAccessLocked(false);
-      cloudReadyRef.current = true;
-      setCloudSeen(true);
-      setCloudSlow(false);
-      setCloudFor(grade); // v751：weeks 是哪一個年級的（找回沒存到的單元要對得上）
-      setWeeks(newWeeks);
-      setWeekOrder(newOrder);
-      // v340: 只在「這個年級第一次載入」時自動跳到本週。
-      // 舊版每次資料更新（連自己存檔都算）都重設 → 提前備課 week7 一存檔就被彈回 week6（Alan 回報）。
-      // 之後的更新一律保留使用者當下看的那一週；只在該週消失時才退回最後一週。
-      if (!weekPickedRef.current) {
-        weekPickedRef.current = true;
-        setWeekIdx(bestWeekIdx(visibleWeekOrder(isTeacherRef.current, newOrder, newWeeks), newWeeks));
-      } else {
-        setWeekIdx(i => {
-          var curId = weekOrderRef.current[i];
-          var keep = curId ? newOrder.indexOf(curId) : -1; // 用「週次 id」定位，順序變動也不會亂跳
-          return keep >= 0 ? keep : Math.min(i, Math.max(0, newOrder.length - 1));
-        });
-      }
-      /* 🔴 v669：種子（G4 Week 1~8 空白週）只是「雲端沒東西時畫面上先頂著用」的，不是雲端資料。
-         iPad 在離線／連線卡住時 Firestore 會回「文件不存在（從快取）」→ 走到種子 → 這裡把它寫進本機快取
-         → 之後每次開網站都先看到 8 個空白種子週，直到雲端回來（回不來就一直在）。種子不寫快取。 */
-      if (!isSeed) try {
-        localStorage.setItem(storageKey, JSON.stringify(newWeeks));
-        localStorage.setItem(orderKey, JSON.stringify(newOrder));
-        // v359: 每個年級也留一份「有題目」的備份。萬一雲端again被寫空，
-        //       這份不會被空資料覆蓋，還救得回來（暑假題庫就是靠這招救回 51 個單元）。
-        var n = window.countWeekItems ? window.countWeekItems(newWeeks) : 0;
-        if (n > 0) localStorage.setItem(storageKey + ':bak', JSON.stringify({
-          at: Date.now(),
-          n,
-          weeks: newWeeks
-        }));
-      } catch (e) {}
-    }, err => {
-      // permission-denied → 名單外或未登入（rules 部署後才會發生）
-      if (err?.code === 'permission-denied' && !window.isAdminUser(window._currentUser)) {
-        setAccessLocked(true);
-      }
-    });
+    var unsub = null,
+      dead = false;
+    var start = () => {
+      if (dead) return;
+      unsub = subscribeFn((newWeeks, newOrder, isSeed) => {
+        setAccessLocked(false);
+        cloudReadyRef.current = true;
+        setCloudSeen(true);
+        setCloudSlow(false);
+        setCloudFor(grade); // v751：weeks 是哪一個年級的（找回沒存到的單元要對得上）
+        /* v754：內容一樣就沿用原本那一份——背景重讀不會讓做到一半的題目重來 */
+        var keepSame = next => cur => JSON.stringify(cur) === JSON.stringify(next) ? cur : next;
+        setWeeks(keepSame(newWeeks));
+        setWeekOrder(keepSame(newOrder));
+        // v340: 只在「這個年級第一次載入」時自動跳到本週。
+        // 舊版每次資料更新（連自己存檔都算）都重設 → 提前備課 week7 一存檔就被彈回 week6（Alan 回報）。
+        // 之後的更新一律保留使用者當下看的那一週；只在該週消失時才退回最後一週。
+        if (!weekPickedRef.current) {
+          weekPickedRef.current = true;
+          setWeekIdx(bestWeekIdx(visibleWeekOrder(isTeacherRef.current, newOrder, newWeeks), newWeeks));
+        } else {
+          /* v754：weekIdx 是「畫面上那份順序」（學生看不到空的／封存的週）的位置，要拿同一種順序找 */
+          var seen = visibleWeekOrder(isTeacherRef.current, newOrder, newWeeks);
+          setWeekIdx(i => {
+            var curId = weekOrderRef.current[i];
+            var keep = curId ? seen.indexOf(curId) : -1; // 用「週次 id」定位，順序變動也不會亂跳
+            return keep >= 0 ? keep : Math.min(i, Math.max(0, seen.length - 1));
+          });
+        }
+        /* 🔴 v669：種子（G4 Week 1~8 空白週）只是「雲端沒東西時畫面上先頂著用」的，不是雲端資料。
+           iPad 在離線／連線卡住時 Firestore 會回「文件不存在（從快取）」→ 走到種子 → 這裡把它寫進本機快取
+           → 之後每次開網站都先看到 8 個空白種子週，直到雲端回來（回不來就一直在）。種子不寫快取。 */
+        if (!isSeed) try {
+          cloudCacheStore(storageKey, orderKey, newWeeks, newOrder); // v754：存不下絕不留舊的
+          // v359: 每個年級也留一份「有題目」的備份。萬一雲端again被寫空，
+          //       這份不會被空資料覆蓋，還救得回來（暑假題庫就是靠這招救回 51 個單元）。
+          var n = window.countWeekItems ? window.countWeekItems(newWeeks) : 0;
+          if (n > 0) cloudBackup(storageKey, JSON.stringify({
+            at: Date.now(),
+            n,
+            weeks: newWeeks
+          }));
+        } catch (e) {}
+      }, err => {
+        // permission-denied → 名單外或未登入（rules 部署後才會發生）
+        if (err?.code === 'permission-denied' && !window.isAdminUser(window._currentUser)) {
+          setAccessLocked(true);
+        }
+      });
+    };
+    if (woke && window.cloudReconnect) window.cloudReconnect().then(start, start);else start();
     return () => {
       clearTimeout(slowT);
       clearTimeout(waitT);
       try {
         unsub && unsub();
       } catch (e) {}
+      dead = true;
     };
-  }, [grade, user?.uid, cloudRetry]);
+  }, [grade, user?.uid, cloudRetry, wakeSeq]);
 
   // ── 暑假 meta（每人一份派發清單；v209 題庫＋個人清單制）────
   var [summerMeta, setSummerMeta] = useAppState({
@@ -4844,6 +4992,7 @@ function App() {
     weeks: weeks,
     onGoWeek: goWeekId,
     weekAvg: weekAvgScore,
+    syncing: !cloudSeen,
     onOpenGrowth: () => setGrowthOpen(true)
   }), !editMode && !isSummerLib && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
     className: "wh-task-cue",
@@ -4887,6 +5036,7 @@ function App() {
     }
   }) : isSummerLib ? (/* v317 (#6): Alan 要求移除「📌 題庫模式」說明卡（不必要）。 */
   null) : !isTeacher && viewOrder.length === 0 ? null : /*#__PURE__*/React.createElement(window.TodayTasks, {
+    syncing: !cloudSeen,
     week: week,
     allItems: allItems,
     qmProg: qmProgress,
@@ -4923,12 +5073,13 @@ function App() {
     className: "week-empty-ico"
   }, "\uD83D\uDCDA"), /*#__PURE__*/React.createElement("div", {
     className: "week-empty-title"
-  }, "\u8001\u5E2B\u6B63\u5728\u6E96\u5099\u9019\u500B\u5E74\u7D1A\u7684\u5167\u5BB9"), /*#__PURE__*/React.createElement("div", {
+  }, cloudSeen ? '老師正在準備這個年級的內容' : '正在讀取課程內容…'), /*#__PURE__*/React.createElement("div", {
     className: "week-empty-sub"
   }, "\u8AB2\u7A0B\u4E00\u653E\u4E0A\u4F86\uFF0C\u9019\u88E1\u5C31\u6703\u51FA\u73FE\u672C\u9031\u8981\u7DF4\u7684\u6771\u897F\u3002"), /*#__PURE__*/React.createElement("button", {
     className: "qm-btn secondary",
     onClick: () => runWave(() => setViewLanding(true))
   }, "\u2190 \u56DE\u9996\u9801")) : /*#__PURE__*/React.createElement(window.QuizModeBlocks, {
+    syncing: !cloudSeen,
     week: week,
     weekId: weekId,
     cloudProg: qmProgress
@@ -5448,7 +5599,10 @@ function App() {
       setToast(null);
       f && f();
     }
-  }, "\u5FA9\u539F"))), cloudSlow && !cloudSeen && /*#__PURE__*/React.createElement("div", {
+  }, "\u5FA9\u539F"))), grade && !cloudSeen && !cloudSlow && /*#__PURE__*/React.createElement("div", {
+    className: "cloud-sync-pill",
+    role: "status"
+  }, "\u6B63\u5728\u8B80\u53D6\u6700\u65B0\u5167\u5BB9\u2026"), cloudSlow && !cloudSeen && /*#__PURE__*/React.createElement("div", {
     className: "save-fail-bar cloud-slow-bar"
   }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u9084\u6C92\u9023\u4E0A\u96F2\u7AEF"), "\uFF1A\u73FE\u5728\u770B\u5230\u7684\u53EF\u80FD\u4E0D\u662F\u6700\u65B0\u7684\u9031\u6B21\u8207\u4F5C\u696D\u3002"), /*#__PURE__*/React.createElement("button", {
     onClick: () => {

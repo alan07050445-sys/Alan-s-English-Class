@@ -41,7 +41,7 @@ ok('⭐⭐ 訂閱 effect 與載入畫面共用**同一份**快取 key（不要�
 
 console.log('\n【3】⭐ 卡住時自動重連＋講出來');
 ok('⭐⭐ 4 秒沒回來：重新訂閱一次（最多兩次）——Safari 上卡住的那條連線不會自己活過來',
-   /if \(cloudRetry < 2\) setCloudRetry\(n => n \+ 1\)/.test(appC) && /\[grade, user\?\.uid, cloudRetry\]/.test(appC));
+   /if \(cloudRetry < 2\) setCloudRetry\(n => n \+ 1\)/.test(appC) && /\[grade, user\?\.uid, cloudRetry, wakeSeq\]/.test(appC));
 ok('⭐ 重連時要先取消舊的訂閱（cleanup 呼叫 unsub），不然兩條監聽會互相蓋', /return \(\) => \{ clearTimeout\(slowT\); clearTimeout\(waitT\); try \{ unsub && unsub\(\); \}/.test(appC));
 ok('⚠ 重連時不可以把等待狀態歸零（不然會一直重新開始計時、永遠不放行）', /if \(cloudRetry === 0\) \{ setCloudSeen\(false\)/.test(appC));
 ok('⭐⭐ 4 秒還沒連上要在畫面上講出來，不要讓人以為這就是最新的課程', /cloudSlow && !cloudSeen/.test(appC) && /還沒連上雲端/.test(app) && /重新載入/.test(app));

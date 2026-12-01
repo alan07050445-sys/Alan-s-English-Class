@@ -3405,6 +3405,12 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
 .save-fail-bar button { border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13.5px; font-weight: 700;
   background: #fff; color: #7A1F1F; cursor: pointer; }
 .save-fail-bar button.ghost { background: transparent; color: #FFD9D9; border: 1px solid rgba(255,255,255,.4); }
+/* v754：讀取最新內容的小標（雲端 0.8 秒內回來就看不到） */
+.cloud-sync-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 3900; pointer-events: none;
+  padding: 8px 16px; border-radius: 999px; background: #1F2A44; color: #fff; font-family: var(--sans); font-size: 13.5px; font-weight: 700;
+  white-space: nowrap; box-shadow: 0 8px 22px rgba(0,0,0,.28); opacity: 0; animation: cspIn .25s ease .8s forwards; }
+@keyframes cspIn { to { opacity: 1; } }
+body:has(.modal-backdrop) .cloud-sync-pill { display: none; }
 /* v751：開機找回的黃條放上面，才不會跟存檔失敗的紅條疊在一起 */
 .save-fail-bar.recover-bar { bottom: auto; top: 72px; }
 /* v752：視窗開著時提示退到視窗後面——iPad 直式會蓋住「取消／建立」和 ✕（視窗關掉就看得到） */

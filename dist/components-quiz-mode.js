@@ -858,7 +858,8 @@ function QuizModeBlocks({
   onUpdateWeek,
   onAddItem,
   categories,
-  cloudProg
+  cloudProg,
+  syncing
 }) {
   var activeCats = categories || window.CATEGORIES;
   // v265: 優先用 app.jsx 傳下來的「本機＋雲端合併」進度——只看本機會漏掉
@@ -991,7 +992,7 @@ function QuizModeBlocks({
       className: "qm-block-count"
     }, allCatItems.length, " items \xB7 no quiz yet") : /*#__PURE__*/React.createElement("div", {
       className: "qm-block-empty"
-    }, /^sl-/.test(weekId) ? '這週沒有安排這類練習' : '目前無練習題目')), editMode ? /*#__PURE__*/React.createElement("button", {
+    }, syncing ? '讀取中…' : /^sl-/.test(weekId) ? '這週沒有安排這類練習' : '目前無練習題目')), editMode ? /*#__PURE__*/React.createElement("button", {
       className: "qm-edit-add-btn",
       onClick: e => {
         e.stopPropagation();
@@ -7860,7 +7861,8 @@ function WeekHero({
   onPrevWeek,
   onNextWeek,
   weekAvg,
-  onOpenGrowth
+  onOpenGrowth,
+  syncing
 }) {
   var pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 0;
   var weekNum = ((week.label || '').match(/(\d+)\s*$/) || [])[1] || weekIdx + 1;
@@ -7980,7 +7982,7 @@ function WeekHero({
     className: "wh-done-msg"
   }, "\uD83C\uDF89 \u672C\u9031\u5168\u90E8\u5B8C\u6210\uFF01"))) : /*#__PURE__*/React.createElement("span", {
     className: "wh-empty"
-  }, "\u8001\u5E2B\u6B63\u5728\u6E96\u5099\u672C\u9031\u5167\u5BB9\uFF0C\u53EF\u4EE5\u5148\u56DE\u9867\u524D\u5E7E\u9031")));
+  }, syncing ? '正在讀取最新內容…' : '老師正在準備本週內容，可以先回顧前幾週')));
 }
 
 /* ══════════════════════════════════════════════════════
@@ -7997,7 +7999,8 @@ function TodayTasks({
   onOpenTask,
   weeks,
   weekOrder,
-  onOpenPastTask
+  onOpenPastTask,
+  syncing
 }) {
   /* 🔴 v509（Alan：「一樣預設都是合起來的，不然太長了，小朋友自己點開即可；
        以及如果跳出頁面再回來，一樣要合起來」）
@@ -8439,7 +8442,7 @@ function TodayTasks({
     }));
   }))), tasks.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "tt-empty"
-  }, "\u9019\u9031\u8001\u5E2B\u6C92\u6709\u6307\u5B9A\u4F5C\u696D\u2014\u2014\u5F9E\u4E0B\u9762\u7684\u516D\u5927\u5206\u985E\u6311\u4E00\u500B\u7DF4\u7FD2\u5427\uFF01") : /*#__PURE__*/React.createElement("div", {
+  }, syncing ? '正在讀取最新的作業…' : '這週老師沒有指定作業——從下面的六大分類挑一個練習吧！') : /*#__PURE__*/React.createElement("div", {
     className: "tt-list"
   }, flat.map((e, i) => {
     if (!e.group) return renderRow(e.tasks[0], null);

@@ -21,6 +21,11 @@ const _db      = firebase.firestore();
    ⭐ 官方建議的解法：讓它自己偵測，串流不通就改用長輪詢（long polling）。
    ⚠ 一定要在**第一次使用 Firestore 之前**設定（這裡就是第一行），晚了會直接丟錯。 */
 try { _db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn('firestore settings:', e); }
+/* v754：睡很久回來時把可能已經斷掉的連線關掉重開（app.jsx 的背景重讀用）。最多等 2.5 秒，不管成不成功都往下走。 */
+window.cloudReconnect = () => {
+  const again = _db.disableNetwork().then(() => _db.enableNetwork()).catch(() => _db.enableNetwork().catch(() => {}));
+  return Promise.race([again, new Promise(r => setTimeout(r, 2500))]);
+};
 const _storage = firebase.storage();
 /* v387: 預設重試上限是 600 秒——一頁遇到爛網路就會把整個 PDF 匯入卡住十分鐘、
    而且畫面上什麼都不會說。縮到 90 秒，寧可快點報錯讓老師重來。 */
