@@ -1509,10 +1509,13 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
   const [who, setWho]       = useS([]);       // 只有 perStudent 模式用得到
   const [keptImgs, setKeptImgs] = useS(null);   // v751：接回來的那一份原本帶的單字圖片
   const imgMap = keptImgs || defaultImages;
+  /* v756: 以前做過的字自動帶圖。imgPick[字]＝false 這張不要／網址＝老師點了要用 */
+  const wiState = window.useWordImages(open);
+  const [imgPick, setImgPick] = useS({});
   const keep = useGenKeep('quickset', { open, has: !!rows, busy: !!busy, title: title.trim(),
-    data: { text, title, cat, picked, grade, aiNote, rows, stories, sense, maxQ, useAI, assign, due, who, images: imgMap || null },
+    data: { text, title, cat, picked, grade, aiNote, rows, stories, sense, maxQ, useAI, assign, due, who, images: imgMap || null, imgPick },
     apply: (d) => { setText(d.text); setTitle(d.title); setCat(d.cat); setPicked(d.picked); setGrade(d.grade); setAiNote(d.aiNote || '');
-      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setKeptImgs(d.images || null);
+      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setKeptImgs(d.images || null); setImgPick(d.imgPick || {});
       setStories(d.stories || []); setSense(d.sense || []); setRows(d.rows); setAiErr(''); } });
   useE(() => {
     if (open) { setText(defaultText || '');   /* v474：連現成的單字也先填好，不用再貼一次 */ setTitle(defaultTitle || '');   /* v454：在同一組再出一份＝名字先填好 */
@@ -1529,7 +1532,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
         setPicked(QS_KINDS.reduce((a3, k) => { a3[k.id] = alreadyHave.indexOf(k.id) < 0; return a3; }, {}));
       } else {
         setPicked(QS_DEFAULT_KINDS.reduce((a3, k) => { a3[k] = true; return a3; }, {}));
-      } setCat(defaultCat || 'vocab'); setRows(null); setStories([]); setSense([]); setReStoryAt(-1); setAiErr(''); setBusy(0); setUseAI(true); setKeptImgs(null);
+      } setCat(defaultCat || 'vocab'); setRows(null); setStories([]); setSense([]); setReStoryAt(-1); setAiErr(''); setBusy(0); setUseAI(true); setKeptImgs(null); setImgPick({});
       setAssign(true); setWho([]);
       // 預設截止日＝這個週日（大部分作業都是一週）
       const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
@@ -1608,10 +1611,51 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
   const updRow = (i, k, v) => setRows(rs => rs.map((r, j) => j === i ? { ...r, [k]: v } : r));
   /* v475：單字表是純文字帶不了圖片，所以用「單字→圖片」對照表解析完再貼回去。
      不然「再出一份」補出來的單字卡又是白的。 */
-  const withImgs = imgMap
-    ? words.map(w => { const u = imgMap[String(w.term || '').toLowerCase()];
-                       return u && !w.imageUrl ? { ...w, imageUrl: u } : w; })
-    : words;
+  const ownImg = (w) => w.imageUrl || (imgMap && imgMap[String(w.term || '').toLowerCase()]) || '';
+  /* 中文沒貼的用 AI 出的那個比（老師沒貼中文時，出完題才比得出「意思一不一樣」） */
+  const reuse = !window.wordImages ? [] : words.map(w => {
+    if (ownImg(w)) return null;
+    const zh = w.zh || ((rows || []).find(r => r.term === w.term) || {}).zh || '';
+    const list = window.wordImages.find(w.term, zh);
+    if (!list.length) return null;
+    const key = window.wordImages.key(w.term);
+    const best = list.find(x => x.url === imgPick[key]) || list[0];
+    const url = imgPick[key] === false ? '' : (imgPick[key] === best.url || best.same) ? best.url : '';
+    return { key, term: w.term, best, url };
+  }).filter((x, i, all) => x && all.findIndex(y => y && y.key === x.key) === i);
+  const withImgs = words.map(w => {
+    const own = ownImg(w);
+    if (own) return { ...w, imageUrl: own };
+    const r = window.wordImages && reuse.find(x => x.key === window.wordImages.key(w.term));
+    if (!r) return w;
+    return r.url ? { ...w, imageUrl: r.url } : { ...w, noImage: true };
+  });
+  const imagePanel = () => {
+    if (!words.length || !picked.flashcard) return null;
+    const n = reuse.filter(x => x.url).length;
+    if (!reuse.length) {
+      return wiState === 'loading' ? <div className="wi-panel wi-wait">🖼️ 正在找以前用過的圖片…</div>
+        : wiState === 'failed' ? <div className="wi-panel wi-wait">⚠️ 這次沒讀到以前的圖片（網路不穩？關掉視窗再開一次）</div>
+        : <div className="wi-panel wi-wait">🖼️ 這批單字以前沒有配過圖，建立後再到單字卡裡找。</div>;
+    }
+    return (
+      <div className="wi-panel">
+        <div className="wi-head"><b>🖼️ 以前做過的圖片</b><span>{n} 個字直接帶上，不用再找</span></div>
+        <div className="wi-grid">
+          {reuse.map(x => (
+            <button key={x.key} type="button" className={'wi-item' + (x.url ? ' on' : '')} aria-pressed={!!x.url}
+              onClick={() => setImgPick(m => ({ ...m, [x.key]: x.url ? false : x.best.url }))}>
+              <img src={x.best.url} alt="" loading="lazy"/>
+              <b>{x.term}</b>
+              <small>{x.best.from}{x.best.zh ? ' · ' + x.best.zh : ''}</small>
+              <em>{x.url ? '✓ 會帶上' : x.best.same ? '不帶' : '意思可能不同，點一下才用'}</em>
+            </button>
+          ))}
+        </div>
+        <div className="field-help">點一下圖片可以取消或選回來；建立之後在單字卡裡一樣可以換。</div>
+      </div>
+    );
+  };
   const payload = (extra) => ({ words: withImgs, title: title.trim(), cat, kinds: chosen.map(k => k.id),
     stories, sense, maxQ,
     assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null, ...extra });
@@ -1669,6 +1713,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
               空白的欄位會自動跳過那一題。
             </div>
             {assignBox()}
+            {imagePanel()}
             {/* v406：短文填空的校稿。AI 生出來的東西一律用程式驗一次再讓老師看
                 （這個專案吃過「AI 說有就當作有」的虧）——漏字／挖錯字／答案寫在
                 括號外面都直接標出來，老師改完就能用。 */}
@@ -1918,6 +1963,8 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
               </div>
             </div>
           </div>
+
+          {imagePanel()}
 
           <label className={'qs-ai' + (useAI ? ' on' : '')}>
             <input type="checkbox" checked={useAI} onChange={e => setUseAI(e.target.checked)}/>
@@ -2669,10 +2716,13 @@ function qsBuildItems({ words, title, kinds, ai, story, stories, sense, maxQ }) 
     out.push({ ...base, id: fcId, type: 'flashcard', title,
       cards: words.map((w, i) => {
         const a = aiOf(w.term);
-        return { id: 'c' + stamp + i + rnd(), term: w.term, zh: w.zh || (a && a.zh) || '',
+        const zh = w.zh || (a && a.zh) || '';
+        /* v756: 沒帶圖的字 → 找以前用過的（老師在視窗裡點掉的不找） */
+        const past = !w.imageUrl && !w.noImage && window.wordImages && window.wordImages.pick(w.term, zh);
+        return { id: 'c' + stamp + i + rnd(), term: w.term, zh,
                  example: w.example || ((a && a.sentence) ? a.sentence.replace('___', w.term) : ''),
                  // v475：圖片照抄（複習／再出一份時不用重挑一次圖）
-                 imageUrl: w.imageUrl || '' };
+                 imageUrl: w.imageUrl || (past && past.url) || '' };
       }) });
   }
   if (kinds.indexOf('def-match') >= 0) {

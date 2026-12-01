@@ -2047,6 +2047,9 @@ function QuickSetModal({
   var [who, setWho] = useS([]); // 只有 perStudent 模式用得到
   var [keptImgs, setKeptImgs] = useS(null); // v751：接回來的那一份原本帶的單字圖片
   var imgMap = keptImgs || defaultImages;
+  /* v756: 以前做過的字自動帶圖。imgPick[字]＝false 這張不要／網址＝老師點了要用 */
+  var wiState = window.useWordImages(open);
+  var [imgPick, setImgPick] = useS({});
   var keep = useGenKeep('quickset', {
     open,
     has: !!rows,
@@ -2067,7 +2070,8 @@ function QuickSetModal({
       assign,
       due,
       who,
-      images: imgMap || null
+      images: imgMap || null,
+      imgPick
     },
     apply: d => {
       setText(d.text);
@@ -2082,6 +2086,7 @@ function QuickSetModal({
       gkDue(d.due, setDue);
       setWho(d.who || []);
       setKeptImgs(d.images || null);
+      setImgPick(d.imgPick || {});
       setStories(d.stories || []);
       setSense(d.sense || []);
       setRows(d.rows);
@@ -2121,6 +2126,7 @@ function QuickSetModal({
       setBusy(0);
       setUseAI(true);
       setKeptImgs(null);
+      setImgPick({});
       setAssign(true);
       setWho([]);
       // 預設截止日＝這個週日（大部分作業都是一週）
@@ -2218,13 +2224,74 @@ function QuickSetModal({
   } : r));
   /* v475：單字表是純文字帶不了圖片，所以用「單字→圖片」對照表解析完再貼回去。
      不然「再出一份」補出來的單字卡又是白的。 */
-  var withImgs = imgMap ? words.map(w => {
-    var u = imgMap[String(w.term || '').toLowerCase()];
-    return u && !w.imageUrl ? {
+  var ownImg = w => w.imageUrl || imgMap && imgMap[String(w.term || '').toLowerCase()] || '';
+  /* 中文沒貼的用 AI 出的那個比（老師沒貼中文時，出完題才比得出「意思一不一樣」） */
+  var reuse = !window.wordImages ? [] : words.map(w => {
+    if (ownImg(w)) return null;
+    var zh = w.zh || ((rows || []).find(r => r.term === w.term) || {}).zh || '';
+    var list = window.wordImages.find(w.term, zh);
+    if (!list.length) return null;
+    var key = window.wordImages.key(w.term);
+    var best = list.find(x => x.url === imgPick[key]) || list[0];
+    var url = imgPick[key] === false ? '' : imgPick[key] === best.url || best.same ? best.url : '';
+    return {
+      key,
+      term: w.term,
+      best,
+      url
+    };
+  }).filter((x, i, all) => x && all.findIndex(y => y && y.key === x.key) === i);
+  var withImgs = words.map(w => {
+    var own = ownImg(w);
+    if (own) return {
       ...w,
-      imageUrl: u
-    } : w;
-  }) : words;
+      imageUrl: own
+    };
+    var r = window.wordImages && reuse.find(x => x.key === window.wordImages.key(w.term));
+    if (!r) return w;
+    return r.url ? {
+      ...w,
+      imageUrl: r.url
+    } : {
+      ...w,
+      noImage: true
+    };
+  });
+  var imagePanel = () => {
+    if (!words.length || !picked.flashcard) return null;
+    var n = reuse.filter(x => x.url).length;
+    if (!reuse.length) {
+      return wiState === 'loading' ? /*#__PURE__*/React.createElement("div", {
+        className: "wi-panel wi-wait"
+      }, "\uD83D\uDDBC\uFE0F \u6B63\u5728\u627E\u4EE5\u524D\u7528\u904E\u7684\u5716\u7247\u2026") : wiState === 'failed' ? /*#__PURE__*/React.createElement("div", {
+        className: "wi-panel wi-wait"
+      }, "\u26A0\uFE0F \u9019\u6B21\u6C92\u8B80\u5230\u4EE5\u524D\u7684\u5716\u7247\uFF08\u7DB2\u8DEF\u4E0D\u7A69\uFF1F\u95DC\u6389\u8996\u7A97\u518D\u958B\u4E00\u6B21\uFF09") : /*#__PURE__*/React.createElement("div", {
+        className: "wi-panel wi-wait"
+      }, "\uD83D\uDDBC\uFE0F \u9019\u6279\u55AE\u5B57\u4EE5\u524D\u6C92\u6709\u914D\u904E\u5716\uFF0C\u5EFA\u7ACB\u5F8C\u518D\u5230\u55AE\u5B57\u5361\u88E1\u627E\u3002");
+    }
+    return /*#__PURE__*/React.createElement("div", {
+      className: "wi-panel"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "wi-head"
+    }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDDBC\uFE0F \u4EE5\u524D\u505A\u904E\u7684\u5716\u7247"), /*#__PURE__*/React.createElement("span", null, n, " \u500B\u5B57\u76F4\u63A5\u5E36\u4E0A\uFF0C\u4E0D\u7528\u518D\u627E")), /*#__PURE__*/React.createElement("div", {
+      className: "wi-grid"
+    }, reuse.map(x => /*#__PURE__*/React.createElement("button", {
+      key: x.key,
+      type: "button",
+      className: 'wi-item' + (x.url ? ' on' : ''),
+      "aria-pressed": !!x.url,
+      onClick: () => setImgPick(m => ({
+        ...m,
+        [x.key]: x.url ? false : x.best.url
+      }))
+    }, /*#__PURE__*/React.createElement("img", {
+      src: x.best.url,
+      alt: "",
+      loading: "lazy"
+    }), /*#__PURE__*/React.createElement("b", null, x.term), /*#__PURE__*/React.createElement("small", null, x.best.from, x.best.zh ? ' · ' + x.best.zh : ''), /*#__PURE__*/React.createElement("em", null, x.url ? '✓ 會帶上' : x.best.same ? '不帶' : '意思可能不同，點一下才用')))), /*#__PURE__*/React.createElement("div", {
+      className: "field-help"
+    }, "\u9EDE\u4E00\u4E0B\u5716\u7247\u53EF\u4EE5\u53D6\u6D88\u6216\u9078\u56DE\u4F86\uFF1B\u5EFA\u7ACB\u4E4B\u5F8C\u5728\u55AE\u5B57\u5361\u88E1\u4E00\u6A23\u53EF\u4EE5\u63DB\u3002"));
+  };
   var payload = extra => ({
     words: withImgs,
     title: title.trim(),
@@ -2308,7 +2375,7 @@ function QuickSetModal({
       style: {
         marginBottom: 10
       }
-    }, "AI \u51FA\u597D\u4E86 ", /*#__PURE__*/React.createElement("b", null, rows.length), " \u500B\u5B57\u3002", /*#__PURE__*/React.createElement("b", null, "\u6BCF\u4E00\u683C\u90FD\u53EF\u4EE5\u76F4\u63A5\u6539"), "\uFF0C\u78BA\u8A8D\u6C92\u554F\u984C\u518D\u5EFA\u7ACB\u3002 \u7A7A\u767D\u7684\u6B04\u4F4D\u6703\u81EA\u52D5\u8DF3\u904E\u90A3\u4E00\u984C\u3002"), assignBox(), picked.story && canDo.story && (() => {
+    }, "AI \u51FA\u597D\u4E86 ", /*#__PURE__*/React.createElement("b", null, rows.length), " \u500B\u5B57\u3002", /*#__PURE__*/React.createElement("b", null, "\u6BCF\u4E00\u683C\u90FD\u53EF\u4EE5\u76F4\u63A5\u6539"), "\uFF0C\u78BA\u8A8D\u6C92\u554F\u984C\u518D\u5EFA\u7ACB\u3002 \u7A7A\u767D\u7684\u6B04\u4F4D\u6703\u81EA\u52D5\u8DF3\u904E\u90A3\u4E00\u984C\u3002"), assignBox(), imagePanel(), picked.story && canDo.story && (() => {
       /* v542：短文填空變成**一疊**（合併 24 個字要出好幾篇）。
          每一篇各自校稿、各自「換一篇」——換掉一篇不要動到其他篇。 */
       var nWant = window.qsChunkEven ? window.qsChunkEven(words, Math.max(3, Math.min(maxQ, window.QS_SPLIT && window.QS_SPLIT.story.per || 6))).length : 1;
@@ -2611,7 +2678,7 @@ function QuickSetModal({
     }
     bits.push('單字卡不切');
     return bits.join('　·　');
-  })()))))), /*#__PURE__*/React.createElement("label", {
+  })()))))), imagePanel(), /*#__PURE__*/React.createElement("label", {
     className: 'qs-ai' + (useAI ? ' on' : '')
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
@@ -3721,13 +3788,16 @@ function qsBuildItems({
       title,
       cards: words.map((w, i) => {
         var a = aiOf(w.term);
+        var zh = w.zh || a && a.zh || '';
+        /* v756: 沒帶圖的字 → 找以前用過的（老師在視窗裡點掉的不找） */
+        var past = !w.imageUrl && !w.noImage && window.wordImages && window.wordImages.pick(w.term, zh);
         return {
           id: 'c' + stamp + i + rnd(),
           term: w.term,
-          zh: w.zh || a && a.zh || '',
+          zh,
           example: w.example || (a && a.sentence ? a.sentence.replace('___', w.term) : ''),
           // v475：圖片照抄（複習／再出一份時不用重挑一次圖）
-          imageUrl: w.imageUrl || ''
+          imageUrl: w.imageUrl || past && past.url || ''
         };
       })
     });

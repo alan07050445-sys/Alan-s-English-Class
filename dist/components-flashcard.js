@@ -155,12 +155,158 @@ async function autoFindImage(keywords) {
   } catch (e) {/* 找不到就算了 */}
   return null;
 }
+
+/* ══ v756 做過的單字，圖片直接拿來用 ══════════════════════════════════════
+   Alan：「很多單字可能都有重複出現過，為了節省時間，能不能我製作過的、之後再出現就不用再找圖片？」
+   來源＝每一個年級＋暑假題庫裡**做過的單字卡**，不另外開資料庫（不用改 Firebase 規則），
+   開出題／編輯視窗時讀一次，10 分鐘內重複使用。
+   ⚠ 跟 autoFindImage 同一個原則：寧可沒有圖，也不要放錯的圖——
+     詞性或中文對不上（bat 蝙蝠／球棒）就不自動帶，只列出來讓老師自己點。 */
+var WI_DOCS = [['g1', 'data_g1', 'G1'], ['g2', 'data_g2', 'G2'], ['g3', 'data', 'G3'], ['g4', 'data_g4', 'G4'], ['g5', 'data_g5', 'G5'], ['g6', 'data_g6', 'G6'], ['sl', 'data_summer_lib', '暑假題庫']];
+var WI_FRESH = 10 * 60 * 1000;
+var wiStore = {
+  cloud: {},
+  at: 0,
+  job: null,
+  local: {},
+  index: null
+};
+function wiTermKey(term) {
+  return String(term || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[（(][^()（）]*[)）]/g, ' ') // "track (v.)" → "track"
+  .replace(/\s+/g, ' ').replace(/^[\s.,;:!?。，、]+|[\s.,;:!?。，、]+$/g, '');
+}
+function wiPos(term, zh) {
+  var out = [];
+  var re = /(^|[^a-z])(n|v|vt|vi|adj|adv|prep|conj|pron)\s*\./g;
+  [term, zh].forEach(s => {
+    String(s || '').toLowerCase().replace(re, (all, pre, p) => {
+      out.push(p === 'vt' || p === 'vi' ? 'v' : p);
+      return all;
+    });
+  });
+  return out;
+}
+/* 比意思只看實字：「了不起的」和「非凡的」不能因為都有「的」就算一樣 */
+function wiHan(zh) {
+  return (String(zh || '').match(/[一-鿿]/g) || []).filter(c => '的地得了著使讓一個之'.indexOf(c) < 0);
+}
+function wiSameMeaning(a, b) {
+  var apart = (x, y) => x.length && y.length && !x.some(v => y.indexOf(v) >= 0);
+  return !apart(wiPos(a.term, a.zh), wiPos(b.term, b.zh)) && !apart(wiHan(a.zh), wiHan(b.zh));
+}
+/* Pixabay 的 /get/ 網址只活 24 小時，抄過去等於抄一張破圖 */
+function wiUsable(url) {
+  return /^https?:\/\//i.test(String(url || '')) && !/pixabay\.com\/get\//i.test(url);
+}
+function wiBuildIndex(sources) {
+  var index = new Map();
+  (sources || []).forEach(src => {
+    Object.values(src && src.weeks || {}).forEach(wk => {
+      Object.values(wk && wk.items || {}).forEach(list => (Array.isArray(list) ? list : []).forEach(it => {
+        if (!it || it.type !== 'flashcard') return;
+        (it.cards || []).forEach(c => {
+          var key = c && wiTermKey(c.term);
+          if (!key || !wiUsable(c.imageUrl)) return;
+          var hit = {
+            url: c.imageUrl,
+            term: c.term,
+            zh: c.zh || '',
+            at: wk.startISO || '',
+            from: (src.label + ' ' + (wk.label || '')).trim()
+          };
+          var arr = index.get(key) || [];
+          var i = arr.findIndex(x => x.url === hit.url);
+          if (i < 0) arr.push(hit);else if (hit.at >= arr[i].at) arr[i] = hit;
+          index.set(key, arr);
+        });
+      }));
+    });
+  });
+  return index;
+}
+/* 排序：意思一樣的在前 → 中文一字不差 → 最近用過的 */
+function wiRank(list, term, zh) {
+  return (list || []).map(x => ({
+    ...x,
+    same: wiSameMeaning({
+      term,
+      zh
+    }, x)
+  })).sort((a, b) => b.same - a.same || (b.zh === zh) - (a.zh === zh) || String(b.at).localeCompare(String(a.at)));
+}
+function wiFind(term, zh) {
+  if (!wiStore.index) {
+    /* 這次開著網站看到的週次比雲端那次讀取新（剛剛才加的圖也要找得到） */
+    wiStore.index = wiBuildIndex(WI_DOCS.map(([g,, label]) => ({
+      label,
+      weeks: wiStore.local[g] || wiStore.cloud[g]
+    })));
+  }
+  return wiRank(wiStore.index.get(wiTermKey(term)), term, zh || '');
+}
+function wiPick(term, zh) {
+  var best = wiFind(term, zh)[0];
+  return best && best.same ? best : null;
+}
+function wiNote(grade, weeks) {
+  if (!weeks || !WI_DOCS.some(d => d[0] === grade)) return;
+  wiStore.local[grade] = weeks;
+  wiStore.index = null;
+}
+function wiLoad() {
+  if (wiStore.job) return wiStore.job;
+  if (wiStore.at && Date.now() - wiStore.at < WI_FRESH) return Promise.resolve(true);
+  var one = ([g, id]) => new Promise(resolve => {
+    var t = setTimeout(() => resolve(null), 15000);
+    var done = v => {
+      clearTimeout(t);
+      resolve(v);
+    };
+    try {
+      firebase.firestore().collection('class').doc(id).get().then(s => done({
+        g,
+        weeks: s.exists && s.data().weeks || {}
+      }), () => done(null));
+    } catch (e) {
+      done(null);
+    }
+  });
+  wiStore.job = Promise.all(WI_DOCS.map(one)).then(list => {
+    var got = list.filter(Boolean);
+    got.forEach(x => {
+      wiStore.cloud[x.g] = x.weeks;
+    });
+    wiStore.at = got.length === list.length ? Date.now() : 0; // 有哪一份沒讀到，下次開再讀
+    wiStore.index = null;
+    wiStore.job = null;
+    return got.length > 0;
+  });
+  return wiStore.job;
+}
+/* 視窗開著就去讀；回傳 'loading'｜'ready'｜'failed' */
+function useWordImages(on) {
+  var [state, setState] = useFC('loading');
+  useFC_E(() => {
+    if (!on) return;
+    var live = true;
+    wiLoad().then(ok => {
+      if (live) setState(ok ? 'ready' : 'failed');
+    });
+    return () => {
+      live = false;
+    };
+  }, [on]);
+  return state;
+}
 function ImageSearch({
   term: initialTerm,
+  zh,
   onSelect,
   onClose
 }) {
   var [q, setQ] = useFC(initialTerm || "");
+  useWordImages(true);
+  var past = wiFind(initialTerm, zh); // v756: 這個字以前用過的圖
   var [source, setSource] = useFC("pexels"); // 'pexels' | 'pixabay'
   var [results, setResults] = useFC([]);
   var [loading, setLoading] = useFC(false);
@@ -322,7 +468,25 @@ function ImageSearch({
   }, /*#__PURE__*/React.createElement(Icon, {
     name: "close",
     size: 14
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), past.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "wi-past"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "wi-past-t"
+  }, "\u300C", initialTerm, "\u300D\u4EE5\u524D\u7528\u904E\u7684\u5716 \xB7 \u9EDE\u4E00\u4E0B\u76F4\u63A5\u7528"), /*#__PURE__*/React.createElement("div", {
+    className: "wi-past-row"
+  }, past.map(p => /*#__PURE__*/React.createElement("button", {
+    key: p.url,
+    type: "button",
+    className: "wi-past-item",
+    onClick: () => {
+      onSelect(p.url);
+      onClose();
+    }
+  }, /*#__PURE__*/React.createElement("img", {
+    src: p.url,
+    alt: p.zh || p.term,
+    loading: "lazy"
+  }), /*#__PURE__*/React.createElement("span", null, p.zh || p.term), /*#__PURE__*/React.createElement("small", null, p.from, p.same ? '' : ' · 意思可能不同'))))), /*#__PURE__*/React.createElement("div", {
     className: "img-mode-tabs"
   }, /*#__PURE__*/React.createElement("button", {
     className: "img-mode-tab" + (mode === "search" ? " on" : ""),
@@ -2444,6 +2608,62 @@ function FlashcardEditor({
   var [importText, setImportText] = useFC("");
   var [imgSearch, setImgSearch] = useFC(null);
   var [openCard, setOpenCard] = useFC(null);
+
+  /* v756: 以前做過的字自動帶圖。只有「剛匯入的」和「這次改過英文的」會自動帶；
+     原本就沒圖的舊卡片不自己動手，按上面那顆按鈕才帶。 */
+  var wiState = useWordImages(true);
+  var [fromMap, setFromMap] = useFC({}); // cardId → 圖是哪裡來的
+  var typedRef = React.useRef(new Set()); // 這次改過英文的卡
+  var noAutoRef = React.useRef(new Set()); // 老師按過 Remove 的卡
+  var latestRef = React.useRef({});
+  latestRef.current = {
+    cards,
+    onChange
+  };
+  var aliveRef = React.useRef(true);
+  useFC_E(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+  var fillList = (list, ids) => {
+    var marks = {};
+    var next = list.map(c => {
+      if (c.imageUrl || ids && ids.indexOf(c.id) < 0) return c;
+      var hit = wiPick(c.term, c.zh);
+      if (!hit) return c;
+      marks[c.id] = hit.from;
+      return {
+        ...c,
+        imageUrl: hit.url
+      };
+    });
+    return {
+      next,
+      marks,
+      n: Object.keys(marks).length
+    };
+  };
+  var fillLater = ids => wiLoad().then(() => {
+    if (!aliveRef.current) return;
+    var r = fillList(latestRef.current.cards, ids);
+    if (!r.n) return;
+    latestRef.current.cards = r.next;
+    latestRef.current.onChange(r.next);
+    setFromMap(m => ({
+      ...m,
+      ...r.marks
+    }));
+  });
+  /* 離開整張卡的文字欄位才帶（打完英文跳去打中文時還不帶，中文才比得到意思）。
+     ⚠ 晚一拍再做：點「搜尋／上傳」時按鈕不可以在按下去的瞬間被換掉。 */
+  var leaveFields = (e, id) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    if (!typedRef.current.has(id) || noAutoRef.current.has(id)) return;
+    setTimeout(() => fillLater([id]), 300);
+  };
+  var canFill = wiState === 'ready' ? fillList(cards).n : 0;
   var addCard = () => {
     var id = "c" + Date.now() + Math.random().toString(36).slice(2, 5);
     onChange([...cards, {
@@ -2455,10 +2675,17 @@ function FlashcardEditor({
     }]);
     setOpenCard(id);
   };
-  var updateCard = (id, patch) => onChange(cards.map(c => c.id === id ? {
-    ...c,
-    ...patch
-  } : c));
+  var updateCard = (id, patch) => {
+    if ('term' in patch) typedRef.current.add(id);
+    if ('imageUrl' in patch) setFromMap(m => ({
+      ...m,
+      [id]: ''
+    }));
+    onChange(cards.map(c => c.id === id ? {
+      ...c,
+      ...patch
+    } : c));
+  };
   var deleteCard = id => {
     onChange(cards.filter(c => c.id !== id));
     if (openCard === id) setOpenCard(null);
@@ -2484,9 +2711,15 @@ function FlashcardEditor({
       };
     }).filter(c => c.term);
     if (!parsed.length) return;
-    onChange([...cards, ...parsed]);
+    var r = fillList(parsed);
+    onChange([...cards, ...r.next]);
+    setFromMap(m => ({
+      ...m,
+      ...r.marks
+    }));
     setImportText("");
     setImporting(false);
+    if (wiState !== 'ready') fillLater(parsed.map(c => c.id)); // 圖還沒讀到 → 讀到再補
   };
   // v251: 匯出成 Quizlet 可直接匯入的格式（英文[Tab]中文，每行一張）
   var handleExport = () => {
@@ -2507,6 +2740,7 @@ function FlashcardEditor({
     className: "fc-editor"
   }, imgSearch && /*#__PURE__*/React.createElement(ImageSearch, {
     term: imgSearch.term,
+    zh: (cards.find(c => c.id === imgSearch.cardId) || {}).zh,
     onSelect: url => updateCard(imgSearch.cardId, {
       imageUrl: url
     }),
@@ -2522,9 +2756,20 @@ function FlashcardEditor({
   }, cards.length, " \u5F35\u5361\u7247"), /*#__PURE__*/React.createElement("div", {
     style: {
       display: "flex",
-      gap: 8
+      gap: 8,
+      flexWrap: "wrap",
+      justifyContent: "flex-end"
     }
-  }, /*#__PURE__*/React.createElement("button", {
+  }, canFill > 0 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost wi-fill",
+    style: {
+      padding: "6px 12px",
+      fontSize: 11
+    },
+    onClick: () => fillLater(),
+    title: "\u9019\u4E9B\u5B57\u4EE5\u524D\u505A\u904E\uFF0C\u76F4\u63A5\u7528\u90A3\u6642\u5019\u7684\u5716"
+  }, "\uD83D\uDDBC\uFE0F \u5E36\u5165\u4EE5\u524D\u7684\u5716\uFF08", canFill, " \u5F35\uFF09"), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost" + (importing ? " active" : ""),
     style: {
       padding: "6px 12px",
@@ -2657,7 +2902,8 @@ function FlashcardEditor({
     }, isOpen ? "▲" : "▼")), isOpen && /*#__PURE__*/React.createElement("div", {
       className: "fc-card-row-body"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "fc-card-fields"
+      className: "fc-card-fields",
+      onBlur: e => leaveFields(e, card.id)
     }, /*#__PURE__*/React.createElement("div", {
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
@@ -2727,10 +2973,15 @@ function FlashcardEditor({
         fontSize: 10,
         padding: "4px 10px"
       },
-      onClick: () => updateCard(card.id, {
-        imageUrl: ""
-      })
-    }, "Remove"))) : /*#__PURE__*/React.createElement("button", {
+      onClick: () => {
+        noAutoRef.current.add(card.id);
+        updateCard(card.id, {
+          imageUrl: ""
+        });
+      }
+    }, "Remove")), fromMap[card.id] && /*#__PURE__*/React.createElement("div", {
+      className: "wi-from"
+    }, "\u5E36\u81EA ", fromMap[card.id])) : /*#__PURE__*/React.createElement("button", {
       className: "fc-img-add",
       onClick: () => setImgSearch({
         cardId: card.id,
@@ -3032,6 +3283,14 @@ function FillBlankEditor({
 }
 
 // v392: 移除 FillBlankPlayer（dead code，見上面 FillBlankEditor 前的說明）
+var wordImages = {
+  load: wiLoad,
+  find: wiFind,
+  pick: wiPick,
+  note: wiNote,
+  key: wiTermKey,
+  sameMeaning: wiSameMeaning
+};
 Object.assign(window, {
   FlashcardPlayer,
   FlashcardEditor,
@@ -3039,5 +3298,7 @@ Object.assign(window, {
   autoFindImage,
   FillBlankEditor,
   collectStarredWords,
-  ReviewFlashcardModal
+  ReviewFlashcardModal,
+  wordImages,
+  useWordImages
 });

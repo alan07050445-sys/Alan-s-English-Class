@@ -877,6 +877,10 @@ function App() {
     return () => clearTimeout(t);
   }, [summerMetaReady]);
   const isSummer = !!(window.isSummerTrack && window.isSummerTrack(grade));
+  /* v756: 老師這次看到的週次交給「以前用過的圖片」（剛加的圖馬上找得到） */
+  useAppEffect(() => {
+    if (isTeacher && cloudSeen && window.wordImages) window.wordImages.note(grade, weeks);
+  }, [isTeacher, cloudSeen, grade, weeks]);
   const isSummerLib = grade === (window.SUMMER_LIB || 'sl');
 
   // v362: 每天第一次進到課程頁 → 自動打開簽到（領完或關掉，當天就不再跳）
@@ -1864,6 +1868,7 @@ function App() {
       const title = plan.title || words[0].term;
       const kinds = plan.kinds.length ? plan.kinds : ['flashcard', 'quiz', 'def-match', 'fillblank', 'spelling'];
       say('出題中…（單字練習）');
+      const pastImgs = window.wordImages ? window.wordImages.load() : null;   // v756: 同時去找以前的圖
       const ai = await window.aiMakeVocabExercises(words, { hint: title, grade: g, teacherNote: note });
       /* 短文填空與字義選擇比較慢，而且**失敗不可以拖垮其他已經出好的**（v473 的教訓）。 */
       let story = null, sense = null;
@@ -1879,6 +1884,7 @@ function App() {
         say('出題中…（字義選擇）');
         sense = await window.aiMakeVocabSense(words, { hint: title, grade: g, teacherNote: note }).catch(() => null);
       }
+      await pastImgs;
       return window.qsBuildItems({ words, title, kinds, ai, story, stories, sense });
     }
     if (plan.intent === 'reading') {

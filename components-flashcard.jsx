@@ -108,8 +108,120 @@ async function autoFindImage(keywords) {
   return null;
 }
 
-function ImageSearch({ term: initialTerm, onSelect, onClose }) {
+/* ══ v756 做過的單字，圖片直接拿來用 ══════════════════════════════════════
+   Alan：「很多單字可能都有重複出現過，為了節省時間，能不能我製作過的、之後再出現就不用再找圖片？」
+   來源＝每一個年級＋暑假題庫裡**做過的單字卡**，不另外開資料庫（不用改 Firebase 規則），
+   開出題／編輯視窗時讀一次，10 分鐘內重複使用。
+   ⚠ 跟 autoFindImage 同一個原則：寧可沒有圖，也不要放錯的圖——
+     詞性或中文對不上（bat 蝙蝠／球棒）就不自動帶，只列出來讓老師自己點。 */
+const WI_DOCS = [['g1', 'data_g1', 'G1'], ['g2', 'data_g2', 'G2'], ['g3', 'data', 'G3'], ['g4', 'data_g4', 'G4'],
+  ['g5', 'data_g5', 'G5'], ['g6', 'data_g6', 'G6'], ['sl', 'data_summer_lib', '暑假題庫']];
+const WI_FRESH = 10 * 60 * 1000;
+const wiStore = { cloud: {}, at: 0, job: null, local: {}, index: null };
+
+function wiTermKey(term) {
+  return String(term || '').toLowerCase().replace(/[’‘]/g, "'")
+    .replace(/[（(][^()（）]*[)）]/g, ' ')            // "track (v.)" → "track"
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.,;:!?。，、]+|[\s.,;:!?。，、]+$/g, '');
+}
+function wiPos(term, zh) {
+  const out = [];
+  const re = /(^|[^a-z])(n|v|vt|vi|adj|adv|prep|conj|pron)\s*\./g;
+  [term, zh].forEach(s => {
+    String(s || '').toLowerCase().replace(re, (all, pre, p) => { out.push(p === 'vt' || p === 'vi' ? 'v' : p); return all; });
+  });
+  return out;
+}
+/* 比意思只看實字：「了不起的」和「非凡的」不能因為都有「的」就算一樣 */
+function wiHan(zh) {
+  return (String(zh || '').match(/[一-鿿]/g) || []).filter(c => '的地得了著使讓一個之'.indexOf(c) < 0);
+}
+function wiSameMeaning(a, b) {
+  const apart = (x, y) => x.length && y.length && !x.some(v => y.indexOf(v) >= 0);
+  return !apart(wiPos(a.term, a.zh), wiPos(b.term, b.zh)) && !apart(wiHan(a.zh), wiHan(b.zh));
+}
+/* Pixabay 的 /get/ 網址只活 24 小時，抄過去等於抄一張破圖 */
+function wiUsable(url) {
+  return /^https?:\/\//i.test(String(url || '')) && !/pixabay\.com\/get\//i.test(url);
+}
+function wiBuildIndex(sources) {
+  const index = new Map();
+  (sources || []).forEach(src => {
+    Object.values((src && src.weeks) || {}).forEach(wk => {
+      Object.values((wk && wk.items) || {}).forEach(list => (Array.isArray(list) ? list : []).forEach(it => {
+        if (!it || it.type !== 'flashcard') return;
+        (it.cards || []).forEach(c => {
+          const key = c && wiTermKey(c.term);
+          if (!key || !wiUsable(c.imageUrl)) return;
+          const hit = { url: c.imageUrl, term: c.term, zh: c.zh || '', at: wk.startISO || '',
+                        from: (src.label + ' ' + (wk.label || '')).trim() };
+          const arr = index.get(key) || [];
+          const i = arr.findIndex(x => x.url === hit.url);
+          if (i < 0) arr.push(hit); else if (hit.at >= arr[i].at) arr[i] = hit;
+          index.set(key, arr);
+        });
+      }));
+    });
+  });
+  return index;
+}
+/* 排序：意思一樣的在前 → 中文一字不差 → 最近用過的 */
+function wiRank(list, term, zh) {
+  return (list || []).map(x => ({ ...x, same: wiSameMeaning({ term, zh }, x) }))
+    .sort((a, b) => (b.same - a.same) || ((b.zh === zh) - (a.zh === zh)) || String(b.at).localeCompare(String(a.at)));
+}
+function wiFind(term, zh) {
+  if (!wiStore.index) {
+    /* 這次開著網站看到的週次比雲端那次讀取新（剛剛才加的圖也要找得到） */
+    wiStore.index = wiBuildIndex(WI_DOCS.map(([g, , label]) => ({ label, weeks: wiStore.local[g] || wiStore.cloud[g] })));
+  }
+  return wiRank(wiStore.index.get(wiTermKey(term)), term, zh || '');
+}
+function wiPick(term, zh) {
+  const best = wiFind(term, zh)[0];
+  return best && best.same ? best : null;
+}
+function wiNote(grade, weeks) {
+  if (!weeks || !WI_DOCS.some(d => d[0] === grade)) return;
+  wiStore.local[grade] = weeks; wiStore.index = null;
+}
+function wiLoad() {
+  if (wiStore.job) return wiStore.job;
+  if (wiStore.at && Date.now() - wiStore.at < WI_FRESH) return Promise.resolve(true);
+  const one = ([g, id]) => new Promise(resolve => {
+    const t = setTimeout(() => resolve(null), 15000);
+    const done = (v) => { clearTimeout(t); resolve(v); };
+    try {
+      firebase.firestore().collection('class').doc(id).get()
+        .then(s => done({ g, weeks: (s.exists && s.data().weeks) || {} }), () => done(null));
+    } catch (e) { done(null); }
+  });
+  wiStore.job = Promise.all(WI_DOCS.map(one)).then(list => {
+    const got = list.filter(Boolean);
+    got.forEach(x => { wiStore.cloud[x.g] = x.weeks; });
+    wiStore.at = got.length === list.length ? Date.now() : 0;   // 有哪一份沒讀到，下次開再讀
+    wiStore.index = null; wiStore.job = null;
+    return got.length > 0;
+  });
+  return wiStore.job;
+}
+/* 視窗開著就去讀；回傳 'loading'｜'ready'｜'failed' */
+function useWordImages(on) {
+  const [state, setState] = useFC('loading');
+  useFC_E(() => {
+    if (!on) return;
+    let live = true;
+    wiLoad().then(ok => { if (live) setState(ok ? 'ready' : 'failed'); });
+    return () => { live = false; };
+  }, [on]);
+  return state;
+}
+
+function ImageSearch({ term: initialTerm, zh, onSelect, onClose }) {
   const [q, setQ] = useFC(initialTerm || "");
+  useWordImages(true);
+  const past = wiFind(initialTerm, zh);   // v756: 這個字以前用過的圖
   const [source, setSource] = useFC("pexels"); // 'pexels' | 'pixabay'
   const [results, setResults] = useFC([]);
   const [loading, setLoading] = useFC(false);
@@ -222,6 +334,21 @@ function ImageSearch({ term: initialTerm, onSelect, onClose }) {
           <div className="serif" style={{fontSize: 22}}>{mode === "upload" ? <>Upload <em>Image</em></> : <>Search <em>Images</em></>}</div>
           <button className="modal-close" onClick={onClose}><Icon name="close" size={14}/></button>
         </div>
+
+        {past.length > 0 && (
+          <div className="wi-past">
+            <div className="wi-past-t">「{initialTerm}」以前用過的圖 · 點一下直接用</div>
+            <div className="wi-past-row">
+              {past.map(p => (
+                <button key={p.url} type="button" className="wi-past-item" onClick={() => { onSelect(p.url); onClose(); }}>
+                  <img src={p.url} alt={p.zh || p.term} loading="lazy"/>
+                  <span>{p.zh || p.term}</span>
+                  <small>{p.from}{p.same ? '' : ' · 意思可能不同'}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* v336: 圖庫搜尋 ↔ 自己上傳／貼上 */}
         <div className="img-mode-tabs">
@@ -1886,12 +2013,54 @@ function FlashcardEditor({ cards, onChange }) {
   const [imgSearch, setImgSearch] = useFC(null);
   const [openCard, setOpenCard] = useFC(null);
 
+  /* v756: 以前做過的字自動帶圖。只有「剛匯入的」和「這次改過英文的」會自動帶；
+     原本就沒圖的舊卡片不自己動手，按上面那顆按鈕才帶。 */
+  const wiState = useWordImages(true);
+  const [fromMap, setFromMap] = useFC({});          // cardId → 圖是哪裡來的
+  const typedRef = React.useRef(new Set());         // 這次改過英文的卡
+  const noAutoRef = React.useRef(new Set());        // 老師按過 Remove 的卡
+  const latestRef = React.useRef({});
+  latestRef.current = { cards, onChange };
+  const aliveRef = React.useRef(true);
+  useFC_E(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
+  const fillList = (list, ids) => {
+    const marks = {};
+    const next = list.map(c => {
+      if (c.imageUrl || (ids && ids.indexOf(c.id) < 0)) return c;
+      const hit = wiPick(c.term, c.zh);
+      if (!hit) return c;
+      marks[c.id] = hit.from;
+      return { ...c, imageUrl: hit.url };
+    });
+    return { next, marks, n: Object.keys(marks).length };
+  };
+  const fillLater = (ids) => wiLoad().then(() => {
+    if (!aliveRef.current) return;
+    const r = fillList(latestRef.current.cards, ids);
+    if (!r.n) return;
+    latestRef.current.cards = r.next;
+    latestRef.current.onChange(r.next);
+    setFromMap(m => ({ ...m, ...r.marks }));
+  });
+  /* 離開整張卡的文字欄位才帶（打完英文跳去打中文時還不帶，中文才比得到意思）。
+     ⚠ 晚一拍再做：點「搜尋／上傳」時按鈕不可以在按下去的瞬間被換掉。 */
+  const leaveFields = (e, id) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    if (!typedRef.current.has(id) || noAutoRef.current.has(id)) return;
+    setTimeout(() => fillLater([id]), 300);
+  };
+  const canFill = wiState === 'ready' ? fillList(cards).n : 0;
+
   const addCard = () => {
     const id = "c" + Date.now() + Math.random().toString(36).slice(2, 5);
     onChange([...cards, { id, term: "", zh: "", example: "", imageUrl: "" }]);
     setOpenCard(id);
   };
-  const updateCard = (id, patch) => onChange(cards.map(c => c.id === id ? {...c, ...patch} : c));
+  const updateCard = (id, patch) => {
+    if ('term' in patch) typedRef.current.add(id);
+    if ('imageUrl' in patch) setFromMap(m => ({ ...m, [id]: '' }));
+    onChange(cards.map(c => c.id === id ? {...c, ...patch} : c));
+  };
   const deleteCard = (id) => { onChange(cards.filter(c => c.id !== id)); if (openCard === id) setOpenCard(null); };
   const moveCard = (id, dir) => {
     const arr = [...cards], i = arr.findIndex(c => c.id === id), j = i + dir;
@@ -1907,8 +2076,11 @@ function FlashcardEditor({ cards, onChange }) {
       return { id: "c"+Date.now()+Math.random().toString(36).slice(2,5), term:(p[0]||"").trim(), zh:(p[1]||"").trim(), example:(p[2]||"").trim(), imageUrl:"" };
     }).filter(c => c.term);
     if (!parsed.length) return;
-    onChange([...cards, ...parsed]);
+    const r = fillList(parsed);
+    onChange([...cards, ...r.next]);
+    setFromMap(m => ({ ...m, ...r.marks }));
     setImportText(""); setImporting(false);
+    if (wiState !== 'ready') fillLater(parsed.map(c => c.id));   // 圖還沒讀到 → 讀到再補
   };
   // v251: 匯出成 Quizlet 可直接匯入的格式（英文[Tab]中文，每行一張）
   const handleExport = () => {
@@ -1927,11 +2099,15 @@ function FlashcardEditor({ cards, onChange }) {
   return (
     <div className="fc-editor">
       {imgSearch && (
-        <ImageSearch term={imgSearch.term} onSelect={url => updateCard(imgSearch.cardId, {imageUrl: url})} onClose={() => setImgSearch(null)}/>
+        <ImageSearch term={imgSearch.term} zh={(cards.find(c => c.id === imgSearch.cardId) || {}).zh} onSelect={url => updateCard(imgSearch.cardId, {imageUrl: url})} onClose={() => setImgSearch(null)}/>
       )}
       <div className="fc-editor-bar">
         <span className="mono" style={{fontSize:10, color:"var(--ink-muted)"}}>{cards.length} 張卡片</span>
-        <div style={{display:"flex", gap:8}}>
+        <div style={{display:"flex", gap:8, flexWrap:"wrap", justifyContent:"flex-end"}}>
+          {canFill > 0 && (
+            <button type="button" className="btn ghost wi-fill" style={{padding:"6px 12px",fontSize:11}}
+              onClick={() => fillLater()} title="這些字以前做過，直接用那時候的圖">🖼️ 帶入以前的圖（{canFill} 張）</button>
+          )}
           <button className={"btn ghost"+(importing?" active":"")} style={{padding:"6px 12px",fontSize:11}} onClick={() => setImporting(v=>!v)}>⬇ Import</button>
           <button className="btn ghost" style={{padding:"6px 12px",fontSize:11}} onClick={handleExport} title="複製成 Quizlet 匯入格式（英文 Tab 中文）">⬆ 匯出 Quizlet</button>
           <button className="btn primary" style={{padding:"6px 12px",fontSize:11}} onClick={addCard}>+ Add Card</button>
@@ -1970,7 +2146,7 @@ function FlashcardEditor({ cards, onChange }) {
               </div>
               {isOpen && (
                 <div className="fc-card-row-body">
-                  <div className="fc-card-fields">
+                  <div className="fc-card-fields" onBlur={e=>leaveFields(e, card.id)}>
                     <div className="field"><label className="field-label">Term · 英文單字</label><input value={card.term} onChange={e=>updateCard(card.id,{term:e.target.value})} placeholder="e.g. queen"/></div>
                     <div className="field"><label className="field-label">中文定義</label><input value={card.zh} onChange={e=>updateCard(card.id,{zh:e.target.value})} placeholder="例：女王"/></div>
                     <div className="field"><label className="field-label">Example · 例句 <span style={{fontWeight:400,textTransform:"none"}}>(optional)</span></label><input value={card.example||""} onChange={e=>updateCard(card.id,{example:e.target.value})} placeholder="The queen ruled the kingdom."/></div>
@@ -1982,8 +2158,9 @@ function FlashcardEditor({ cards, onChange }) {
                         <img src={card.imageUrl} alt={card.term}/>
                         <div style={{display:"flex",gap:6,marginTop:6}}>
                           <button className="btn ghost" style={{fontSize:10,padding:"4px 10px"}} onClick={()=>setImgSearch({cardId:card.id,term:card.term||""})}>Change</button>
-                          <button className="btn ghost" style={{fontSize:10,padding:"4px 10px"}} onClick={()=>updateCard(card.id,{imageUrl:""})}>Remove</button>
+                          <button className="btn ghost" style={{fontSize:10,padding:"4px 10px"}} onClick={()=>{noAutoRef.current.add(card.id);updateCard(card.id,{imageUrl:""});}}>Remove</button>
                         </div>
+                        {fromMap[card.id] && <div className="wi-from">帶自 {fromMap[card.id]}</div>}
                       </div>
                     ) : (
                       <button className="fc-img-add" onClick={()=>setImgSearch({cardId:card.id,term:card.term||""})}>
@@ -2119,4 +2296,5 @@ function FillBlankEditor({ questions, onChange }) {
 }
 
 // v392: 移除 FillBlankPlayer（dead code，見上面 FillBlankEditor 前的說明）
-Object.assign(window, { FlashcardPlayer, FlashcardEditor, ImageSearch, autoFindImage, FillBlankEditor, collectStarredWords, ReviewFlashcardModal });
+const wordImages = { load: wiLoad, find: wiFind, pick: wiPick, note: wiNote, key: wiTermKey, sameMeaning: wiSameMeaning };
+Object.assign(window, { FlashcardPlayer, FlashcardEditor, ImageSearch, autoFindImage, FillBlankEditor, collectStarredWords, ReviewFlashcardModal, wordImages, useWordImages });
