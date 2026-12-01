@@ -3199,6 +3199,7 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
 .gnl-word.fixed { border-color: #1B7A3E; background: #E7F4EA; color: #1B5E2E; }
 .gnl-word.fixed s { color: #C62828; opacity: .7; }
 .gnl-say-btn { border: 0; background: transparent; font-size: 16px; cursor: pointer; margin-left: 6px; }
+@media (pointer: coarse) { .gnl-say-btn { min-width: 44px; min-height: 44px; vertical-align: middle; } }   /* v761：本來只有 16×26，手指按不到 */
 .gnl-unlocked { font-family: var(--sans); font-size: 14px; font-weight: 700; color: #1B7A3E; margin: 6px 0 14px; }
 /* v443：互動教學新題型——👉 找出來（tap）與 🗂 分一分（sort） */
 .gnl-tap { line-height: 2.1; }
@@ -3230,6 +3231,7 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
 .ta-input.tr { font-size: 18px; }
 .ta-hint-btn { margin-top: 10px; border: 1px dashed var(--border); background: transparent; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; color: var(--ink-muted); }
 .ta-hint { margin-top: 10px; font-family: var(--sans); font-size: 14px; color: #8A6D1E; background: #FFF6E0; border-radius: 10px; padding: 6px 12px; display: inline-block; }
+@media (min-width: 641px) { .qm-player-shell .ta-ai-tip { font-size: 16px; } }
 .ta-ai-tip { margin-top: 8px; font-family: var(--sans); font-size: 14px; line-height: 1.6; background: #FBEAEA; color: #8E1F1F; border-radius: 10px; padding: 8px 12px; }
 .ta-ai-tip.ok { background: #E7F4EA; color: #1B5E2E; }
 /* v428：中翻英打的是整句——等寬字體（單字練習用的）讀起來很吃力，改一般字體 */
@@ -3703,6 +3705,7 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
   font-size: clamp(20px, 2.4vw, 27px); line-height: 1.45;
   text-align: left; font-family: var(--sans);
 }
+textarea.ta-input.long { display: block; width: 100%; resize: none; }   /* v761：整句會換行 */
 .ta-input.wd {
   max-width: 420px; text-align: center;
   font-size: clamp(22px, 2.6vw, 30px); font-weight: 700; letter-spacing: .01em;
@@ -4114,7 +4117,7 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
   .cloze-footer {
     position: sticky; bottom: 0; z-index: 6;
     background: var(--bg-paper, #FBF8F1);
-    box-shadow: 0 -10px 22px -14px rgba(58, 43, 20, .28);
+    box-shadow: 0 -10px 22px -14px rgba(58, 43, 20, .28), 0 14px 0 0 var(--bg-paper, #FBF8F1);   /* v761：底欄下面那條縫會看到後面的字 */
     padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
   }
   .cloze-result-row { flex-wrap: wrap; gap: 10px; }

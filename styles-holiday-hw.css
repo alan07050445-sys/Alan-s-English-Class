@@ -1668,3 +1668,11 @@ html.fest-hw .growth-sheet, html.fest-hw .ca-sheet, html.fest-hw .cloze-bank, ht
   background: #2A1B45; border-color: rgba(255,255,255,.34);
 }
 html.fest-hw .fc-test-foot { background: linear-gradient(to top, #1E1233 75%, rgba(30,18,51,0)); }
+
+/* v761: 文法練習裡留在深色底上的深紅、深綠字 */
+html.fest-hw .gnl-chip-now.no { color: #FF9E8A; border-color: #FF9E8A; }
+html.fest-hw .gnl-blank.ok { color: #86E3AC; border-color: #86E3AC; }
+html.fest-hw .qm-wrong-a, html.fest-hw .cloze-right-ans { color: #86E3AC; }
+html.fest-hw .cloze-wrong-ans { color: #FF9E8A; }
+html.fest-hw .circle-correction { color: #FFB4A6; }
+html.fest-hw .cloze-footer { background: #1E1233; box-shadow: 0 -10px 22px -14px rgba(0,0,0,.6), 0 14px 0 0 #1E1233; }

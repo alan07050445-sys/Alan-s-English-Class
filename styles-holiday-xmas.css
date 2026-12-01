@@ -1803,3 +1803,11 @@ html.fest-xmas .pwb:nth-child(7n+4) { background-image: var(--x-bauble-g); }
 @media (max-width: 560px) {
   html.fest-xmas .fest-greet { font-size: 27px; }
 }
+
+/* v761: 文法練習裡留在深色底上的深紅、深綠字 */
+html.fest-xmas .gnl-chip-now.no { color: #FF9E8A; border-color: #FF9E8A; }
+html.fest-xmas .gnl-blank.ok { color: #86E3AC; border-color: #86E3AC; }
+html.fest-xmas .qm-wrong-a, html.fest-xmas .cloze-right-ans { color: #86E3AC; }
+html.fest-xmas .cloze-wrong-ans { color: #FF9E8A; }
+html.fest-xmas .circle-correction { color: #FFB4A6; }
+html.fest-xmas .cloze-footer { background: #132143; box-shadow: 0 -10px 22px -14px rgba(0,0,0,.6), 0 14px 0 0 #132143; }

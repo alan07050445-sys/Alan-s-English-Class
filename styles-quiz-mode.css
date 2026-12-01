@@ -4473,4 +4473,6 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
 @media (max-width: 520px) { .sl-wrap { padding: 0 36px; } .sl-pin { font-size: 13px; padding: 3px 6px 2px; min-width: 48px; } }
 
 /* v636：單字分類的空格——已放進去的字改成一列多個（原本一欄一個，26 個字會變一長條），空格高度由程式依字數給 */
-.ws-col-body.wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); align-content: start; }
+/* v761：原本固定 110px 一格，整句（My friend plays soccer.）被擠成一個字一行 → 照自己的寬度排 */
+.ws-col-body.wrap { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+.ws-col-body.wrap > * { flex: 1 0 auto; min-width: 100px; max-width: 100%; }

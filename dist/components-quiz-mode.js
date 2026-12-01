@@ -3284,7 +3284,7 @@ function TypeAnswerIntro({
     className: "qm-intro-rule-row"
   }, /*#__PURE__*/React.createElement("span", null, "\uD83C\uDDF9\uD83C\uDDFC"), /*#__PURE__*/React.createElement("span", null, "\u770B\u4E2D\u6587\uFF0C\u6253\u51FA\u82F1\u6587\u53E5\u5B50\uFF1B\u5361\u4F4F\u4E86\u53EF\u4EE5\u6309\u300C\uD83D\uDCA1 \u63D0\u793A\u300D")), /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-rule-row"
-  }, /*#__PURE__*/React.createElement("span", null, "\u2705"), /*#__PURE__*/React.createElement("span", null, "\u5927\u5C0F\u5BEB\u3001\u53E5\u5C3E\u6A19\u9EDE\u4E0D\u5F71\u97FF\uFF1B\u610F\u601D\u5C0D\u3001\u6587\u6CD5\u5C0D\u7684\u5176\u4ED6\u8AAA\u6CD5\u4E5F\u7B97\u5C0D"))) : item.variant === 'fill' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("span", null, "\u2705"), /*#__PURE__*/React.createElement("span", null, "\u5927\u5C0F\u5BEB\u3001\u53E5\u5C3E\u6A19\u9EDE\u4E0D\u5F71\u97FF\uFF1B\u610F\u601D\u5C0D\u3001\u6587\u6CD5\u5C0D\u7684\u5176\u4ED6\u8AAA\u6CD5\u4E5F\u7B97\u5C0D"))) : item.variant === 'fill' ? /*#__PURE__*/React.createElement(React.Fragment, null, !item.instruction && /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-rule-row"
   }, /*#__PURE__*/React.createElement("span", null, "\u270F\uFE0F"), /*#__PURE__*/React.createElement("span", null, "\u628A ________ \u586B\u4E0A\u6B63\u78BA\u7684\u5B57")), /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-rule-row"
@@ -3451,9 +3451,16 @@ function TypeAnswerPlayer({
   };
   var handleKey = e => {
     if (e.key === 'Enter') {
+      if (e.nativeEvent && e.nativeEvent.isComposing) return; // 注音／拼音選字的 Enter 不算送出
+      e.preventDefault(); // v761：整句型是 textarea，Enter 是送出不是換行
       if (result === null) check();else next(); // v392: next() 自己會清 timer（四個入口之一：鍵盤 Enter）
     }
   };
+  /* v761（iPad 實測）：中翻英／改寫／句型轉換要打整句，本來是單行輸入框——句子一長前半段就捲不見了。
+     改成會自動換行的框，行數照句子長度給。 */
+  var isLong = isTr || isRw || isTf;
+  var longRows = Math.min(4, Math.max(2, Math.ceil(Math.max(String(current && current.answer || '').length, input.length) / 48)));
+  var FieldTag = isLong ? 'textarea' : 'input';
 
   /* ── Done screen ── */
   if (screen === 'done') {
@@ -3541,8 +3548,9 @@ function TypeAnswerPlayer({
     onClick: () => setShowHint(true)
   }, "\uD83D\uDCA1 \u63D0\u793A"))), /*#__PURE__*/React.createElement("div", {
     className: "ta-input-wrap"
-  }, /*#__PURE__*/React.createElement("input", {
+  }, /*#__PURE__*/React.createElement(FieldTag, {
     ref: inputRef,
+    rows: isLong ? longRows : undefined,
     className: `ta-input${isTr || isRw || isTf ? ' tr long' : ''}${isWd ? ' wd' : ''}${result === 'correct' ? ' correct' : result === 'wrong' ? ' wrong' : ''}`,
     value: input,
     onChange: e => {

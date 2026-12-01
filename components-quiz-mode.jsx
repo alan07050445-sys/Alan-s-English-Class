@@ -2787,7 +2787,7 @@ function TypeAnswerIntro({ item, onStart, resumeAt, onRestart, prog }) {
           <div className="qm-intro-rule-row"><span>🇹🇼</span><span>看中文，打出英文句子；卡住了可以按「💡 提示」</span></div>
           <div className="qm-intro-rule-row"><span>✅</span><span>大小寫、句尾標點不影響；意思對、文法對的其他說法也算對</span></div>
         </> : item.variant === 'fill' ? <>
-          <div className="qm-intro-rule-row"><span>✏️</span><span>把 ________ 填上正確的字</span></div>
+          {!item.instruction && <div className="qm-intro-rule-row"><span>✏️</span><span>把 ________ 填上正確的字</span></div>}
           <div className="qm-intro-rule-row"><span>✅</span><span>{item.caseSensitive ? '大寫小寫要寫對喔！' : "不分大小寫；isn't 和 is not 都算對"}</span></div>
         </> : item.variant === 'word' ? <>
           <div className="qm-intro-rule-row"><span>🖊</span><span>句子裡標起來的那一段寫錯了——把它改對</span></div>
@@ -2921,10 +2921,17 @@ function TypeAnswerPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask
 
   const handleKey = (e) => {
     if (e.key === 'Enter') {
+      if (e.nativeEvent && e.nativeEvent.isComposing) return;   // 注音／拼音選字的 Enter 不算送出
+      e.preventDefault();                                       // v761：整句型是 textarea，Enter 是送出不是換行
       if (result === null) check();
       else next(); // v392: next() 自己會清 timer（四個入口之一：鍵盤 Enter）
     }
   };
+  /* v761（iPad 實測）：中翻英／改寫／句型轉換要打整句，本來是單行輸入框——句子一長前半段就捲不見了。
+     改成會自動換行的框，行數照句子長度給。 */
+  const isLong = isTr || isRw || isTf;
+  const longRows = Math.min(4, Math.max(2, Math.ceil(Math.max(String((current && current.answer) || '').length, input.length) / 48)));
+  const FieldTag = isLong ? 'textarea' : 'input';
 
   /* ── Done screen ── */
   if (screen === 'done') {
@@ -2982,8 +2989,9 @@ function TypeAnswerPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask
       </div>
 
       <div className="ta-input-wrap">
-        <input
+        <FieldTag
           ref={inputRef}
+          rows={isLong ? longRows : undefined}
           className={`ta-input${isTr || isRw || isTf ? ' tr long' : ''}${isWd ? ' wd' : ''}${result === 'correct' ? ' correct' : result === 'wrong' ? ' wrong' : ''}`}
           value={input}
           onChange={e => { if (result === null) setInput(e.target.value); }}
