@@ -1672,6 +1672,9 @@ html.fest-xmas .focus-btn.on,
 html.fest-xmas .gr-zoom-btn.on { background: #B93029; color: #fff; }
 html.fest-xmas .quiz-q-mark.bad { background: #B93029; color: #fff; }
 /* 掃描抓到的淺色小片 */
+/* v758: 單字卡測驗成績頁——深紅、深綠的答案字在深藍底上看不清楚（對比只有 2.5 左右） */
+html.fest-xmas .fc-review-wrong { color: #FF9E8C; }
+html.fest-xmas .fc-review-correct { color: #86E3AC; }
 /* v757: 「出新題目」是白底，字不能跟著分類色變成淺金色 */
 html.fest-xmas .qm-unit-add-btn:not(.for-student) { color: #8B1E19; border-color: rgba(185,48,41,.6); }
 html.fest-xmas .qm-ownerfilter { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); }

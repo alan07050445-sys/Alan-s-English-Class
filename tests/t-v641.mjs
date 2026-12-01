@@ -70,7 +70,7 @@ const qmsrc = fs2.readFileSync(new URL('../components-quiz-mode.jsx', import.met
 ok('測驗平板橫式一次一題（testPaged／pager／自動換題）', /testPaged/.test(fcsrc) && /fc-test-pager/.test(fcsrc) && /fc-test-hidden/.test(t) && /const afterAnswer = \(qi, ok/.test(fcsrc) && /=== qi \? qi \+ 1 : p/.test(fcsrc));
 ok('iPad 橫式練習自動收上方列（學生關掉就不再自動收）', /function fcTabletLandscape/.test(shsrc) && /__focusUserOff/.test(shsrc) && /pointer: coarse/.test(shsrc));
 ok('iPad 橫式側欄預設收合、學生選過就照他的', /window\.fcTabletLandscape && window\.fcTabletLandscape\(\)/.test(qmsrc) && /v === '0'\) return false/.test(qmsrc));
-ok('專心模式卡片高度隨視窗（上限560、下限420）', /html\.focus-on \.fc-player\.fc-p-card,[\s\S]{0,120}max\(420px, min\(560px, calc\(100vh - 205px\)\)\)/.test(t));
+ok('專心模式卡片高度跟著量到的空間（上限560）', /html\.focus-on \.fc-player\.fc-p-card,[\s\S]{0,120}min\(560px, var\(--fc-fit,/.test(t));   // v758
 ok('一次一題：沒答完不顯示交卷列、小圖100', /\.fc-test-foot-wait, \.fc-test-paged ~ \.fc-test-foot \{ display: none/.test(t) && /fc-test-foot-wait/.test(fcsrc) && /\.fc-test-paged \.fc-test-img \{ width: 100px/.test(t));
 ok('側欄收合時標題列讓出「單元列表」鈕', /\.qm-cat-view\.sidebar-hidden \.qm-fc-player-bar \{ padding-left: 136px/.test(t));
 ok('專心模式標題列右側讓出 56px', /html\.focus-on \.qm-fc-player-bar \{ padding-right: 56px/.test(t));

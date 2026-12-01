@@ -5104,7 +5104,7 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
 /* ══ v663：iPad 橫式「學習」——① 右上角的 ★ 鈕（44px）壓在進度條最右邊的圓圈上 → 進度條右邊讓出 52px；
    ② 面板高度跟單字卡一樣是「視窗高度現算」（690 高的視窗只剩 401px）→ 固定 500px。 ══ */
 @media (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) and (max-height: 950px) {
-  .fc-player.fc-p-learn > .fc-dual-bar { margin-right: 52px !important; }
+  .fc-player.fc-p-learn > .fc-dual-bar { margin-right: 52px !important; width: auto; }   /* v758：本來有 width:100%，右邊根本沒讓出來，★ 一直壓在最右邊的數字上 */
 }
 @media (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) and (min-height: 761px) {
   .fc-player.fc-p-learn { height: 560px !important; min-height: 560px; }
@@ -5132,11 +5132,13 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
 .fc-test-pager-dots i.on { outline: 2px solid var(--ink, #15130E); outline-offset: 2px; }
 .fc-test-paged { margin-bottom: 8px; }
 
-/* v666（續）：專心模式（上方列收起）下，卡片高度＝視窗高度扣掉剩下的版面（約 205px），上限 560、下限 420，
-   這樣 690 高的視窗「上一張／下一張」不用再捲；834 高以上維持 560。 */
+/* v666（續）：專心模式（上方列收起）下，卡片高度＝作答區剩多少就多高，上限 560，
+   這樣矮的視窗「上一張／下一張」不用再捲。
+   v758：本來寫死「視窗高 − 205px」，上面的標題列後來變高，按鈕下半截就被切掉了
+   → 改用 JS 實際量到的 --fc-fit（量到之前先用保守的估計值）。 */
 @media (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) {
   html.focus-on .fc-player.fc-p-card,
-  html.focus-on .fc-player.fc-p-learn { height: max(420px, min(560px, calc(100vh - 205px))) !important; min-height: 420px; }
+  html.focus-on .fc-player.fc-p-learn { height: min(560px, var(--fc-fit, calc(100dvh - 250px))) !important; min-height: 340px; }
 }
 
 /* v666（續）：一次一題時，沒答完之前不顯示浮動的「交卷」列（上面已有 x / 11 answered），
@@ -5150,6 +5152,14 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
   .fc-test-paged + .fc-test-pager { margin-top: 6px; }
 }
 .fc-test-pager-submit { min-width: 220px; }
+/* v758：最矮的情況（iPad mini 橫放＋Safari 工具列，約 680 高）再收一點，「上一題／下一題」才整顆看得到 */
+@media (pointer: coarse) and (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) and (max-height: 710px) {
+  .fc-test-paged .fc-test-img { width: 80px; height: 80px; }
+  .fc-test-paged .fc-test-q { padding-top: 8px; padding-bottom: 10px; }
+  .fc-test-paged .fc-test-prompt { margin-bottom: 6px; min-height: 0; }
+  .fc-test-paged .fc-test-choice { min-height: 52px; }
+  .fc-test-pager .btn { min-height: 44px; }
+}
 
 /* v667：橫式 iPad 側欄收合後，左上浮出的「單元列表」鈕（fixed，114×44）蓋住下方「中師額外單字」標題 → 標題列讓出 136px。 */
 @media (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) {
@@ -5729,7 +5739,7 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 @media (pointer: coarse) and (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) and (min-height: 800px) {
   .fc-player.fc-p-card { height: 600px !important; min-height: 600px; }
   /* 專注模式另有一條 max(420px, min(560px, 100vh-205px))，要一起放寬 */
-  html.focus-on .fc-player.fc-p-card { height: min(600px, calc(100dvh - 205px)) !important; min-height: 560px; }
+  html.focus-on .fc-player.fc-p-card { height: min(600px, var(--fc-fit, calc(100dvh - 250px))) !important; min-height: 340px; }
 }
 @media (pointer: coarse) and (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) and (max-height: 760px) {
   .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-zh { font-size: 36px; line-height: 1.2; }

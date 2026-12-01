@@ -598,7 +598,7 @@ function useFitHeight(ref, enabled, min, clampHost) {
   React.useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (!enabled) { el.style.minHeight = ''; el.style.height = ''; return; }
+    if (!enabled) { el.style.minHeight = ''; el.style.height = ''; el.style.removeProperty('--fc-fit'); return; }
 
     /* ⚠⚠ v387（Alan：「單字卡會因為我上下滑動變大變小」）——這裡踩過的坑寫清楚，不要再改回去：
        舊版拿 `getBoundingClientRect().top` 當基準。那是「相對視窗」的座標，
@@ -674,6 +674,8 @@ function useFitHeight(ref, enabled, min, clampHost) {
          （Alan 的 iPad／iPhone／電腦三張截圖都是這個樣子）。
          → 一定要用 height。捲動的問題改用「讓內容縮得下」來解，不能靠放寬容器。 */
       el.style.height = h + 'px';
+      /* v758：專心模式的高度是 CSS !important 決定的（蓋得過上面這行）→ 把量到的值交給它，不要讓它自己猜 */
+      el.style.setProperty('--fc-fit', h + 'px');
 
       /* 外層通常還有 padding-bottom（例：.qm-quiz-area 桌機 32px、手機 84px）——
          光算「上緣到視窗底」還是會多出那一截，所以量一次剩下的溢出再扣掉。
@@ -708,6 +710,7 @@ function useFitHeight(ref, enabled, min, clampHost) {
          ⚠ 這個比較一定要放在「扣完溢出」之後：先比再扣的話，每次重量都會先跳回
            未扣的值再扣回來，等於自己製造抖動（v405 之前就是先比再扣）。 */
       if (curH && Math.abs(curH - h) < 8) el.style.height = curH + 'px';
+      el.style.setProperty('--fc-fit', el.style.height);
     };
 
     // 真的換版面才重量：轉向／改視窗大小
@@ -812,6 +815,9 @@ function useFitHeight(ref, enabled, min, clampHost) {
       window.removeEventListener('orientationchange', relayout);
       imgs.forEach(im => im.removeEventListener('load', onImg));
       if (window.visualViewport) window.visualViewport.removeEventListener('resize', apply);
+      /* v758：切到「測驗」時 React 會沿用同一個框，不清掉的話它繼承單字卡的固定高度，
+         平板上「上一題／下一題」就被擠到畫面外面。 */
+      el.style.height = ''; el.style.minHeight = ''; el.style.removeProperty('--fc-fit');
     };
   }, [enabled]);
 }
@@ -1105,6 +1111,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone }) {
     setTestCards(src);
     setTestChoices(tc);
     setQuestionTypes(qt);
+    setTestPage(0);       // v758：不歸零的話，「再試一次」會從上一輪停的那一題（通常是最後一題）開始
     setTestSetup(false);
   };
 
