@@ -5152,6 +5152,26 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
   .fc-test-paged + .fc-test-pager { margin-top: 6px; }
 }
 .fc-test-pager-submit { min-width: 220px; }
+/* v760：簡答成績表——題目字太小、星星和題目黏在一起 */
+.wp-done-breakdown { max-width: min(640px, 100%); }
+.wp-done-row { gap: 16px; align-items: flex-start; }
+.wp-done-q { flex: 1 1 auto; min-width: 0; text-align: left; font-size: 15px; line-height: 1.5; }
+.wp-done-stars { flex: none; white-space: nowrap; }
+/* v760：iPad 橫放的「事件排序」——卡片原本排在 7 個格子下面，一張一張要捲上捲下。
+   改成左邊格子、右邊卡片和檢查鈕（右欄跟著畫面停住）。 */
+.rs-side { display: contents; }
+@media (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) {
+  .rs-shell:has(.rs-seq) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; align-content: start; }
+  .rs-shell:has(.rs-seq) > * { grid-column: 1 / -1; min-width: 0; width: 100%; }
+  .rs-shell:has(.rs-seq) > .rs-steps { margin-top: 4px; margin-bottom: 4px; }
+  .rs-shell:has(.rs-seq) > .rs-head { max-width: none; }
+  .rs-shell:has(.rs-seq) > .rs-board { grid-column: 1; }
+  .rs-shell:has(.rs-seq) .rs-seq { gap: 7px; }
+  .rs-shell:has(.rs-seq) .rs-seq-slot { min-height: 52px; }
+  .rs-shell:has(.rs-seq) > .rs-side { display: flex; flex-direction: column; gap: 10px; grid-column: 2; position: sticky; top: 4px; align-self: start; width: 100%; max-height: calc(100dvh - 90px); overflow-y: auto; overscroll-behavior: contain; }
+  .rs-shell:has(.rs-seq) .rs-side > * { flex: none; width: 100%; margin-top: 0; margin-bottom: 0; }
+  .rs-shell:has(.rs-seq) .rs-tray { gap: 8px; }
+}
 /* v758：最矮的情況（iPad mini 橫放＋Safari 工具列，約 680 高）再收一點，「上一題／下一題」才整顆看得到 */
 @media (pointer: coarse) and (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) and (max-height: 710px) {
   .fc-test-paged .fc-test-img { width: 80px; height: 80px; }
@@ -5712,6 +5732,7 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 /* v735（iPad 模擬實測）：分段閱讀的簡答框與「送出答案」寬 100% 又左右各 20px 外距 → 整塊往右凸出卡片。
    在題目卡裡面左右外距歸零，跟題目文字左右對齊。 */
 .gr-q .qm-writing-input, .gr-q .wp-submit { margin-left: 0; margin-right: 0; width: 100%; box-sizing: border-box; }
+.gr-q .wp-next { margin-left: 0; margin-right: 0; width: 100%; box-sizing: border-box; }   /* v760：「下一題」比上面的回饋卡往右凸 */
 
 /* ══ v736：分段閱讀「🔍 放大看」——只在橫式出現（直式照片本來就吃滿寬度）。
    放大＝照片最寬 860px、往下滑著讀；翻頁列黏在底部，不用滑到最後才能按「下一頁」。 */

@@ -1258,6 +1258,20 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
   }
   const onBackToTasksShared = !editMode && homework && selectedItem && homework[selectedItem.id] ? onBack : null;
 
+  /* v760：互動教學沒有「開始畫面」可以退回去（其他題型的 ✕ 是退回開始畫面）——
+     本來 ✕ 和學完的「開始練習 →」按了都沒反應。 */
+  const leaveLesson = () => { setSelectedItem(null); setPhase('intro'); setSidebarHidden(false); };
+  // 學完「開始練習」＝打開被它鎖著的那個練習（優先挑還沒做完的）
+  const lessonPractice = (() => {
+    if (editMode || !selectedItem || selectedItem.type !== 'lesson') return null;
+    const mine = (sidebarItems || []).filter(it => it.requires === selectedItem.id);
+    const target = mine.find(it => !(qmProg[`${weekId}_${it.id}`] || {}).done) || mine[0];
+    if (!target) return null;
+    const go = () => selectItem(target);
+    go.label = '開始練習 →';
+    return go;
+  })();
+
   // v272: 選中單元後，側欄自動捲到那張卡（從任務點進來時卡可能在列表下方）
   useQME(() => {
     if (!selectedItem) return;
@@ -1927,9 +1941,9 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
             key={playerKey}
             item={selectedItem}
             progressKey={`${weekId}_${selectedItem.id}`}
-            onBack={() => setPhase('intro')}
+            onBack={leaveLesson}
             onBackToTasks={onBackToTasksShared}
-            onNextTask={onNextTask}
+            onNextTask={nextInGroup ? onNextTask : (lessonPractice || onNextTask)}
           />
         ) : selectedItem?.type === 'reading-skill' && phase === 'quiz' ? (
           <ReadingSkillPlayer onBackToTasks={onBackToTasksShared} onNextTask={onNextTask} key={playerKey}
@@ -2449,6 +2463,16 @@ const SA_CONFIG = [
 ];
 
 /* ── Unified 3-card writing feedback (all writing types) ── */
+/* v760：分數說明只拿掉星星和「(3/5)」。本來連數字、括號、換行一起刪掉——
+   「只答對 1 個重點」變成「只答對 個重點」，中文和 English 兩行擠成一行。 */
+function wfScoreDesc(text) {
+  return String(text || '')
+    .replace(/[⭐★☆✩]+/g, '')
+    .replace(/[（(]\s*\d(?:\.\d)?\s*\/\s*5\s*[)）]/g, '')
+    .replace(/^\s*\d(?:\.\d)?\s*\/\s*5/, '')
+    .split('\n').map(l => l.trim()).filter(Boolean).join('\n')
+    .replace(/^[-—:：]\s*/, '');
+}
 function WritingFeedback({ text }) {
   if (!text) return null;
   const secs = parseEssaySections(text);
@@ -2463,9 +2487,7 @@ function WritingFeedback({ text }) {
     return <div className="wf3-raw">{text}</div>;
   }
   const starCount = scoreText ? countStars(scoreText) : 0;
-  const scoreDesc = scoreText
-    ? scoreText.replace(/[⭐★☆✩\s()0-9/]+/g, ' ').replace(/\s+/g, ' ').replace(/^[-—:：]\s*/, '').trim()
-    : '';
+  const scoreDesc = scoreText ? wfScoreDesc(scoreText) : '';
   return (
     <div className="wf3-feedback">
       {scoreText && (
@@ -3749,7 +3771,7 @@ function ShortAnswerPlayer({ item, progressKey, onBack, onBackToTasks, onNextTas
       <div className="wp-done-breakdown">
         {questions.map((q, i) => (
           <div key={i} className="wp-done-row">
-            <span className="wp-done-word" style={{flex:1,textAlign:'left',fontSize:12}}>{q.question}</span>
+            <span className="wp-done-word wp-done-q">{q.question}</span>
             <span className="wp-done-stars">{'★'.repeat(scores[i]||0)}{'☆'.repeat(5-(scores[i]||0))}</span>
           </div>
         ))}
@@ -8993,7 +9015,7 @@ function StepLesson({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
           <div className="gnl-unlocked">🔓 後面的練習已經解鎖了</div>
           <div className="qm-result-btns">
             <button className="qm-btn secondary" onClick={() => { setSi(0); setSt({}); setFirstOk({}); }}>再學一次</button>
-            <QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask} backLabel="開始練習 →"/>
+            <QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask} backLabel="回單元列表"/>
           </div>
         </div>
       </div>
@@ -9492,7 +9514,7 @@ function LessonPlayerClassic({ item, progressKey, onBack, onBackToTasks, onNextT
           <p className="ls-lead">{item.outro || '接下來就用練習把它練熟——先從單句填空開始。'}</p>
           <div className="qm-result-btns">
             <button className="qm-btn secondary" onClick={() => { setSi(0); setShown({}); setPicked({}); }}>再看一次</button>
-            <QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask} backLabel="開始練習 →"/>
+            <QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask} backLabel="回單元列表"/>
           </div>
         </div>
       )}
@@ -10369,6 +10391,8 @@ function ReadingSkillPlayer({ item, progressKey, onBack, onBackToTasks, onNextTa
 
       <div className={'rs-board' + (shake ? ' k' + (shake % 2) : '')}>{board()}</div>
 
+      {/* v760：卡片、回饋、檢查鈕包在一起——iPad 橫放的排序放在右欄；其他版面 display:contents 等於沒包 */}
+      <div className="rs-side">
       <div className="rs-tray-wrap">
         <div className="rs-tray-lab">
           {tray.length ? `還有 ${tray.length} 張要放` : (allRight ? '全部放對了！' : '都放完了，按下面檢查答案')}
@@ -10409,6 +10433,7 @@ function ReadingSkillPlayer({ item, progressKey, onBack, onBackToTasks, onNextTa
             {bi + 1 >= blocks.length ? '完成 · 看成績 →' : '下一個技巧 →'}
           </button>
         )}
+      </div>
       </div>
 
     </div>

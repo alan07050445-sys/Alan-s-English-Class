@@ -1559,6 +1559,24 @@ function QuizModeCategoryView({
   }
   var onBackToTasksShared = !editMode && homework && selectedItem && homework[selectedItem.id] ? onBack : null;
 
+  /* v760：互動教學沒有「開始畫面」可以退回去（其他題型的 ✕ 是退回開始畫面）——
+     本來 ✕ 和學完的「開始練習 →」按了都沒反應。 */
+  var leaveLesson = () => {
+    setSelectedItem(null);
+    setPhase('intro');
+    setSidebarHidden(false);
+  };
+  // 學完「開始練習」＝打開被它鎖著的那個練習（優先挑還沒做完的）
+  var lessonPractice = (() => {
+    if (editMode || !selectedItem || selectedItem.type !== 'lesson') return null;
+    var mine = (sidebarItems || []).filter(it => it.requires === selectedItem.id);
+    var target = mine.find(it => !(qmProg[`${weekId}_${it.id}`] || {}).done) || mine[0];
+    if (!target) return null;
+    var go = () => selectItem(target);
+    go.label = '開始練習 →';
+    return go;
+  })();
+
   // v272: 選中單元後，側欄自動捲到那張卡（從任務點進來時卡可能在列表下方）
   useQME(() => {
     if (!selectedItem) return;
@@ -2248,9 +2266,9 @@ function QuizModeCategoryView({
     key: playerKey,
     item: selectedItem,
     progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro'),
+    onBack: leaveLesson,
     onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask
+    onNextTask: nextInGroup ? onNextTask : lessonPractice || onNextTask
   }) : selectedItem?.type === 'reading-skill' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ReadingSkillPlayer, {
     onBackToTasks: onBackToTasksShared,
     onNextTask: onNextTask,
@@ -2856,6 +2874,11 @@ var SA_CONFIG = [{
 }];
 
 /* ── Unified 3-card writing feedback (all writing types) ── */
+/* v760：分數說明只拿掉星星和「(3/5)」。本來連數字、括號、換行一起刪掉——
+   「只答對 1 個重點」變成「只答對 個重點」，中文和 English 兩行擠成一行。 */
+function wfScoreDesc(text) {
+  return String(text || '').replace(/[⭐★☆✩]+/g, '').replace(/[（(]\s*\d(?:\.\d)?\s*\/\s*5\s*[)）]/g, '').replace(/^\s*\d(?:\.\d)?\s*\/\s*5/, '').split('\n').map(l => l.trim()).filter(Boolean).join('\n').replace(/^[-—:：]\s*/, '');
+}
 function WritingFeedback({
   text
 }) {
@@ -2873,7 +2896,7 @@ function WritingFeedback({
     }, text);
   }
   var starCount = scoreText ? countStars(scoreText) : 0;
-  var scoreDesc = scoreText ? scoreText.replace(/[⭐★☆✩\s()0-9/]+/g, ' ').replace(/\s+/g, ' ').replace(/^[-—:：]\s*/, '').trim() : '';
+  var scoreDesc = scoreText ? wfScoreDesc(scoreText) : '';
   return /*#__PURE__*/React.createElement("div", {
     className: "wf3-feedback"
   }, scoreText && /*#__PURE__*/React.createElement("div", {
@@ -4459,12 +4482,7 @@ function ShortAnswerPlayer({
     key: i,
     className: "wp-done-row"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "wp-done-word",
-    style: {
-      flex: 1,
-      textAlign: 'left',
-      fontSize: 12
-    }
+    className: "wp-done-word wp-done-q"
   }, q.question), /*#__PURE__*/React.createElement("span", {
     className: "wp-done-stars"
   }, '★'.repeat(scores[i] || 0), '☆'.repeat(5 - (scores[i] || 0)))))), /*#__PURE__*/React.createElement("div", {
@@ -11021,7 +11039,7 @@ function StepLesson({
       onBack: onBack,
       onBackToTasks: onBackToTasks,
       onNextTask: onNextTask,
-      backLabel: "\u958B\u59CB\u7DF4\u7FD2 \u2192"
+      backLabel: "\u56DE\u55AE\u5143\u5217\u8868"
     }))));
   }
   return /*#__PURE__*/React.createElement("div", {
@@ -11690,7 +11708,7 @@ function LessonPlayerClassic({
     onBack: onBack,
     onBackToTasks: onBackToTasks,
     onNextTask: onNextTask,
-    backLabel: "\u958B\u59CB\u7DF4\u7FD2 \u2192"
+    backLabel: "\u56DE\u55AE\u5143\u5217\u8868"
   }))), step !== 'done' && /*#__PURE__*/React.createElement("div", {
     className: "ls-foot"
   }, /*#__PURE__*/React.createElement("button", {
@@ -12844,6 +12862,8 @@ function ReadingSkillPlayer({
   }))), /*#__PURE__*/React.createElement("div", {
     className: 'rs-board' + (shake ? ' k' + shake % 2 : '')
   }, board()), /*#__PURE__*/React.createElement("div", {
+    className: "rs-side"
+  }, /*#__PURE__*/React.createElement("div", {
     className: "rs-tray-wrap"
   }, /*#__PURE__*/React.createElement("div", {
     className: "rs-tray-lab"
@@ -12871,7 +12891,7 @@ function ReadingSkillPlayer({
   }, "\u770B\u7B54\u6848"), allRight && /*#__PURE__*/React.createElement("button", {
     className: "qm-btn primary",
     onClick: nextBlock
-  }, bi + 1 >= blocks.length ? '完成 · 看成績 →' : '下一個技巧 →')));
+  }, bi + 1 >= blocks.length ? '完成 · 看成績 →' : '下一個技巧 →'))));
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

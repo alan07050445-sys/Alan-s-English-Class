@@ -1268,7 +1268,8 @@ html.fest-hw .gnl-word.got { background: rgba(95,217,143,.16); border-color: rgb
 html.fest-hw .gr-audio { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
 html.fest-hw .gr-rate-btn { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); color: #FFD27A; }
 html.fest-hw .gr-seg { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-hw .gr-word-pop { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
+/* v760: 浮在畫面上的要不透明（不然查單字的小視窗看不到字） */
+html.fest-hw .gr-word-pop { background: #2A1B45; border-color: rgba(255,255,255,.34); box-shadow: 0 14px 40px rgba(0,0,0,.55); }
 html.fest-hw .growth-entry { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
 html.fest-hw .growth-inline { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
 html.fest-hw .growth-sheet { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
@@ -1660,3 +1661,10 @@ html.fest-hw .ws-word-chip.pool.selected { background: rgba(245,124,31,.2); bord
   html.fest-hw .grade-selector-inner .fest-day-wrap { margin: 4px 0 8px; }
   html.fest-hw .grade-selector-inner .grade-sel-logo-img { width: 48px; height: 48px; margin-bottom: 6px; }
 }
+
+/* v760: 其他浮在畫面上的視窗也要不透明 */
+html.fest-hw .rs-pass, html.fest-hw .fc-zoom-panel, html.fest-hw .qm-due-popover,
+html.fest-hw .growth-sheet, html.fest-hw .ca-sheet, html.fest-hw .cloze-bank, html.fest-hw .dm-foot {
+  background: #2A1B45; border-color: rgba(255,255,255,.34);
+}
+html.fest-hw .fc-test-foot { background: linear-gradient(to top, #1E1233 75%, rgba(30,18,51,0)); }

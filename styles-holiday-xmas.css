@@ -1672,6 +1672,34 @@ html.fest-xmas .focus-btn.on,
 html.fest-xmas .gr-zoom-btn.on { background: #B93029; color: #fff; }
 html.fest-xmas .quiz-q-mark.bad { background: #B93029; color: #fff; }
 /* 掃描抓到的淺色小片 */
+/* v760: 浮在畫面上的小視窗一定要不透明——查單字的小視窗透明地疊在課本照片上，整個看不到字 */
+html.fest-xmas .gr-word-pop, html.fest-xmas .rs-pass, html.fest-xmas .fc-zoom-panel,
+html.fest-xmas .qm-due-popover {
+  background: #1B2B57; border-color: rgba(255,255,255,.34);
+}
+html.fest-xmas .gr-word-pop, html.fest-xmas .qm-due-popover { box-shadow: 0 14px 40px rgba(0,0,0,.55); }
+html.fest-xmas .growth-sheet, html.fest-xmas .ca-sheet { background: linear-gradient(180deg, #1A2A52 0%, #132143 100%); }
+html.fest-xmas .cloze-bank, html.fest-xmas .dm-foot { background: #17264A; }
+html.fest-xmas .fc-test-foot { background: linear-gradient(to top, #121E40 75%, rgba(18,30,64,0)); }
+/* v760: AI 批改回饋的小標題、教學「已解鎖」、答完的選項字母、排序／因果的空格 */
+html.fest-xmas .wf3-green .wf3-title, html.fest-xmas .gnl-unlocked { color: #86E3AC; }
+html.fest-xmas .wf3-orange .wf3-title { color: #FFC47D; }
+html.fest-xmas .wf3-blue .wf3-title { color: #93D2FF; }
+html.fest-xmas .qm-option.correct .qm-opt-letter { color: #0B2616; }
+html.fest-xmas .qm-option.wrong .qm-opt-letter { color: #3A0D06; }
+html.fest-xmas .rs-seq-slot, html.fest-xmas .rs-ce-slot { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.3); }
+html.fest-xmas .rs-fb.bad { color: #FFB4A6; background: rgba(255,142,120,.14); border-color: rgba(255,142,120,.45); }
+html.fest-xmas .rs-fb.good { color: #A6EBC2; background: rgba(95,217,143,.16); border-color: rgba(95,217,143,.45); }
+html.fest-xmas .rs-chip-tick { color: #86E3AC; }
+html.fest-xmas .rs-review-head { color: #FFB4A6; }
+html.fest-xmas .rs-v-l .rs-zone-head { color: #9CCBFF; }
+html.fest-xmas .rs-v-b .rs-zone-head { color: #D8B8F5; }
+html.fest-xmas .rs-v-r .rs-zone-head { color: #FFC47D; }
+html.fest-xmas .rs-ps-problem .rs-zone-head { color: #FFB4A6; }
+html.fest-xmas .rs-ps-solution .rs-zone-head { color: #A6EBC2; }
+html.fest-xmas .rs-ce-tag { color: #FFD77A; }
+html.fest-xmas .rs-seq-slot.drop, html.fest-xmas .rs-ce-slot.drop { background: rgba(255,215,122,.16); border-color: #FFD77A; }
+
 /* v758: 單字卡測驗成績頁——深紅、深綠的答案字在深藍底上看不清楚（對比只有 2.5 左右） */
 html.fest-xmas .fc-review-wrong { color: #FF9E8C; }
 html.fest-xmas .fc-review-correct { color: #86E3AC; }
