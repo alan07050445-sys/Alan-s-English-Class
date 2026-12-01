@@ -776,7 +776,13 @@ function App() {
      （G4 的種子是 Week 1~8，全是空的「老師正在準備」）——看起來像是舊的週次又跳回來了。
      ⭐ 沒有快取（沒東西可以先顯示）時，載入畫面要等到雲端資料回來，最多等 5 秒。
      有快取就照舊立刻顯示（那份快取就是上次看到的雲端資料，通常是對的）。 */
-  var [cloudSeen, setCloudSeen] = useAppState(false); // 這個年級的雲端資料回來過了
+  /* v755：記「哪一個年級」回來過，不是只記有沒有——切年級的那一刻不能沿用上一班的「已經是最新」。 */
+  var [cloudSeenFor, setCloudSeenFor] = useAppState('');
+  var cloudSeen = !!grade && cloudSeenFor === grade; // 這個年級的雲端資料回來過了
+  var setCloudSeen = yes => setCloudSeenFor(yes ? grade : '');
+  /* v755：這次開網站從雲端拿到的最新課程（每個年級一份，放在記憶體）。切年級時用這份，不要回頭拿裝置裡的副本。 */
+  var cloudMemRef = useAppRef({});
+  var cloudMemKey = g => g + '|' + (user && user.uid || '');
   var [cloudWaitedOut, setCloudWaitedOut] = useAppState(false); // 等了 5 秒還沒回來——不再擋載入畫面
   var [cloudSlow, setCloudSlow] = useAppState(false); // 等了 4 秒——畫面上要講
   var [cloudRetry, setCloudRetry] = useAppState(0); // 重連次數
@@ -1146,6 +1152,10 @@ function App() {
         setCloudSeen(true);
         setCloudSlow(false);
         setCloudFor(grade); // v751：weeks 是哪一個年級的（找回沒存到的單元要對得上）
+        if (!isSeed) cloudMemRef.current[cloudMemKey(grade)] = {
+          weeks: newWeeks,
+          order: newOrder
+        }; // v755
         /* v754：內容一樣就沿用原本那一份——背景重讀不會讓做到一半的題目重來 */
         var keepSame = next => cur => JSON.stringify(cur) === JSON.stringify(next) ? cur : next;
         setWeeks(keepSame(newWeeks));
@@ -4477,7 +4487,11 @@ function App() {
   var applyGradeData = g => {
     // Immediately load the correct grade's data so the page never
     // flashes the previous grade's content while Firestore syncs.
-    var newWeeks = _gradeOf(g, {
+    /* 🔴 v755（Alan：「每一個年級都會有這個問題」）：從選年級頁點「目前這一班」時，訂閱不會重來
+       （年級沒變），以前卻照樣讀裝置裡的副本蓋掉畫面上剛從雲端拿到的資料——副本舊就一直舊、
+       沒有副本就變成空白的第 8 週，要重新整理才好。→ 這次開網站拿過雲端資料就用那一份。 */
+    var live = cloudMemRef.current[cloudMemKey(g)];
+    var newWeeks = live ? live.weeks : _gradeOf(g, {
       g1: window.loadWeeksG1(),
       g2: window.loadWeeksG2(),
       g4: window.loadWeeksG4(),
@@ -4487,7 +4501,7 @@ function App() {
       summer: t => window.summerApi(t).loadWeeks(),
       grammar: window.loadWeeksGR()
     });
-    var newOrder = _gradeOf(g, {
+    var newOrder = live ? live.order : _gradeOf(g, {
       g1: window.loadWeekOrderG1(),
       g2: window.loadWeekOrderG2(),
       g4: window.loadWeekOrderG4(),
@@ -4497,6 +4511,7 @@ function App() {
       summer: t => window.summerApi(t).loadWeekOrder(),
       grammar: window.loadWeekOrderGR()
     });
+    if (g !== grade) setCloudRetry(0); // v755：上一班連得慢，不能讓下一班跳過「等雲端／提示」
     try {
       localStorage.setItem('alan-grade', g);
     } catch (e) {}
