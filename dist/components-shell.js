@@ -958,7 +958,6 @@ function GradeSelector({
   who,
   onChangeGrade,
   onViewLanding,
-  onOpenGuide,
   onLogout,
   summerOnly,
   onOpenAdmin,
@@ -1269,10 +1268,7 @@ function GradeSelector({
     className: "gs-card-text"
   }, /*#__PURE__*/React.createElement("b", null, "\u9032\u5165 ", home.n, " \u6559\u5BA4"), /*#__PURE__*/React.createElement("span", null, home.zh, " \xB7 ", summer && summer.mine ? '開學後再從這裡進教室' : '每週跟著學校進度練')), /*#__PURE__*/React.createElement("span", {
     className: "gs-card-cta gs-card-cta-brand"
-  }, "\u9032\u5165 \u2192")), !lockedGrade && /*#__PURE__*/React.createElement("button", {
-    className: "gs-switch",
-    onClick: () => setShowAll(true)
-  }, "\u4E0D\u662F", home.zh, "\u4E86\u55CE\uFF1F\u6539\u9078\u5176\u4ED6\u5E74\u7D1A")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, "\u9032\u5165 \u2192"))) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "grade-sel-cards"
   }, grades.map((g, i) => /*#__PURE__*/React.createElement("button", {
     key: g.id,
@@ -1287,7 +1283,7 @@ function GradeSelector({
     className: "grade-sel-card-label"
   }, g.zh)))), /*#__PURE__*/React.createElement("p", {
     className: "gs-hint"
-  }, "\u4E4B\u5F8C\u96A8\u6642\u53EF\u4EE5\u5F9E\u53F3\u4E0A\u89D2\u7684\u5E74\u7D1A\u6A19\u7C64\u5207\u63DB")), stashCards.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "\u4E4B\u5F8C\u96A8\u6642\u53EF\u4EE5\u5F9E\u53F3\u4E0A\u89D2\u7684\u5E74\u7D1A\u6A19\u7C64\u5207\u63DB")), !doorMode && stashCards.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: 'gs-stash' + (stashOpen ? ' open' : '')
   }, /*#__PURE__*/React.createElement("button", {
     className: "gs-stash-bar",
@@ -1303,18 +1299,18 @@ function GradeSelector({
     "aria-hidden": "true"
   }, stashOpen ? '收起 ▴' : '展開 ▾')), stashOpen && /*#__PURE__*/React.createElement("div", {
     className: "gs-stash-body"
-  }, stashCards)), !summerOnly && (onOpenGuide || onViewLanding || who && onLogout) && /*#__PURE__*/React.createElement("div", {
+  }, stashCards)), !summerOnly && (onViewLanding || doorMode && !lockedGrade || who && onLogout) && /*#__PURE__*/React.createElement("div", {
     className: "gs-links"
-  }, onOpenGuide && /*#__PURE__*/React.createElement("button", {
+  }, doorMode && !lockedGrade && /*#__PURE__*/React.createElement("button", {
     className: "gs-switch gs-landing-link",
-    onClick: onOpenGuide
-  }, "\u65B0\u624B\u6559\u5B78"), onViewLanding && /*#__PURE__*/React.createElement("button", {
+    onClick: () => setShowAll(true)
+  }, "\u6539\u9078\u5E74\u7D1A"), onViewLanding && /*#__PURE__*/React.createElement("button", {
     className: "gs-switch gs-landing-link",
     onClick: onViewLanding
   }, "\u56DE\u5230\u4E3B\u9801"), who && onLogout && /*#__PURE__*/React.createElement("button", {
     className: "gs-switch gs-landing-link",
     onClick: onLogout
-  }, "\u4E0D\u662F", who, "\uFF1F\u63DB\u5E33\u865F"))));
+  }, "\u767B\u51FA"))));
 }
 
 /* ───────── Lock Screen（名單外 / 未授權） ───────── */

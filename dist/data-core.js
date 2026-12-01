@@ -942,9 +942,26 @@ if (window.speechSynthesis) {
     window.speechSynthesis.addEventListener('voiceschanged', () => { _ttsVoiceCache = {}; });
   } catch (e) {}
 }
+/* v762（Alan：「配對連線中不要唸出 n. v. 這些詞性，只要唸該單字就好」）
+   老師打的單字常帶詞性：「elegant (adj.)」「threaten, v. 威脅」，中文也常寫「n. 急流」。
+   畫面照樣顯示，唸的時候拿掉。⚠ 規則刻意收窄（詞性要帶括號、開頭，或後面接中文／整串很短），
+   免得把句子裡剛好以 n.／v. 結尾的地方切掉。 */
+const TTS_POS = '(?:n|v|vt|vi|adj|adv|prep|conj|pron|interj|phr|pl)';
+function ttsSpoken(text) {
+  const src = String(text == null ? '' : text).trim();
+  const tag = TTS_POS + '\\.\\s*[\\/&、]?\\s*';
+  let t = src
+    .replace(new RegExp('[(（]\\s*(?:' + TTS_POS + '\\.?\\s*[\\/&、,]?\\s*)+[)）]', 'g'), ' ')   // (adj.)（v./n.）
+    .replace(new RegExp('(\\S)[,，;；]?\\s+(?:' + tag + ')+(?=[\\u3400-\\u9fff])[\\s\\S]*$'), '$1');  // threaten, v. 威脅
+  if (t.length <= 40) t = t.replace(new RegExp('^((?:[A-Za-z\'’-]+\\s+){0,2}[A-Za-z\'’-]+)[,，;；]?\\s+(?:' + tag + ')+$'), '$1');  // river n.（最多三個字的詞）
+  t = t.replace(new RegExp('^(?:' + tag + ')+'), '')                                              // n. 急流
+    .replace(/\s+/g, ' ').trim();
+  return t || src;
+}
 function speakText(text, { rate = 0.85, lang = 'en-US' } = {}) {
   try {
     if (!window.speechSynthesis || !text) return false;
+    text = ttsSpoken(text);
     const synth = window.speechSynthesis;
     if (_activeSpeak) { try { _activeSpeak(); } catch (e) {} } // v293: 先停掉逐句朗讀，避免疊音
     synth.cancel();
@@ -1127,7 +1144,7 @@ const TTS_PREFETCH_PARALLEL = 4;
 async function prefetchTts(texts) {
   const seen = {};
   const list = (Array.isArray(texts) ? texts : [texts])
-    .map(x => String(x || '').trim())
+    .map(x => ttsSpoken(x || ''))              // v762：預抓的跟播放時唸的要是同一串
     .filter(t => t && !_ttsAudioCache[t] && !seen[t] && (seen[t] = 1));
   if (!list.length) return;
   let i = 0, dead = false;
@@ -1152,10 +1169,10 @@ async function prefetchTts(texts) {
      「開始播就 resolve」，所以 SpeakerBtn 的 busy 幾乎立刻解除、按鈕根本沒鎖到。
      全站呼叫 speakTTS 的地方都是射後不理，只有 SpeakerBtn 會 await，改這個很安全。 */
 let _ttsSpeaking = '';
-function ttsIsSpeaking(word) { return word ? _ttsSpeaking === String(word).trim() : !!_ttsSpeaking; }
+function ttsIsSpeaking(word) { return word ? _ttsSpeaking === ttsSpoken(word) : !!_ttsSpeaking; }
 
 async function speakTTS(text, { lang = 'en-US', rate = 0.9 } = {}) {
-  const t = String(text || '').trim();
+  const t = ttsSpoken(text || '');   // v762：詞性不唸出來
   if (!t) return;
   if (_ttsSpeaking === t) return;          // 同一個字還在唸 → 這一下不理它
   // 中文/非英文 → 瀏覽器語音（Worker /tts 只有英文聲線）

@@ -689,7 +689,7 @@ class Boom extends React.Component {
   }
 }
 
-function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onViewLanding, onOpenGuide, onLogout, summerOnly, onOpenAdmin, lockedGrade }) {
+function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onViewLanding, onLogout, summerOnly, onOpenAdmin, lockedGrade }) {
   const grades = [
     { id: 'g1', n: 'G1', zh: '一年級' },
     { id: 'g2', n: 'G2', zh: '二年級' },
@@ -900,10 +900,6 @@ function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onView
               </span>
               <span className="gs-card-cta gs-card-cta-brand">進入 →</span>
             </button>
-            {/* v399：年級綁學號之後，學生不再有「改選其他年級」（老師端照舊） */}
-            {!lockedGrade && (
-              <button className="gs-switch" onClick={() => setShowAll(true)}>不是{home.zh}了嗎？改選其他年級</button>
-            )}
           </>
         ) : (
           <>
@@ -918,16 +914,11 @@ function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onView
             <p className="gs-hint">之後隨時可以從右上角的年級標籤切換</p>
           </>
         )}
-        {/* v399（Alan 指定）：門口頁底下就這三條——新手教學／回到主頁／換帳號。
-            「回到主頁」＝回到首頁封面；onViewLanding 這個 prop 其實 app.jsx 一直都有傳，
-            但從來沒有被畫出來（寫好卻沒有呼叫點的死 prop）。
-            換帳號排最後：它是唯一「會把人踢出去」的動作，放在最右邊最不容易誤觸。 */}
-        {/* ══ v402（Alan：開學了，這兩個暫時用不到，收起來）══
-            暑假題庫與五大時態核心題庫都是「常設工作區」，不是每天要用的東西。
-            開學後它們卡在教室卡上面，等於每天都要先跳過兩張大卡才看到今天要進的教室。
-            改成收在一條細細的抽屜裡、預設關著，需要時點開——卡片本身完全沒改，
-            只是換了位置與預設狀態。（兩張都只有老師拿得到，學生端看不見這一條。） */}
-        {stashCards.length > 0 && (
+        {/* v762（Alan：「只保留年級＋回主頁＋登出，新手教學跟其他題庫都收起來」）
+            「其他題庫」收進「改選年級」那一頁（老師才看得到卡片，要用時點改選年級就在下面）；
+            新手教學不放門口頁了，進教室後頁面底下那顆還在。
+            登出排最後：它是唯一「會把人踢出去」的動作，放在最右邊最不容易誤觸。 */}
+        {!doorMode && stashCards.length > 0 && (
           <div className={'gs-stash' + (stashOpen ? ' open' : '')}>
             <button className="gs-stash-bar" onClick={() => setStashOpen(o => !o)}
               aria-expanded={stashOpen}>
@@ -938,16 +929,17 @@ function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onView
             {stashOpen && <div className="gs-stash-body">{stashCards}</div>}
           </div>
         )}
-        {!summerOnly && (onOpenGuide || onViewLanding || (who && onLogout)) && (
+        {!summerOnly && (onViewLanding || (doorMode && !lockedGrade) || (who && onLogout)) && (
           <div className="gs-links">
-            {onOpenGuide && (
-              <button className="gs-switch gs-landing-link" onClick={onOpenGuide}>新手教學</button>
+            {/* v399：年級綁學號之後，學生不能改選年級（老師端照舊） */}
+            {doorMode && !lockedGrade && (
+              <button className="gs-switch gs-landing-link" onClick={() => setShowAll(true)}>改選年級</button>
             )}
             {onViewLanding && (
               <button className="gs-switch gs-landing-link" onClick={onViewLanding}>回到主頁</button>
             )}
             {who && onLogout && (
-              <button className="gs-switch gs-landing-link" onClick={onLogout}>不是{who}？換帳號</button>
+              <button className="gs-switch gs-landing-link" onClick={onLogout}>登出</button>
             )}
           </div>
         )}

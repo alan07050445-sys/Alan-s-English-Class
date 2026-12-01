@@ -1811,3 +1811,5 @@ html.fest-xmas .qm-wrong-a, html.fest-xmas .cloze-right-ans { color: #86E3AC; }
 html.fest-xmas .cloze-wrong-ans { color: #FF9E8A; }
 html.fest-xmas .circle-correction { color: #FFB4A6; }
 html.fest-xmas .cloze-footer { background: #132143; box-shadow: 0 -10px 22px -14px rgba(0,0,0,.6), 0 14px 0 0 #132143; }
+/* v762: 測驗改回交卷才批改——「我選了哪一個」是畫面上唯一的記號，要一眼看得到 */
+html.fest-xmas .fc-test-choice.selected { border-color: #FFD27A; box-shadow: 0 0 0 2px #FFD27A; background: rgba(255,210,122,.24); color: #FFF3D6; font-weight: 800; }

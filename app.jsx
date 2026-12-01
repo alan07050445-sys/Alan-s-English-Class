@@ -3405,13 +3405,7 @@ function App() {
                 : null}
           lockedGrade={!!boundGrade}
           onViewLanding={() => runWave(() => setViewLanding(true))}
-          onLogout={user ? () => { if (confirm('要換帳號嗎？')) signOutWithFarewell(); } : null}
-          onOpenGuide={homeGrade ? () => {
-            // 門口頁「新手教學」→ 直接進自己的教室跑實境導覽
-            // （還沒選過年級的人選完年級本來就會自動看到導覽，不顯示此連結）
-            handleSelectGrade(homeGrade);
-            setTimeout(() => setTourOpen(true), 400); // 等 scrollPageToTop / 進場落定
-          } : null}
+          onLogout={user ? () => { if (confirm('要登出嗎？')) signOutWithFarewell(); } : null}
         />
       );
     }

@@ -967,6 +967,7 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
   .dash-overlay.tdash .mk-stu { width: 190px; }
   .dash-overlay.tdash .mk-stu span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }}
 
+
 /* v749（iPad 模擬實測：上課紀錄） */
 .ll2-unsaved { font-style: normal; font-size: 11px; font-weight: 800; color: var(--accent, #8B3120); white-space: nowrap; }
 .ll2-stu.on .ll2-unsaved { color: #ffd9a8; }
