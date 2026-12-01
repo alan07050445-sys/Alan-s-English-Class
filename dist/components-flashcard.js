@@ -132,6 +132,45 @@ var THEMES = {
 /* ══════════════════════════════════════════════════════
    IMAGE SEARCH  (Pixabay)
 ══════════════════════════════════════════════════════ */
+/* ══ v757 Pixabay 的圖要存一份到自己的雲端 ══════════════════════════════
+   Alan 的 G3 有 6 張單字卡圖片壞掉：Pixabay API 給的是 pixabay.com/get/ 暫時網址，
+   過一段時間就失效。選到這種網址時先把圖抓下來、傳到自己的 Storage，存那個永久網址。
+   ⚠ 存不進去就不要用——寧可叫老師再按一次，也不要存一個之後會破掉的網址。 */
+function imageExpires(url) {
+  return /pixabay\.com\/get\//i.test(String(url || ''));
+}
+var KEEP_WAIT = 30000; // Storage 斷線時會一直重試，最多等這麼久
+var keptImages = new Map(); // 暫時網址 → 已經存好的永久網址
+function keepImage(url, backup) {
+  if (!imageExpires(url)) return Promise.resolve(url);
+  if (keptImages.has(url)) return Promise.resolve(keptImages.get(url));
+  var work = (async () => {
+    for (var u of [url, backup]) {
+      if (!u) continue;
+      var blob = null;
+      try {
+        var r = await fetch(u);
+        if (r.ok) blob = await r.blob();
+      } catch (e) {/* 換備用網址 */}
+      if (!blob || !/^image\//.test(blob.type || '')) continue;
+      var kept = await window.uploadFlashcardImage(blob);
+      keptImages.set(url, kept);
+      return kept;
+    }
+    throw new Error('download-failed');
+  })();
+  return new Promise((resolve, reject) => {
+    var t = setTimeout(() => reject(new Error('timeout')), KEEP_WAIT);
+    work.then(v => {
+      clearTimeout(t);
+      resolve(v);
+    }, e => {
+      clearTimeout(t);
+      reject(e);
+    });
+  });
+}
+
 /* v442（Alan：「可以讓 AI 自己找給我？」）：拿 AI 給的關鍵字直接去免費圖庫抓第一張。
    跟下面 ImageSearch 用同一組 key／同樣的來源（Pexels 優先、Pixabay 備援），
    老師還是可以在校稿頁換掉或自己上傳。找不到就回 null——寧可沒有圖，也不要放錯的圖。 */
@@ -151,8 +190,8 @@ async function autoFindImage(keywords) {
   try {
     var _d = await fetch(`https://pixabay.com/api/?key=${PIXABAY_KEY}&q=${encodeURIComponent(q)}&image_type=photo&safesearch=true&per_page=3&page=1`).then(x => x.json());
     var _hit = (_d.hits || [])[0];
-    if (_hit) return _hit.webformatURL || _hit.previewURL;
-  } catch (e) {/* 找不到就算了 */}
+    if (_hit) return await keepImage(_hit.largeImageURL || _hit.webformatURL, _hit.webformatURL);
+  } catch (e) {/* 找不到（或存不進雲端）就算了 */}
   return null;
 }
 
@@ -196,7 +235,7 @@ function wiSameMeaning(a, b) {
 }
 /* Pixabay 的 /get/ 網址只活 24 小時，抄過去等於抄一張破圖 */
 function wiUsable(url) {
-  return /^https?:\/\//i.test(String(url || '')) && !/pixabay\.com\/get\//i.test(url);
+  return /^https?:\/\//i.test(String(url || '')) && !imageExpires(url);
 }
 function wiBuildIndex(sources) {
   var index = new Map();
@@ -304,9 +343,44 @@ function ImageSearch({
   onSelect,
   onClose
 }) {
-  var [q, setQ] = useFC(initialTerm || "");
+  /* v757: 「remarkable (adj.)」整串拿去搜，Pixabay 一張都找不到 → 詞性括號不要送出去 */
+  var firstQ = String(initialTerm || "").replace(/[（(][^()（）]*[)）]/g, " ").replace(/\s+/g, " ").trim();
+  var [q, setQ] = useFC(firstQ);
   useWordImages(true);
   var past = wiFind(initialTerm, zh); // v756: 這個字以前用過的圖
+  var [saving, setSaving] = useFC(""); // v757: 正在存哪一張
+  var [saveErr, setSaveErr] = useFC("");
+  var savingRef = React.useRef(false); // 連點兩張時，畫面還沒鎖住前也只收第一張
+  var selectRef = React.useRef(onSelect);
+  selectRef.current = onSelect; // 存圖要幾秒，用最新的那個（卡片這段時間可能變了）
+  var openRef = React.useRef(true);
+  useFC_E(() => {
+    openRef.current = true;
+    return () => {
+      openRef.current = false;
+    };
+  }, []);
+  var choose = (url, backup) => {
+    if (savingRef.current) return;
+    setSaveErr("");
+    if (!imageExpires(url)) {
+      selectRef.current(url);
+      onClose();
+      return;
+    }
+    savingRef.current = true;
+    setSaving(url);
+    keepImage(url, backup).then(kept => {
+      if (!openRef.current) return;
+      selectRef.current(kept);
+      onClose();
+    }, () => {
+      savingRef.current = false;
+      if (!openRef.current) return;
+      setSaving("");
+      setSaveErr("這張圖沒有存進你的雲端（網路不穩或圖抓不下來），再按一次或換一張。");
+    });
+  };
   var [source, setSource] = useFC("pexels"); // 'pexels' | 'pixabay'
   var [results, setResults] = useFC([]);
   var [loading, setLoading] = useFC(false);
@@ -351,8 +425,7 @@ function ImageSearch({
       setUpErr("請貼完整網址（要以 http:// 或 https:// 開頭）");
       return;
     }
-    onSelect(u);
-    onClose();
+    choose(u);
   };
 
   // Cmd/Ctrl+V 直接貼上剪貼簿裡的圖（截圖、複製的圖片都可以）
@@ -401,7 +474,8 @@ function ImageSearch({
       items: (data.hits || []).map(p => ({
         id: p.id,
         thumb: p.previewURL,
-        full: p.webformatURL,
+        full: p.largeImageURL || p.webformatURL,
+        backup: p.webformatURL,
         title: p.tags
       })),
       total: data.totalHits || 0
@@ -436,7 +510,7 @@ function ImageSearch({
     if (q.trim()) search(q, 1, src);
   };
   useFC_E(() => {
-    if (initialTerm) search(initialTerm, 1, "pexels");
+    if (firstQ) search(firstQ, 1, "pexels");
   }, []);
   var canPrev = page > 1;
   var canNext = page * PER_PAGE < total;
@@ -549,7 +623,16 @@ function ImageSearch({
     style: {
       color: "var(--accent)"
     }
-  }, upErr), /*#__PURE__*/React.createElement("div", {
+  }, upErr), saving && /*#__PURE__*/React.createElement("div", {
+    className: "img-search-status mono",
+    role: "status"
+  }, "\u6B63\u5728\u628A\u5716\u5B58\u5230\u4F60\u7684\u96F2\u7AEF\u2026"), saveErr && /*#__PURE__*/React.createElement("div", {
+    className: "img-search-status mono",
+    role: "alert",
+    style: {
+      color: "var(--accent)"
+    }
+  }, saveErr), /*#__PURE__*/React.createElement("div", {
     className: "img-up-hint"
   }, "\u5716\u7247\u6703\u81EA\u52D5\u7E2E\u5716\u5F8C\u5B58\u5230\u4F60\u7684\u96F2\u7AEF\u7A7A\u9593\uFF0C\u5B78\u751F\u5C31\u80FD\u770B\u5230\u3002\u5EFA\u8B70\u7528\u6709\u7248\u6B0A\u7684\u81EA\u88FD\u5716\u6216\u5408\u6CD5\u6388\u6B0A\u5716\u7247\u3002")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "img-source-tabs"
@@ -581,17 +664,24 @@ function ImageSearch({
     style: {
       color: "var(--accent)"
     }
-  }, error), !loading && !error && searched && results.length === 0 && /*#__PURE__*/React.createElement("div", {
+  }, error), saving && /*#__PURE__*/React.createElement("div", {
+    className: "img-search-status mono",
+    role: "status"
+  }, "\u6B63\u5728\u628A\u5716\u5B58\u5230\u4F60\u7684\u96F2\u7AEF\u2026"), saveErr && /*#__PURE__*/React.createElement("div", {
+    className: "img-search-status mono",
+    role: "alert",
+    style: {
+      color: "var(--accent)"
+    }
+  }, saveErr), !loading && !error && searched && results.length === 0 && /*#__PURE__*/React.createElement("div", {
     className: "img-search-status mono"
   }, "No results \u2014 try another keyword."), /*#__PURE__*/React.createElement("div", {
     className: "img-search-grid"
   }, results.map(img => /*#__PURE__*/React.createElement("button", {
     key: img.id,
-    className: "img-search-item",
-    onClick: () => {
-      onSelect(img.full);
-      onClose();
-    },
+    className: "img-search-item" + (saving === img.full ? " saving" : ""),
+    disabled: !!saving,
+    onClick: () => choose(img.full, img.backup),
     title: img.title
   }, /*#__PURE__*/React.createElement("img", {
     src: img.thumb,
@@ -2630,7 +2720,7 @@ function FlashcardEditor({
   var fillList = (list, ids) => {
     var marks = {};
     var next = list.map(c => {
-      if (c.imageUrl || ids && ids.indexOf(c.id) < 0) return c;
+      if (c.imageUrl && !imageExpires(c.imageUrl) || ids && ids.indexOf(c.id) < 0) return c;
       var hit = wiPick(c.term, c.zh);
       if (!hit) return c;
       marks[c.id] = hit.from;
@@ -2868,7 +2958,9 @@ function FlashcardEditor({
       }
     }, "untitled")), /*#__PURE__*/React.createElement("span", {
       className: "fc-row-zh"
-    }, card.zh), card.imageUrl && /*#__PURE__*/React.createElement("img", {
+    }, card.zh), imageExpires(card.imageUrl) ? /*#__PURE__*/React.createElement("span", {
+      className: "wi-dead"
+    }, "\u26A0\uFE0F \u5716\u7247\u5931\u6548") : card.imageUrl && /*#__PURE__*/React.createElement("img", {
       src: card.imageUrl,
       alt: "",
       className: "fc-row-thumb"
@@ -2948,7 +3040,9 @@ function FlashcardEditor({
       }
     }, "Image \xB7 \u5716\u7247"), card.imageUrl ? /*#__PURE__*/React.createElement("div", {
       className: "fc-img-preview"
-    }, /*#__PURE__*/React.createElement("img", {
+    }, imageExpires(card.imageUrl) ? /*#__PURE__*/React.createElement("div", {
+      className: "wi-dead-box"
+    }, "\u26A0\uFE0F \u9019\u5F35\u662F Pixabay \u7684\u66AB\u6642\u7DB2\u5740\uFF0C\u5716\u6703\u5931\u6548\u3002\u6309 Change \u91CD\u65B0\u9078\u4E00\u5F35\u3002") : /*#__PURE__*/React.createElement("img", {
       src: card.imageUrl,
       alt: card.term
     }), /*#__PURE__*/React.createElement("div", {
@@ -3289,7 +3383,8 @@ var wordImages = {
   pick: wiPick,
   note: wiNote,
   key: wiTermKey,
-  sameMeaning: wiSameMeaning
+  sameMeaning: wiSameMeaning,
+  expires: imageExpires
 };
 Object.assign(window, {
   FlashcardPlayer,

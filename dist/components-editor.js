@@ -2224,7 +2224,10 @@ function QuickSetModal({
   } : r));
   /* v475：單字表是純文字帶不了圖片，所以用「單字→圖片」對照表解析完再貼回去。
      不然「再出一份」補出來的單字卡又是白的。 */
-  var ownImg = w => w.imageUrl || imgMap && imgMap[String(w.term || '').toLowerCase()] || '';
+  var ownImg = w => {
+    var u = w.imageUrl || imgMap && imgMap[String(w.term || '').toLowerCase()] || '';
+    return window.wordImages && window.wordImages.expires(u) ? '' : u; // v757: 失效的舊圖不要照抄
+  };
   /* 中文沒貼的用 AI 出的那個比（老師沒貼中文時，出完題才比得出「意思一不一樣」） */
   var reuse = !window.wordImages ? [] : words.map(w => {
     if (ownImg(w)) return null;
@@ -3789,15 +3792,17 @@ function qsBuildItems({
       cards: words.map((w, i) => {
         var a = aiOf(w.term);
         var zh = w.zh || a && a.zh || '';
-        /* v756: 沒帶圖的字 → 找以前用過的（老師在視窗裡點掉的不找） */
-        var past = !w.imageUrl && !w.noImage && window.wordImages && window.wordImages.pick(w.term, zh);
+        /* v756: 沒帶圖的字 → 找以前用過的（老師在視窗裡點掉的不找）
+           v757: 失效的舊網址當成沒帶圖 */
+        var kept = window.wordImages && window.wordImages.expires(w.imageUrl) ? '' : w.imageUrl;
+        var past = !kept && !w.noImage && window.wordImages && window.wordImages.pick(w.term, zh);
         return {
           id: 'c' + stamp + i + rnd(),
           term: w.term,
           zh,
           example: w.example || (a && a.sentence ? a.sentence.replace('___', w.term) : ''),
           // v475：圖片照抄（複習／再出一份時不用重挑一次圖）
-          imageUrl: w.imageUrl || past && past.url || ''
+          imageUrl: kept || past && past.url || ''
         };
       })
     });

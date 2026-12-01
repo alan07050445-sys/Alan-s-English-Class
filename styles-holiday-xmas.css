@@ -1672,6 +1672,8 @@ html.fest-xmas .focus-btn.on,
 html.fest-xmas .gr-zoom-btn.on { background: #B93029; color: #fff; }
 html.fest-xmas .quiz-q-mark.bad { background: #B93029; color: #fff; }
 /* 掃描抓到的淺色小片 */
+/* v757: 「出新題目」是白底，字不能跟著分類色變成淺金色 */
+html.fest-xmas .qm-unit-add-btn:not(.for-student) { color: #8B1E19; border-color: rgba(185,48,41,.6); }
 html.fest-xmas .qm-ownerfilter { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); }
 html.fest-xmas .qm-ownerfilter button:not(.on):not(.active) { color: #C9D6F2; }
 

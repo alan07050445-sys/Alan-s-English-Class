@@ -6,7 +6,7 @@ let pass = 0, fail = 0;
 const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++; console.log('  ❌', m); } };
 
 /* 把比對那一段拿出來真的跑 */
-const a = fc.indexOf('const WI_DOCS = ['), b = fc.indexOf('/* 視窗開著就去讀');
+const a = fc.indexOf('function imageExpires'), b = fc.indexOf('/* 視窗開著就去讀');
 const db = {}; let reads = 0, broken = new Set();
 const firebase = { firestore: () => ({ collection: () => ({ doc: (id) => ({ get: () => { reads++;
   return broken.has(id) ? Promise.reject(new Error('offline'))
@@ -50,7 +50,7 @@ ok('下次開視窗會再讀一次', reads === 14);
 
 console.log('\n【接到畫面上】');
 ok('一鍵出單字：視窗裡看得到、可以點掉', /\{imagePanel\(\)\}[\s\S]*\{imagePanel\(\)\}/.test(ed) && /noImage: true/.test(ed));
-ok('⭐ 老師點掉的不會在建立時又被補回去', /!w\.imageUrl && !w\.noImage && window\.wordImages/.test(ed));
+ok('⭐ 老師點掉的不會在建立時又被補回去', /!kept && !w\.noImage && window\.wordImages/.test(ed));
 ok('單字卡編輯：匯入、打字、按鈕三條路', /const r = fillList\(parsed\)/.test(fc) && /onBlur=\{e=>leaveFields\(e, card\.id\)\}/.test(fc) && /帶入以前的圖/.test(fc));
 ok('按過 Remove 的不自動帶回來', /noAutoRef\.current\.add\(card\.id\)/.test(fc));
 ok('換圖視窗列出以前用過的', /以前用過的圖/.test(fc));

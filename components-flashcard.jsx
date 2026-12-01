@@ -87,6 +87,34 @@ const THEMES = {
 /* ══════════════════════════════════════════════════════
    IMAGE SEARCH  (Pixabay)
 ══════════════════════════════════════════════════════ */
+/* ══ v757 Pixabay 的圖要存一份到自己的雲端 ══════════════════════════════
+   Alan 的 G3 有 6 張單字卡圖片壞掉：Pixabay API 給的是 pixabay.com/get/ 暫時網址，
+   過一段時間就失效。選到這種網址時先把圖抓下來、傳到自己的 Storage，存那個永久網址。
+   ⚠ 存不進去就不要用——寧可叫老師再按一次，也不要存一個之後會破掉的網址。 */
+function imageExpires(url) { return /pixabay\.com\/get\//i.test(String(url || '')); }
+const KEEP_WAIT = 30000;                    // Storage 斷線時會一直重試，最多等這麼久
+const keptImages = new Map();               // 暫時網址 → 已經存好的永久網址
+function keepImage(url, backup) {
+  if (!imageExpires(url)) return Promise.resolve(url);
+  if (keptImages.has(url)) return Promise.resolve(keptImages.get(url));
+  const work = (async () => {
+    for (const u of [url, backup]) {
+      if (!u) continue;
+      let blob = null;
+      try { const r = await fetch(u); if (r.ok) blob = await r.blob(); } catch (e) { /* 換備用網址 */ }
+      if (!blob || !/^image\//.test(blob.type || '')) continue;
+      const kept = await window.uploadFlashcardImage(blob);
+      keptImages.set(url, kept);
+      return kept;
+    }
+    throw new Error('download-failed');
+  })();
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), KEEP_WAIT);
+    work.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
+  });
+}
+
 /* v442（Alan：「可以讓 AI 自己找給我？」）：拿 AI 給的關鍵字直接去免費圖庫抓第一張。
    跟下面 ImageSearch 用同一組 key／同樣的來源（Pexels 優先、Pixabay 備援），
    老師還是可以在校稿頁換掉或自己上傳。找不到就回 null——寧可沒有圖，也不要放錯的圖。 */
@@ -103,8 +131,8 @@ async function autoFindImage(keywords) {
   try {
     const d = await fetch(`https://pixabay.com/api/?key=${PIXABAY_KEY}&q=${encodeURIComponent(q)}&image_type=photo&safesearch=true&per_page=3&page=1`).then(x => x.json());
     const hit = (d.hits || [])[0];
-    if (hit) return hit.webformatURL || hit.previewURL;
-  } catch (e) { /* 找不到就算了 */ }
+    if (hit) return await keepImage(hit.largeImageURL || hit.webformatURL, hit.webformatURL);
+  } catch (e) { /* 找不到（或存不進雲端）就算了 */ }
   return null;
 }
 
@@ -143,7 +171,7 @@ function wiSameMeaning(a, b) {
 }
 /* Pixabay 的 /get/ 網址只活 24 小時，抄過去等於抄一張破圖 */
 function wiUsable(url) {
-  return /^https?:\/\//i.test(String(url || '')) && !/pixabay\.com\/get\//i.test(url);
+  return /^https?:\/\//i.test(String(url || '')) && !imageExpires(url);
 }
 function wiBuildIndex(sources) {
   const index = new Map();
@@ -219,9 +247,27 @@ function useWordImages(on) {
 }
 
 function ImageSearch({ term: initialTerm, zh, onSelect, onClose }) {
-  const [q, setQ] = useFC(initialTerm || "");
+  /* v757: 「remarkable (adj.)」整串拿去搜，Pixabay 一張都找不到 → 詞性括號不要送出去 */
+  const firstQ = String(initialTerm || "").replace(/[（(][^()（）]*[)）]/g, " ").replace(/\s+/g, " ").trim();
+  const [q, setQ] = useFC(firstQ);
   useWordImages(true);
   const past = wiFind(initialTerm, zh);   // v756: 這個字以前用過的圖
+  const [saving, setSaving] = useFC("");  // v757: 正在存哪一張
+  const [saveErr, setSaveErr] = useFC("");
+  const savingRef = React.useRef(false);  // 連點兩張時，畫面還沒鎖住前也只收第一張
+  const selectRef = React.useRef(onSelect);
+  selectRef.current = onSelect;           // 存圖要幾秒，用最新的那個（卡片這段時間可能變了）
+  const openRef = React.useRef(true);
+  useFC_E(() => { openRef.current = true; return () => { openRef.current = false; }; }, []);
+  const choose = (url, backup) => {
+    if (savingRef.current) return;
+    setSaveErr("");
+    if (!imageExpires(url)) { selectRef.current(url); onClose(); return; }
+    savingRef.current = true; setSaving(url);
+    keepImage(url, backup).then(
+      kept => { if (!openRef.current) return; selectRef.current(kept); onClose(); },
+      () => { savingRef.current = false; if (!openRef.current) return; setSaving(""); setSaveErr("這張圖沒有存進你的雲端（網路不穩或圖抓不下來），再按一次或換一張。"); });
+  };
   const [source, setSource] = useFC("pexels"); // 'pexels' | 'pixabay'
   const [results, setResults] = useFC([]);
   const [loading, setLoading] = useFC(false);
@@ -259,7 +305,7 @@ function ImageSearch({ term: initialTerm, zh, onSelect, onClose }) {
     const u = urlInput.trim();
     if (!u) return;
     if (!/^https?:\/\//i.test(u)) { setUpErr("請貼完整網址（要以 http:// 或 https:// 開頭）"); return; }
-    onSelect(u); onClose();
+    choose(u);
   };
 
   // Cmd/Ctrl+V 直接貼上剪貼簿裡的圖（截圖、複製的圖片都可以）
@@ -294,7 +340,7 @@ function ImageSearch({ term: initialTerm, zh, onSelect, onClose }) {
     const url = `https://pixabay.com/api/?key=${PIXABAY_KEY}&q=${encodeURIComponent(searchQ)}&image_type=all&safesearch=true&per_page=${PER_PAGE}&page=${pg}`;
     const data = await fetch(url).then(r => r.json());
     return {
-      items: (data.hits || []).map(p => ({ id: p.id, thumb: p.previewURL, full: p.webformatURL, title: p.tags })),
+      items: (data.hits || []).map(p => ({ id: p.id, thumb: p.previewURL, full: p.largeImageURL || p.webformatURL, backup: p.webformatURL, title: p.tags })),
       total: data.totalHits || 0,
     };
   };
@@ -317,7 +363,7 @@ function ImageSearch({ term: initialTerm, zh, onSelect, onClose }) {
     if (q.trim()) search(q, 1, src);
   };
 
-  useFC_E(() => { if (initialTerm) search(initialTerm, 1, "pexels"); }, []);
+  useFC_E(() => { if (firstQ) search(firstQ, 1, "pexels"); }, []);
 
   const canPrev = page > 1;
   const canNext = page * PER_PAGE < total;
@@ -387,6 +433,8 @@ function ImageSearch({ term: initialTerm, zh, onSelect, onClose }) {
             </div>
 
             {upErr && <div className="img-search-status mono" style={{color:"var(--accent)"}}>{upErr}</div>}
+            {saving && <div className="img-search-status mono" role="status">正在把圖存到你的雲端…</div>}
+            {saveErr && <div className="img-search-status mono" role="alert" style={{color:"var(--accent)"}}>{saveErr}</div>}
             <div className="img-up-hint">圖片會自動縮圖後存到你的雲端空間，學生就能看到。建議用有版權的自製圖或合法授權圖片。</div>
           </div>
         ) : (
@@ -412,13 +460,15 @@ function ImageSearch({ term: initialTerm, zh, onSelect, onClose }) {
 
         {loading && <div className="img-search-status mono">Searching…</div>}
         {error && <div className="img-search-status mono" style={{color:"var(--accent)"}}>{error}</div>}
+        {saving && <div className="img-search-status mono" role="status">正在把圖存到你的雲端…</div>}
+        {saveErr && <div className="img-search-status mono" role="alert" style={{color:"var(--accent)"}}>{saveErr}</div>}
         {!loading && !error && searched && results.length === 0 && (
           <div className="img-search-status mono">No results — try another keyword.</div>
         )}
         <div className="img-search-grid">
           {results.map(img => (
-            <button key={img.id} className="img-search-item"
-              onClick={() => { onSelect(img.full); onClose(); }}
+            <button key={img.id} className={"img-search-item" + (saving === img.full ? " saving" : "")}
+              disabled={!!saving} onClick={() => choose(img.full, img.backup)}
               title={img.title}>
               <img src={img.thumb} alt={img.title} loading="lazy"/>
             </button>
@@ -2026,7 +2076,7 @@ function FlashcardEditor({ cards, onChange }) {
   const fillList = (list, ids) => {
     const marks = {};
     const next = list.map(c => {
-      if (c.imageUrl || (ids && ids.indexOf(c.id) < 0)) return c;
+      if ((c.imageUrl && !imageExpires(c.imageUrl)) || (ids && ids.indexOf(c.id) < 0)) return c;
       const hit = wiPick(c.term, c.zh);
       if (!hit) return c;
       marks[c.id] = hit.from;
@@ -2136,7 +2186,8 @@ function FlashcardEditor({ cards, onChange }) {
                 <span className="mono" style={{color:"var(--ink-faint)",fontSize:10,minWidth:18}}>{idx+1}</span>
                 <span className="fc-row-term">{card.term||<em style={{color:"var(--ink-faint)"}}>untitled</em>}</span>
                 <span className="fc-row-zh">{card.zh}</span>
-                {card.imageUrl && <img src={card.imageUrl} alt="" className="fc-row-thumb"/>}
+                {imageExpires(card.imageUrl) ? <span className="wi-dead">⚠️ 圖片失效</span>
+                  : card.imageUrl && <img src={card.imageUrl} alt="" className="fc-row-thumb"/>}
                 <div className="fc-row-tools" onClick={e=>e.stopPropagation()}>
                   <button title="Move up" onClick={()=>moveCard(card.id,-1)} disabled={idx===0} style={{opacity:idx===0?0.3:1}}>↑</button>
                   <button title="Move down" onClick={()=>moveCard(card.id,1)} disabled={idx===cards.length-1} style={{opacity:idx===cards.length-1?0.3:1}}>↓</button>
@@ -2155,7 +2206,9 @@ function FlashcardEditor({ cards, onChange }) {
                     <div className="field-label" style={{marginBottom:8}}>Image · 圖片</div>
                     {card.imageUrl ? (
                       <div className="fc-img-preview">
-                        <img src={card.imageUrl} alt={card.term}/>
+                        {imageExpires(card.imageUrl)
+                          ? <div className="wi-dead-box">⚠️ 這張是 Pixabay 的暫時網址，圖會失效。按 Change 重新選一張。</div>
+                          : <img src={card.imageUrl} alt={card.term}/>}
                         <div style={{display:"flex",gap:6,marginTop:6}}>
                           <button className="btn ghost" style={{fontSize:10,padding:"4px 10px"}} onClick={()=>setImgSearch({cardId:card.id,term:card.term||""})}>Change</button>
                           <button className="btn ghost" style={{fontSize:10,padding:"4px 10px"}} onClick={()=>{noAutoRef.current.add(card.id);updateCard(card.id,{imageUrl:""});}}>Remove</button>
@@ -2296,5 +2349,5 @@ function FillBlankEditor({ questions, onChange }) {
 }
 
 // v392: 移除 FillBlankPlayer（dead code，見上面 FillBlankEditor 前的說明）
-const wordImages = { load: wiLoad, find: wiFind, pick: wiPick, note: wiNote, key: wiTermKey, sameMeaning: wiSameMeaning };
+const wordImages = { load: wiLoad, find: wiFind, pick: wiPick, note: wiNote, key: wiTermKey, sameMeaning: wiSameMeaning, expires: imageExpires };
 Object.assign(window, { FlashcardPlayer, FlashcardEditor, ImageSearch, autoFindImage, FillBlankEditor, collectStarredWords, ReviewFlashcardModal, wordImages, useWordImages });
