@@ -1592,986 +1592,991 @@ function QuizModeCategoryView({
     var wanted = sidebarItems.find(it => it.id === initialItemId);
     if (wanted && (!selectedItem || selectedItem.id !== wanted.id)) selectItem(wanted);
   }, [initialItemId]);
-  return /*#__PURE__*/React.createElement("div", {
-    className: `qm-cat-view qm-cat-enter${reviewRun && !editMode ? ' qm-rv-on' : ''}${hasSelection ? ' has-selection' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`
-  }, !editMode && (sidebarHidden || isMobileView && hasSelection) && /*#__PURE__*/React.createElement("button", {
-    className: "qm-sidebar-reopen",
-    onClick: () => {
-      if (sidebarHidden) {
-        toggleSidebar();
-      } else {
-        setSelectedItem(null);
-      }
-    },
-    title: "\u5C55\u958B\u55AE\u5143\u5217\u8868",
-    "aria-label": "\u5C55\u958B\u55AE\u5143\u5217\u8868"
-  }, /*#__PURE__*/React.createElement(window.Icon, {
-    name: "list",
-    size: 15
-  }), " \u55AE\u5143\u5217\u8868"), /*#__PURE__*/React.createElement("div", {
-    className: "qm-sidebar"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-sidebar-top"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "qm-sidebar-back",
-    onClick: reviewRun && !editMode ? reviewRun.onMap : onBack
-  }, /*#__PURE__*/React.createElement(window.Icon, {
-    name: "arrow-left",
-    size: 14
-  }), " ", reviewRun && !editMode ? '回複習地圖' : '返回大廳'), !editMode && /*#__PURE__*/React.createElement("button", {
-    className: "qm-sidebar-collapse",
-    onClick: toggleSidebar,
-    title: "\u6536\u5408\u55AE\u5143\u5217\u8868\uFF08\u5C08\u5FC3\u4F5C\u7B54\uFF09",
-    "aria-label": "\u6536\u5408\u55AE\u5143\u5217\u8868"
-  }, /*#__PURE__*/React.createElement(window.Icon, {
-    name: "arrow-left",
-    size: 14
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "qm-collapse-lab"
-  }, "\u6536\u5408"))), reviewRun && !editMode && /*#__PURE__*/React.createElement("div", {
-    className: "qm-rv"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-rv-tag"
-  }, "\uD83D\uDDFA\uFE0F ", reviewRun.title), /*#__PURE__*/React.createElement("div", {
-    className: "qm-rv-name"
-  }, /*#__PURE__*/React.createElement("span", null, "\u7B2C ", reviewRun.no, " \u95DC / \u5171 ", reviewRun.count, " \u95DC"), /*#__PURE__*/React.createElement("b", null, reviewRun.name)), /*#__PURE__*/React.createElement("ul", {
-    className: "qm-rv-list"
-  }, reviewRun.items.map(it => /*#__PURE__*/React.createElement("li", {
-    key: it.w + it.c + it.i
-  }, /*#__PURE__*/React.createElement("button", {
-    className: 'qm-rv-item' + (it.done ? ' done' : '') + (it.i === reviewRun.currentId ? ' cur' : ''),
-    disabled: !it.exists,
-    onClick: () => reviewRun.onOpen(it)
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "qm-rv-chk",
-    "aria-hidden": "true"
-  }, it.done ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
-    className: "qm-rv-t"
-  }, it.title))))), /*#__PURE__*/React.createElement("div", {
-    className: "qm-rv-hint"
-  }, "\u9019\u4E00\u95DC\u7684\u7DF4\u7FD2\u90FD\u505A\u5B8C\uFF0C\u5C31\u80FD\u56DE\u5730\u5716\u524D\u5F80\u4E0B\u4E00\u95DC")), /*#__PURE__*/React.createElement("div", {
-    className: "qm-sidebar-cat"
-  }, /*#__PURE__*/React.createElement(CatIcon, {
-    catId: cat.id,
-    className: "qm-sidebar-cat-icon"
-  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    className: "qm-sidebar-cat-name"
-  }, cat.titleZh || cat.title), cat.titleZh && /*#__PURE__*/React.createElement("div", {
-    className: "qm-sidebar-cat-zh"
-  }, cat.title))), !editMode && quizItems.length > 0 && (() => {
-    var doneN = quizItems.filter(it => {
-      var p = qmProg[`${weekId}_${it.id}`];
-      return p && p.done;
-    }).length; // v311(#21): 達 80 才算完成
-    var pct = Math.round(doneN / quizItems.length * 100);
-    return /*#__PURE__*/React.createElement("div", {
-      className: "qm-sidebar-prog",
-      "aria-label": `本分類完成 ${doneN} / ${quizItems.length}`
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "qm-sidebar-prog-bar"
-    }, /*#__PURE__*/React.createElement("i", {
-      style: {
-        width: pct + '%'
-      }
-    })), /*#__PURE__*/React.createElement("span", {
-      className: "qm-sidebar-prog-lbl"
-    }, doneN === quizItems.length ? '✓ 全部完成' : `完成 ${doneN} / ${quizItems.length}`));
-  })(), /*#__PURE__*/React.createElement("div", {
-    className: "qm-unit-list"
-  }, isTeacherView && hasOthersItems && /*#__PURE__*/React.createElement("div", {
-    className: "qm-ownerfilter",
-    "aria-label": "\u4F9D\u5EFA\u7ACB\u8005\u7BE9\u9078"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: ownerFilter === 'mine' ? 'on' : '',
-    onClick: () => setOwnerFilter('mine')
-  }, "\u6211\u7684\u55AE\u5143"), /*#__PURE__*/React.createElement("button", {
-    className: ownerFilter === 'all' ? 'on' : '',
-    onClick: () => setOwnerFilter('all')
-  }, "\u5168\u90E8\uFF08\u5171\u7528\u984C\u5EAB\uFF09")), libAdminView && filterStudents.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "qm-stufilter",
-    "aria-label": "\u4F9D\u5B78\u751F\u7BE9\u9078"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: stuFilter === 'all' ? 'on' : '',
-    onClick: () => setStuFilter('all')
-  }, "\u5168\u90E8"), /*#__PURE__*/React.createElement("button", {
-    className: stuFilter === 'none' ? 'on' : '',
-    onClick: () => setStuFilter('none')
-  }, "\u672A\u767C\u6D3E"), filterStudents.map(f => /*#__PURE__*/React.createElement("button", {
-    key: f.email,
-    className: stuFilter === f.email ? 'on' : '',
-    onClick: () => setStuFilter(stuFilter === f.email ? 'all' : f.email)
-  }, f.name))), editMode && onAutoLinkFlashcards && (viewItems || []).some(it => it.type === 'guided-reading') && /*#__PURE__*/React.createElement("button", {
-    className: "qm-autolink-btn",
-    onClick: onAutoLinkFlashcards,
-    title: "\u4F9D\u55AE\u5143\u540D\u7A31\uFF08Unit 21\u3001Unit 22\u2026\uFF09\u628A\u6587\u7AE0\u8DDF\u540C\u540D\u7684\u55AE\u5B57\u5361\u81EA\u52D5\u7D81\u5728\u4E00\u8D77"
-  }, "\u26A1 \u81EA\u52D5\u914D\u5C0D\u55AE\u5B57\u5361\uFF08\u4F9D Unit \u540D\u7A31\uFF09"), editMode && (() => {
-    var forStu = libAdminView && stuFilter !== 'all' && stuFilter !== 'none' ? filterStudents.find(f => f.email === stuFilter) || {
-      email: stuFilter,
-      name: String(stuFilter).split('@')[0]
-    } : null;
-    return /*#__PURE__*/React.createElement("button", {
-      className: `qm-unit-add-btn${forStu ? ' for-student' : ''}`,
-      onClick: () => onAddItem(cat.id, forStu ? forStu.email : null, Array.from(new Set((viewItems || []).map(it => String(it.group || '').trim()).filter(Boolean)))),
-      title: forStu ? `新題目會直接指派給 ${forStu.name}` : '新增一個單元'
-    }, /*#__PURE__*/React.createElement(window.Icon, {
-      name: "plus",
-      size: 14
-    }), " ", forStu ? `出新題目給 ${forStu.name}` : '出新題目 · Add item');
-  })(), viewItems.length === 0 && /*#__PURE__*/React.createElement("div", {
-    className: "qm-unit-empty"
-  }, editMode ? 'No items yet. Click "+ Add item" above!' : 'No quiz items yet.\nAsk your teacher to add some!'), (() => {
-    var renderUnitRow = (item, groupName, gctx) => {
-      var progKey = `${weekId}_${item.id}`;
-      var prog = qmProg[progKey];
-      var totalQ = getItemQuestions(item).length;
-      var scorePct = prog && prog.score != null ? Math.round(prog.score / prog.total * 100) : null; // 單字卡完成無分數 → 不顯示 %
-      var isDone = !!(prog && prog.done); // v311(#21): 達 80 才算完成（未達 80 仍顯示上次分數，但不打勾）
-      var isActive = selectedItem?.id === item.id;
-      var lockLs = !editMode ? lessonOf(item) : null; // v428：教學還沒學完 → 🔒
-      var isWriting = item.type === 'writing-practice';
-      var isTypeAnswer = item.type === 'type-answer';
-      var isSpelling = item.type === 'spelling'; // v254
-      var isShortAnswer = item.type === 'short-answer';
-      var isGuided = item.type === 'guided-reading'; // v276
-      var isSyllableDiv = item.type === 'syllable-div';
-      var isWordSort = item.type === 'word-sort';
-      var isSentOrder = item.type === 'sentence-order';
-      var isExam = item.type === 'exam'; // v515 📄 模擬考卷   // v462 ①
-      var isEssay = item.type === 'essay';
-      var isStoryMtn = item.type === 'story-mountain';
-      var isCloze = item.type === 'cloze';
-      var isCircle = item.type === 'circle-answer';
-      var isFlashcard = item.type === 'flashcard';
-      var isUpload = item.type === 'upload'; // v263
-      var isDefMatch = item.type === 'def-match'; // v366
-      var isLesson = item.type === 'lesson'; // v386: v383 漏掉這一行 → 教學卡顯示 0 題、整列變灰點不進去
-      var isReadSkill = item.type === 'reading-skill'; // v386
-      var hasQuiz = totalQ > 0 || isWriting || isTypeAnswer || isSpelling || isShortAnswer || isGuided && (grSegs(item).length > 0 || grTotalQ(item) > 0) || isSyllableDiv || isWordSort || isSentOrder || isExam || isEssay || isStoryMtn || isCloze || isCircle || isUpload || isDefMatch || isLesson || isReadSkill || item.type === 'scale-line' || isFlashcard && (item.cards || []).length > 0;
-      var hw = (homework || {})[item.id]; // { dueDate }
-      var isMainMission = !editMode && (explicitMainIds.has(item.id) || homeworkMainIds.has(item.id) || item.id === fallbackMainId);
-      var dueLabel = hw?.dueDate ? qmDueText(hw.dueDate) === '已結束' ? '已結束' : `📌 ${qmDueText(hw.dueDate)}` // v266
-      : null;
-
-      // v390: 學生端整列改成 <button>，鍵盤才進得去（老師端維持 div——裡面有巢狀按鈕）
-      var RowTag = editMode ? 'div' : 'button';
-      return /*#__PURE__*/React.createElement(RowTag, _extends({
-        key: item.id,
-        className: `qm-unit-row${isActive ? ' active' : ''}${isDone ? ' done' : ''}${!hasQuiz && !editMode ? ' disabled' : ''}${lockLs ? ' gnl-locked' : ''}`,
-        onClick: () => (hasQuiz || editMode) && selectItem(item)
-      }, editMode ? {} : {
-        type: 'button',
-        disabled: !hasQuiz
-      }), /*#__PURE__*/React.createElement("div", {
-        className: "qm-unit-row-info"
-      }, /*#__PURE__*/React.createElement("div", {
-        className: "qm-unit-row-title"
-      }, !editMode && groupName ? qmShortLabel(item, groupName) : item.title, lockLs && /*#__PURE__*/React.createElement("span", {
-        className: "gnl-lock-badge"
-      }, "\uD83D\uDD12 \u5148\u5B78\u4E00\u4E0B"), dueLabel && !editMode && /*#__PURE__*/React.createElement("span", {
-        className: `qm-hw-badge${isDone ? ' done' : ''}${dueLabel === '已結束' ? ' ended' : ''}`
-      }, isDone ? '✓ 作業完成' : dueLabel)), /*#__PURE__*/React.createElement("div", {
-        className: "qm-unit-row-meta"
-      }, editMode ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
-        className: "qm-type-badge"
-      }, item.type, (() => {
-        var n = totalQ || getQuizItemTotal(item);
-        return n > 0 ? ` · ${n}q` : '';
-      })()), getQuizItems([item]).length === 0 && /*#__PURE__*/React.createElement("span", {
-        className: "qm-empty-badge",
-        title: "\u9019\u500B\u55AE\u5143\u9084\u6C92\u6709\u984C\u76EE\uFF0C\u5B78\u751F\u9801\u4E0D\u6703\u986F\u793A\u3002\u9EDE\u925B\u7B46\u9032\u53BB\u65B0\u589E\u984C\u76EE\u3002"
-      }, "\u26A0 \u6C92\u6709\u984C\u76EE \xB7 \u5B78\u751F\u770B\u4E0D\u5230")) : /*#__PURE__*/React.createElement(React.Fragment, null, isFlashcard ? `🃏 ${(item.cards || []).length} 張單字卡` : isUpload ? '📎 拍照上傳作業' : isGuided ? grTotalQ(item) ? `📖 ${grSegs(item).length} 段 · ${grTotalQ(item)} 題` : `📖 ${grSegs(item).length} 段 · 純閱讀` : isStoryMtn ? '🏔 故事山寫作' : isEssay ? '✍ 意見寫作' : isWriting ? `✍ ${getWritingPracticePrompts(item, items || []).length} 個題目` : isTypeAnswer ? item.variant === 'translate' ? `🔤 ${(item.pairs || []).length} 題中翻英` : item.variant === 'fill' ? `✏️ ${(item.pairs || []).length} 題填空` : item.variant === 'rewrite' ? `✍️ ${(item.pairs || []).length} 題改寫` : item.variant === 'word' ? `🖊 ${(item.pairs || []).length} 題改成正確的` : item.variant === 'transform' ? `🔄 ${(item.pairs || []).length} 題句型轉換` : `⌨ ${(item.pairs || []).length} 個單字` : isSpelling ? `🔊 ${(item.spellWords || []).length} 個聽寫` : isShortAnswer ? `📖 ${(item.saQuestions || []).length} 題` : isSyllableDiv ? `✂️ ${(item.sdWords || []).length} 個單字` : isWordSort ? `🗂 ${(item.sortWords || []).length} 個單字` : isExam ? `📄 ${window.examTotals ? window.examTotals(item).total : 0} 分 · ${(item.sections || []).length} 大題` : isSentOrder ? `🧩 ${(item.orderQuestions || []).length} 句排順序` : isCloze ? `📝 ${((item.passage || '').match(/\[[^\]]+\]/g) || []).length} 格` : isCircle ? `⭕ ${(item.circleQuestions || []).length} 題` : isDefMatch ? `🔗 ${getQuizItemTotal(item)} 組配對` : isLesson ? Array.isArray(item.steps) && item.steps.length ? `📘 互動教學 · ${item.steps.length} 步` : `📘 先教再練 · ${(item.check || []).length} 題小試身手` : isReadSkill ? `🔍 ${rsBlocks(item).length} 種技巧 · ${rsChipTotal(item)} 張卡` : item.type === 'scale-line' ? `📏 ${slWords(item).length} 個詞放刻度` : `${totalQ} 題`, scorePct !== null && !isWriting && /*#__PURE__*/React.createElement("span", {
-        className: "qm-unit-score-badge"
-      }, scorePct, "%"), scorePct !== null && !isWriting && /*#__PURE__*/React.createElement(StarMastery, {
-        pct: scorePct
-      })))), /*#__PURE__*/React.createElement("div", {
-        style: {
-          display: 'flex',
-          gap: '4px',
-          alignItems: 'center',
-          flexShrink: 0,
-          position: 'relative'
+  return (
+    /*#__PURE__*/
+    /* v765：編輯模式一定要看得到單元列表。iPad 橫式預設收合，而「展開」鈕編輯模式不顯示
+       → 老師打開分類只看到「Select a unit to start」，單元改不了也刪不掉。 */
+    React.createElement("div", {
+      className: `qm-cat-view qm-cat-enter${reviewRun && !editMode ? ' qm-rv-on' : ''}${hasSelection ? ' has-selection' : ''}${sidebarHidden && !editMode ? ' sidebar-hidden' : ''}`
+    }, !editMode && (sidebarHidden || isMobileView && hasSelection) && /*#__PURE__*/React.createElement("button", {
+      className: "qm-sidebar-reopen",
+      onClick: () => {
+        if (sidebarHidden) {
+          toggleSidebar();
+        } else {
+          setSelectedItem(null);
         }
-      }, editMode ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-        className: "qm-unit-move-btns"
-      }, /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-move-btn",
-        onClick: e => {
-          e.stopPropagation();
-          if (gctx) swapItems(item.id, gctx.list[gctx.idx - 1].id);else if (onMoveItem) onMoveItem(item.id, -1);
-        },
-        title: gctx ? '跟上面那個單元交換' : 'Move up',
-        disabled: gctx ? gctx.idx === 0 : sidebarItems.indexOf(item) === 0
-      }, "\u25B2"), /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-move-btn",
-        onClick: e => {
-          e.stopPropagation();
-          if (gctx) swapItems(item.id, gctx.list[gctx.idx + 1].id);else if (onMoveItem) onMoveItem(item.id, 1);
-        },
-        title: gctx ? '跟下面那個單元交換' : 'Move down',
-        disabled: gctx ? gctx.idx === gctx.list.length - 1 : sidebarItems.indexOf(item) === sidebarItems.length - 1
-      }, "\u25BC")), /*#__PURE__*/React.createElement("button", {
-        className: `qm-unit-hw-btn${hw ? ' active' : ''}`,
-        onClick: e => {
-          e.stopPropagation();
-          setDueEditFor(dueEditFor === item.id ? null : item.id);
-        },
-        title: hw ? `作業: ${hw.dueDate}` : '設為作業'
-      }, "\uD83D\uDCCC"), dueEditFor === item.id && /*#__PURE__*/React.createElement("div", {
-        className: "qm-due-popover",
-        onClick: e => e.stopPropagation()
+      },
+      title: "\u5C55\u958B\u55AE\u5143\u5217\u8868",
+      "aria-label": "\u5C55\u958B\u55AE\u5143\u5217\u8868"
+    }, /*#__PURE__*/React.createElement(window.Icon, {
+      name: "list",
+      size: 15
+    }), " \u55AE\u5143\u5217\u8868"), /*#__PURE__*/React.createElement("div", {
+      className: "qm-sidebar"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-sidebar-top"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "qm-sidebar-back",
+      onClick: reviewRun && !editMode ? reviewRun.onMap : onBack
+    }, /*#__PURE__*/React.createElement(window.Icon, {
+      name: "arrow-left",
+      size: 14
+    }), " ", reviewRun && !editMode ? '回複習地圖' : '返回大廳'), !editMode && /*#__PURE__*/React.createElement("button", {
+      className: "qm-sidebar-collapse",
+      onClick: toggleSidebar,
+      title: "\u6536\u5408\u55AE\u5143\u5217\u8868\uFF08\u5C08\u5FC3\u4F5C\u7B54\uFF09",
+      "aria-label": "\u6536\u5408\u55AE\u5143\u5217\u8868"
+    }, /*#__PURE__*/React.createElement(window.Icon, {
+      name: "arrow-left",
+      size: 14
+    }), /*#__PURE__*/React.createElement("span", {
+      className: "qm-collapse-lab"
+    }, "\u6536\u5408"))), reviewRun && !editMode && /*#__PURE__*/React.createElement("div", {
+      className: "qm-rv"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-rv-tag"
+    }, "\uD83D\uDDFA\uFE0F ", reviewRun.title), /*#__PURE__*/React.createElement("div", {
+      className: "qm-rv-name"
+    }, /*#__PURE__*/React.createElement("span", null, "\u7B2C ", reviewRun.no, " \u95DC / \u5171 ", reviewRun.count, " \u95DC"), /*#__PURE__*/React.createElement("b", null, reviewRun.name)), /*#__PURE__*/React.createElement("ul", {
+      className: "qm-rv-list"
+    }, reviewRun.items.map(it => /*#__PURE__*/React.createElement("li", {
+      key: it.w + it.c + it.i
+    }, /*#__PURE__*/React.createElement("button", {
+      className: 'qm-rv-item' + (it.done ? ' done' : '') + (it.i === reviewRun.currentId ? ' cur' : ''),
+      disabled: !it.exists,
+      onClick: () => reviewRun.onOpen(it)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "qm-rv-chk",
+      "aria-hidden": "true"
+    }, it.done ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
+      className: "qm-rv-t"
+    }, it.title))))), /*#__PURE__*/React.createElement("div", {
+      className: "qm-rv-hint"
+    }, "\u9019\u4E00\u95DC\u7684\u7DF4\u7FD2\u90FD\u505A\u5B8C\uFF0C\u5C31\u80FD\u56DE\u5730\u5716\u524D\u5F80\u4E0B\u4E00\u95DC")), /*#__PURE__*/React.createElement("div", {
+      className: "qm-sidebar-cat"
+    }, /*#__PURE__*/React.createElement(CatIcon, {
+      catId: cat.id,
+      className: "qm-sidebar-cat-icon"
+    }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+      className: "qm-sidebar-cat-name"
+    }, cat.titleZh || cat.title), cat.titleZh && /*#__PURE__*/React.createElement("div", {
+      className: "qm-sidebar-cat-zh"
+    }, cat.title))), !editMode && quizItems.length > 0 && (() => {
+      var doneN = quizItems.filter(it => {
+        var p = qmProg[`${weekId}_${it.id}`];
+        return p && p.done;
+      }).length; // v311(#21): 達 80 才算完成
+      var pct = Math.round(doneN / quizItems.length * 100);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "qm-sidebar-prog",
+        "aria-label": `本分類完成 ${doneN} / ${quizItems.length}`
       }, /*#__PURE__*/React.createElement("div", {
-        className: "qm-due-popover-label"
-      }, "\u4F5C\u696D\u622A\u6B62\u65E5"), /*#__PURE__*/React.createElement("input", {
-        type: "date",
-        className: "qm-due-input",
-        ref: dueInputRef,
-        defaultValue: hw?.dueDate || getTodayInputValue(7),
-        min: getTodayInputValue(0),
-        onClick: e => e.stopPropagation()
-      }), /*#__PURE__*/React.createElement("div", {
-        className: "qm-due-actions"
-      }, /*#__PURE__*/React.createElement("button", {
-        className: "qm-due-save",
-        onClick: e => {
-          e.stopPropagation();
-          var v = dueInputRef.current ? dueInputRef.current.value : '';
-          if (/^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T00:00:00'))) {
-            onSetHomework(item.id, {
-              dueDate: v
-            });
+        className: "qm-sidebar-prog-bar"
+      }, /*#__PURE__*/React.createElement("i", {
+        style: {
+          width: pct + '%'
+        }
+      })), /*#__PURE__*/React.createElement("span", {
+        className: "qm-sidebar-prog-lbl"
+      }, doneN === quizItems.length ? '✓ 全部完成' : `完成 ${doneN} / ${quizItems.length}`));
+    })(), /*#__PURE__*/React.createElement("div", {
+      className: "qm-unit-list"
+    }, isTeacherView && hasOthersItems && /*#__PURE__*/React.createElement("div", {
+      className: "qm-ownerfilter",
+      "aria-label": "\u4F9D\u5EFA\u7ACB\u8005\u7BE9\u9078"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: ownerFilter === 'mine' ? 'on' : '',
+      onClick: () => setOwnerFilter('mine')
+    }, "\u6211\u7684\u55AE\u5143"), /*#__PURE__*/React.createElement("button", {
+      className: ownerFilter === 'all' ? 'on' : '',
+      onClick: () => setOwnerFilter('all')
+    }, "\u5168\u90E8\uFF08\u5171\u7528\u984C\u5EAB\uFF09")), libAdminView && filterStudents.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "qm-stufilter",
+      "aria-label": "\u4F9D\u5B78\u751F\u7BE9\u9078"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: stuFilter === 'all' ? 'on' : '',
+      onClick: () => setStuFilter('all')
+    }, "\u5168\u90E8"), /*#__PURE__*/React.createElement("button", {
+      className: stuFilter === 'none' ? 'on' : '',
+      onClick: () => setStuFilter('none')
+    }, "\u672A\u767C\u6D3E"), filterStudents.map(f => /*#__PURE__*/React.createElement("button", {
+      key: f.email,
+      className: stuFilter === f.email ? 'on' : '',
+      onClick: () => setStuFilter(stuFilter === f.email ? 'all' : f.email)
+    }, f.name))), editMode && onAutoLinkFlashcards && (viewItems || []).some(it => it.type === 'guided-reading') && /*#__PURE__*/React.createElement("button", {
+      className: "qm-autolink-btn",
+      onClick: onAutoLinkFlashcards,
+      title: "\u4F9D\u55AE\u5143\u540D\u7A31\uFF08Unit 21\u3001Unit 22\u2026\uFF09\u628A\u6587\u7AE0\u8DDF\u540C\u540D\u7684\u55AE\u5B57\u5361\u81EA\u52D5\u7D81\u5728\u4E00\u8D77"
+    }, "\u26A1 \u81EA\u52D5\u914D\u5C0D\u55AE\u5B57\u5361\uFF08\u4F9D Unit \u540D\u7A31\uFF09"), editMode && (() => {
+      var forStu = libAdminView && stuFilter !== 'all' && stuFilter !== 'none' ? filterStudents.find(f => f.email === stuFilter) || {
+        email: stuFilter,
+        name: String(stuFilter).split('@')[0]
+      } : null;
+      return /*#__PURE__*/React.createElement("button", {
+        className: `qm-unit-add-btn${forStu ? ' for-student' : ''}`,
+        onClick: () => onAddItem(cat.id, forStu ? forStu.email : null, Array.from(new Set((viewItems || []).map(it => String(it.group || '').trim()).filter(Boolean)))),
+        title: forStu ? `新題目會直接指派給 ${forStu.name}` : '新增一個單元'
+      }, /*#__PURE__*/React.createElement(window.Icon, {
+        name: "plus",
+        size: 14
+      }), " ", forStu ? `出新題目給 ${forStu.name}` : '出新題目 · Add item');
+    })(), viewItems.length === 0 && /*#__PURE__*/React.createElement("div", {
+      className: "qm-unit-empty"
+    }, editMode ? 'No items yet. Click "+ Add item" above!' : 'No quiz items yet.\nAsk your teacher to add some!'), (() => {
+      var renderUnitRow = (item, groupName, gctx) => {
+        var progKey = `${weekId}_${item.id}`;
+        var prog = qmProg[progKey];
+        var totalQ = getItemQuestions(item).length;
+        var scorePct = prog && prog.score != null ? Math.round(prog.score / prog.total * 100) : null; // 單字卡完成無分數 → 不顯示 %
+        var isDone = !!(prog && prog.done); // v311(#21): 達 80 才算完成（未達 80 仍顯示上次分數，但不打勾）
+        var isActive = selectedItem?.id === item.id;
+        var lockLs = !editMode ? lessonOf(item) : null; // v428：教學還沒學完 → 🔒
+        var isWriting = item.type === 'writing-practice';
+        var isTypeAnswer = item.type === 'type-answer';
+        var isSpelling = item.type === 'spelling'; // v254
+        var isShortAnswer = item.type === 'short-answer';
+        var isGuided = item.type === 'guided-reading'; // v276
+        var isSyllableDiv = item.type === 'syllable-div';
+        var isWordSort = item.type === 'word-sort';
+        var isSentOrder = item.type === 'sentence-order';
+        var isExam = item.type === 'exam'; // v515 📄 模擬考卷   // v462 ①
+        var isEssay = item.type === 'essay';
+        var isStoryMtn = item.type === 'story-mountain';
+        var isCloze = item.type === 'cloze';
+        var isCircle = item.type === 'circle-answer';
+        var isFlashcard = item.type === 'flashcard';
+        var isUpload = item.type === 'upload'; // v263
+        var isDefMatch = item.type === 'def-match'; // v366
+        var isLesson = item.type === 'lesson'; // v386: v383 漏掉這一行 → 教學卡顯示 0 題、整列變灰點不進去
+        var isReadSkill = item.type === 'reading-skill'; // v386
+        var hasQuiz = totalQ > 0 || isWriting || isTypeAnswer || isSpelling || isShortAnswer || isGuided && (grSegs(item).length > 0 || grTotalQ(item) > 0) || isSyllableDiv || isWordSort || isSentOrder || isExam || isEssay || isStoryMtn || isCloze || isCircle || isUpload || isDefMatch || isLesson || isReadSkill || item.type === 'scale-line' || isFlashcard && (item.cards || []).length > 0;
+        var hw = (homework || {})[item.id]; // { dueDate }
+        var isMainMission = !editMode && (explicitMainIds.has(item.id) || homeworkMainIds.has(item.id) || item.id === fallbackMainId);
+        var dueLabel = hw?.dueDate ? qmDueText(hw.dueDate) === '已結束' ? '已結束' : `📌 ${qmDueText(hw.dueDate)}` // v266
+        : null;
+
+        // v390: 學生端整列改成 <button>，鍵盤才進得去（老師端維持 div——裡面有巢狀按鈕）
+        var RowTag = editMode ? 'div' : 'button';
+        return /*#__PURE__*/React.createElement(RowTag, _extends({
+          key: item.id,
+          className: `qm-unit-row${isActive ? ' active' : ''}${isDone ? ' done' : ''}${!hasQuiz && !editMode ? ' disabled' : ''}${lockLs ? ' gnl-locked' : ''}`,
+          onClick: () => (hasQuiz || editMode) && selectItem(item)
+        }, editMode ? {} : {
+          type: 'button',
+          disabled: !hasQuiz
+        }), /*#__PURE__*/React.createElement("div", {
+          className: "qm-unit-row-info"
+        }, /*#__PURE__*/React.createElement("div", {
+          className: "qm-unit-row-title"
+        }, !editMode && groupName ? qmShortLabel(item, groupName) : item.title, lockLs && /*#__PURE__*/React.createElement("span", {
+          className: "gnl-lock-badge"
+        }, "\uD83D\uDD12 \u5148\u5B78\u4E00\u4E0B"), dueLabel && !editMode && /*#__PURE__*/React.createElement("span", {
+          className: `qm-hw-badge${isDone ? ' done' : ''}${dueLabel === '已結束' ? ' ended' : ''}`
+        }, isDone ? '✓ 作業完成' : dueLabel)), /*#__PURE__*/React.createElement("div", {
+          className: "qm-unit-row-meta"
+        }, editMode ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+          className: "qm-type-badge"
+        }, item.type, (() => {
+          var n = totalQ || getQuizItemTotal(item);
+          return n > 0 ? ` · ${n}q` : '';
+        })()), getQuizItems([item]).length === 0 && /*#__PURE__*/React.createElement("span", {
+          className: "qm-empty-badge",
+          title: "\u9019\u500B\u55AE\u5143\u9084\u6C92\u6709\u984C\u76EE\uFF0C\u5B78\u751F\u9801\u4E0D\u6703\u986F\u793A\u3002\u9EDE\u925B\u7B46\u9032\u53BB\u65B0\u589E\u984C\u76EE\u3002"
+        }, "\u26A0 \u6C92\u6709\u984C\u76EE \xB7 \u5B78\u751F\u770B\u4E0D\u5230")) : /*#__PURE__*/React.createElement(React.Fragment, null, isFlashcard ? `🃏 ${(item.cards || []).length} 張單字卡` : isUpload ? '📎 拍照上傳作業' : isGuided ? grTotalQ(item) ? `📖 ${grSegs(item).length} 段 · ${grTotalQ(item)} 題` : `📖 ${grSegs(item).length} 段 · 純閱讀` : isStoryMtn ? '🏔 故事山寫作' : isEssay ? '✍ 意見寫作' : isWriting ? `✍ ${getWritingPracticePrompts(item, items || []).length} 個題目` : isTypeAnswer ? item.variant === 'translate' ? `🔤 ${(item.pairs || []).length} 題中翻英` : item.variant === 'fill' ? `✏️ ${(item.pairs || []).length} 題填空` : item.variant === 'rewrite' ? `✍️ ${(item.pairs || []).length} 題改寫` : item.variant === 'word' ? `🖊 ${(item.pairs || []).length} 題改成正確的` : item.variant === 'transform' ? `🔄 ${(item.pairs || []).length} 題句型轉換` : `⌨ ${(item.pairs || []).length} 個單字` : isSpelling ? `🔊 ${(item.spellWords || []).length} 個聽寫` : isShortAnswer ? `📖 ${(item.saQuestions || []).length} 題` : isSyllableDiv ? `✂️ ${(item.sdWords || []).length} 個單字` : isWordSort ? `🗂 ${(item.sortWords || []).length} 個單字` : isExam ? `📄 ${window.examTotals ? window.examTotals(item).total : 0} 分 · ${(item.sections || []).length} 大題` : isSentOrder ? `🧩 ${(item.orderQuestions || []).length} 句排順序` : isCloze ? `📝 ${((item.passage || '').match(/\[[^\]]+\]/g) || []).length} 格` : isCircle ? `⭕ ${(item.circleQuestions || []).length} 題` : isDefMatch ? `🔗 ${getQuizItemTotal(item)} 組配對` : isLesson ? Array.isArray(item.steps) && item.steps.length ? `📘 互動教學 · ${item.steps.length} 步` : `📘 先教再練 · ${(item.check || []).length} 題小試身手` : isReadSkill ? `🔍 ${rsBlocks(item).length} 種技巧 · ${rsChipTotal(item)} 張卡` : item.type === 'scale-line' ? `📏 ${slWords(item).length} 個詞放刻度` : `${totalQ} 題`, scorePct !== null && !isWriting && /*#__PURE__*/React.createElement("span", {
+          className: "qm-unit-score-badge"
+        }, scorePct, "%"), scorePct !== null && !isWriting && /*#__PURE__*/React.createElement(StarMastery, {
+          pct: scorePct
+        })))), /*#__PURE__*/React.createElement("div", {
+          style: {
+            display: 'flex',
+            gap: '4px',
+            alignItems: 'center',
+            flexShrink: 0,
+            position: 'relative'
+          }
+        }, editMode ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+          className: "qm-unit-move-btns"
+        }, /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-move-btn",
+          onClick: e => {
+            e.stopPropagation();
+            if (gctx) swapItems(item.id, gctx.list[gctx.idx - 1].id);else if (onMoveItem) onMoveItem(item.id, -1);
+          },
+          title: gctx ? '跟上面那個單元交換' : 'Move up',
+          disabled: gctx ? gctx.idx === 0 : sidebarItems.indexOf(item) === 0
+        }, "\u25B2"), /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-move-btn",
+          onClick: e => {
+            e.stopPropagation();
+            if (gctx) swapItems(item.id, gctx.list[gctx.idx + 1].id);else if (onMoveItem) onMoveItem(item.id, 1);
+          },
+          title: gctx ? '跟下面那個單元交換' : 'Move down',
+          disabled: gctx ? gctx.idx === gctx.list.length - 1 : sidebarItems.indexOf(item) === sidebarItems.length - 1
+        }, "\u25BC")), /*#__PURE__*/React.createElement("button", {
+          className: `qm-unit-hw-btn${hw ? ' active' : ''}`,
+          onClick: e => {
+            e.stopPropagation();
+            setDueEditFor(dueEditFor === item.id ? null : item.id);
+          },
+          title: hw ? `作業: ${hw.dueDate}` : '設為作業'
+        }, "\uD83D\uDCCC"), dueEditFor === item.id && /*#__PURE__*/React.createElement("div", {
+          className: "qm-due-popover",
+          onClick: e => e.stopPropagation()
+        }, /*#__PURE__*/React.createElement("div", {
+          className: "qm-due-popover-label"
+        }, "\u4F5C\u696D\u622A\u6B62\u65E5"), /*#__PURE__*/React.createElement("input", {
+          type: "date",
+          className: "qm-due-input",
+          ref: dueInputRef,
+          defaultValue: hw?.dueDate || getTodayInputValue(7),
+          min: getTodayInputValue(0),
+          onClick: e => e.stopPropagation()
+        }), /*#__PURE__*/React.createElement("div", {
+          className: "qm-due-actions"
+        }, /*#__PURE__*/React.createElement("button", {
+          className: "qm-due-save",
+          onClick: e => {
+            e.stopPropagation();
+            var v = dueInputRef.current ? dueInputRef.current.value : '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T00:00:00'))) {
+              onSetHomework(item.id, {
+                dueDate: v
+              });
+              setDueEditFor(null);
+            }
+          }
+        }, "\u5132\u5B58"), /*#__PURE__*/React.createElement("button", {
+          className: "qm-due-cancel",
+          onClick: e => {
+            e.stopPropagation();
             setDueEditFor(null);
           }
+        }, "\u53D6\u6D88"), hw && /*#__PURE__*/React.createElement("button", {
+          className: "qm-due-remove",
+          onClick: e => {
+            e.stopPropagation();
+            onSetHomework(item.id, null);
+            setDueEditFor(null);
+          }
+        }, "\u53D6\u6D88\u4F5C\u696D"))), libAdminView && /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-assign-btn",
+          onClick: e => {
+            e.stopPropagation();
+            setAssignItem(item);
+          },
+          title: "\u6307\u6D3E\u7D66\u54EA\u4E9B\u5B78\u751F"
+        }, "\uD83D\uDC64", (assignedOf.get(item.id) || new Set()).size > 0 && /*#__PURE__*/React.createElement("b", null, (assignedOf.get(item.id) || new Set()).size)), onMoveQuestions && window.qmoveInfo && window.qmoveInfo(item) && /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-copy-btn",
+          onClick: e => {
+            e.stopPropagation();
+            onMoveQuestions(item);
+          },
+          title: "\u628A\u5E7E\u984C\u642C\u5230\u5225\u7684\u55AE\u5143"
+        }, "\u2194"), onCopyToWeeks && (weekChoices || []).length > 0 && /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-copy-btn",
+          onClick: e => {
+            e.stopPropagation();
+            setCopySel([]);
+            setCopyItem(item);
+          },
+          title: "\u6CBF\u7528\u5230\u5176\u4ED6\u9031"
+        }, /*#__PURE__*/React.createElement(window.Icon, {
+          name: "copy",
+          size: 12
+        })), onMoveGroupCat && (allCategories || []).filter(c => c.id !== cat.id).length > 0 && /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-copy-btn",
+          onClick: e => {
+            e.stopPropagation();
+            setMoveCatFor(moveCatFor === 'item:' + item.id ? null : 'item:' + item.id);
+          },
+          title: "\u628A\u9019\u500B\u55AE\u5143\u642C\u5230\u5225\u7684\u985E\u5225"
+        }, "\uD83D\uDD00"), moveCatFor === 'item:' + item.id && /*#__PURE__*/React.createElement("div", {
+          className: "qm-due-popover",
+          onClick: e => e.stopPropagation()
+        }, /*#__PURE__*/React.createElement("div", {
+          className: "qm-due-popover-label"
+        }, "\u642C\u5230\u54EA\u4E00\u985E\uFF1F"), (allCategories || []).filter(c => c.id !== cat.id).map(c => /*#__PURE__*/React.createElement("button", {
+          key: c.id,
+          className: "qm-grp-ghost",
+          onClick: () => {
+            if (!confirm(`把「${item.title}」從「${cat.titleZh || cat.title}」搬到「${c.titleZh || c.title}」？\n\n（內容、做過的紀錄、作業日期都不會變）`)) return;
+            setMoveCatFor(null);
+            onMoveGroupCat(cat.id, String(item.group || '').trim(), [item.id], c.id);
+          }
+        }, c.titleZh || c.title)), /*#__PURE__*/React.createElement("button", {
+          className: "qm-due-cancel",
+          onClick: () => setMoveCatFor(null)
+        }, "\u53D6\u6D88")), /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-edit-btn",
+          onClick: e => {
+            e.stopPropagation();
+            onEditItem(item);
+          },
+          title: "Edit item"
+        }, /*#__PURE__*/React.createElement(window.Icon, {
+          name: "edit",
+          size: 12
+        })), /*#__PURE__*/React.createElement("button", {
+          className: "qm-unit-del-btn",
+          onClick: e => {
+            e.stopPropagation();
+            if (confirm(`Delete "${item.title}"?`)) onDeleteItem(item.id);
+          },
+          title: "Delete item"
+        }, /*#__PURE__*/React.createElement(window.Icon, {
+          name: "trash",
+          size: 12
+        }))) : /*#__PURE__*/React.createElement("span", {
+          className: `qm-unit-row-status${isDone ? ' done' : ''}`
+        }, isDone ? '✓' : hasQuiz ? '›' : '')));
+      };
+      if (!grouped) return viewItems.map(it => renderUnitRow(it));
+      return grouped.map((g, gi) => g.items ? /*#__PURE__*/React.createElement("div", {
+        className: `qm-ugroup${openGroups[g.key] ? ' open' : ''}`,
+        key: g.key || gi
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "qm-ugroup-headrow"
+      }, /*#__PURE__*/React.createElement("button", {
+        className: "qm-ugroup-head",
+        onClick: () => setOpenGroups(o => o[g.key] ? {} : {
+          [g.key]: true
+        }),
+        "aria-expanded": !!openGroups[g.key]
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "qm-ugroup-chev"
+      }, openGroups[g.key] ? '▾' : '▸'), /*#__PURE__*/React.createElement("span", {
+        className: "qm-ugroup-name"
+      }, g.name), /*#__PURE__*/React.createElement("span", {
+        className: "qm-ugroup-count"
+      }, g.items.length)), editMode && onSaveGroupRes && /*#__PURE__*/React.createElement("button", {
+        className: "qm-ugroup-res",
+        title: "\u9019\u500B\u7FA4\u7D44\u7684\u53C3\u8003\u8CC7\u6599\uFF08\u5F71\u7247\uFF0F\u8AB2\u6587\uFF09",
+        onClick: e => {
+          e.stopPropagation();
+          setResEdit(g.name);
         }
-      }, "\u5132\u5B58"), /*#__PURE__*/React.createElement("button", {
-        className: "qm-due-cancel",
+      }, "\uD83D\uDCCE", (groupRes || {})[`${cat.id}::${g.name}`] ? /*#__PURE__*/React.createElement("i", null) : null), editMode && /*#__PURE__*/React.createElement("button", {
+        className: 'qm-ugroup-more' + (grpMenu === g.key ? ' on' : ''),
+        title: "\u6574\u7D44\u4E00\u8D77\u6539\uFF1A\u622A\u6B62\u65E5\u3001\u6CBF\u7528\u5230\u5176\u4ED6\u9031\u3001\u518D\u51FA\u4E00\u4EFD\u984C\u76EE",
         onClick: e => {
           e.stopPropagation();
-          setDueEditFor(null);
+          setGrpMenu(k => k === g.key ? null : g.key);
+          setGrpDue('');
         }
-      }, "\u53D6\u6D88"), hw && /*#__PURE__*/React.createElement("button", {
-        className: "qm-due-remove",
+      }, "\u22EF \u6574\u7D44"), editMode && onReorderItems && /*#__PURE__*/React.createElement("div", {
+        className: "qm-ugroup-move"
+      }, /*#__PURE__*/React.createElement("button", {
+        className: "qm-unit-move-btn",
+        title: "\u6574\u7D44\u5F80\u4E0A\u79FB",
         onClick: e => {
           e.stopPropagation();
-          onSetHomework(item.id, null);
-          setDueEditFor(null);
-        }
-      }, "\u53D6\u6D88\u4F5C\u696D"))), libAdminView && /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-assign-btn",
-        onClick: e => {
-          e.stopPropagation();
-          setAssignItem(item);
+          moveGroup(gi, -1);
         },
-        title: "\u6307\u6D3E\u7D66\u54EA\u4E9B\u5B78\u751F"
-      }, "\uD83D\uDC64", (assignedOf.get(item.id) || new Set()).size > 0 && /*#__PURE__*/React.createElement("b", null, (assignedOf.get(item.id) || new Set()).size)), onMoveQuestions && window.qmoveInfo && window.qmoveInfo(item) && /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-copy-btn",
+        disabled: gi === 0
+      }, "\u25B2"), /*#__PURE__*/React.createElement("button", {
+        className: "qm-unit-move-btn",
+        title: "\u6574\u7D44\u5F80\u4E0B\u79FB",
         onClick: e => {
           e.stopPropagation();
-          onMoveQuestions(item);
+          moveGroup(gi, 1);
         },
-        title: "\u628A\u5E7E\u984C\u642C\u5230\u5225\u7684\u55AE\u5143"
-      }, "\u2194"), onCopyToWeeks && (weekChoices || []).length > 0 && /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-copy-btn",
-        onClick: e => {
-          e.stopPropagation();
-          setCopySel([]);
-          setCopyItem(item);
-        },
-        title: "\u6CBF\u7528\u5230\u5176\u4ED6\u9031"
-      }, /*#__PURE__*/React.createElement(window.Icon, {
-        name: "copy",
-        size: 12
-      })), onMoveGroupCat && (allCategories || []).filter(c => c.id !== cat.id).length > 0 && /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-copy-btn",
-        onClick: e => {
-          e.stopPropagation();
-          setMoveCatFor(moveCatFor === 'item:' + item.id ? null : 'item:' + item.id);
-        },
-        title: "\u628A\u9019\u500B\u55AE\u5143\u642C\u5230\u5225\u7684\u985E\u5225"
-      }, "\uD83D\uDD00"), moveCatFor === 'item:' + item.id && /*#__PURE__*/React.createElement("div", {
-        className: "qm-due-popover",
+        disabled: gi === grouped.length - 1
+      }, "\u25BC"))), editMode && grpMenu === g.key && /*#__PURE__*/React.createElement("div", {
+        className: "qm-grp-menu",
         onClick: e => e.stopPropagation()
       }, /*#__PURE__*/React.createElement("div", {
-        className: "qm-due-popover-label"
-      }, "\u642C\u5230\u54EA\u4E00\u985E\uFF1F"), (allCategories || []).filter(c => c.id !== cat.id).map(c => /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-menu-row"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "qm-grp-menu-lab"
+      }, "\uD83D\uDCCC \u9019\u4E00\u7D44 ", g.items.length, " \u500B\u55AE\u5143\u7684\u622A\u6B62\u65E5"), /*#__PURE__*/React.createElement("input", {
+        type: "date",
+        className: "qm-grp-date",
+        value: grpDue,
+        onChange: e => setGrpDue(e.target.value)
+      }), /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-go",
+        disabled: !grpDue,
+        onClick: () => {
+          onSetHomeworkMany(g.items.map(it => it.id), {
+            dueDate: grpDue
+          });
+          setGrpMenu(null);
+        }
+      }, "\u6574\u7D44\u8A2D\u70BA\u4F5C\u696D"), /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-ghost",
+        onClick: () => {
+          onSetHomeworkMany(g.items.map(it => it.id), null);
+          setGrpMenu(null);
+        }
+      }, "\u6574\u7D44\u53D6\u6D88\u4F5C\u696D")), /*#__PURE__*/React.createElement("div", {
+        className: "qm-grp-menu-row"
+      }, onRenameGroup && /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-ghost",
+        onClick: () => {
+          var b = prompt(`這一組（${g.items.length} 個單元）要改叫什麼？`, g.name);
+          if (b == null) return;
+          if (!String(b).trim()) {
+            alert('名字不能是空的。');
+            return;
+          }
+          setGrpMenu(null);
+          onRenameGroup(g.name, String(b).trim());
+        },
+        title: "\u6539\u9019\u4E00\u7D44\u7684\u540D\u5B57\u2014\u2014\u5E95\u4E0B\u6BCF\u500B\u55AE\u5143\u7684\u6A19\u984C\u4E5F\u6703\u8DDF\u8457\u6539"
+      }, "\u270F\uFE0F \u6539\u540D\u5B57\u2026"), onMoveGroupCat && (allCategories || []).filter(c => c.id !== cat.id).length > 0 && /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-ghost",
+        onClick: () => setMoveCatFor(moveCatFor === g.key ? null : g.key),
+        title: "\u628A\u9019\u4E00\u7D44\u6574\u500B\u642C\u5230\u5225\u7684\u985E\u5225\uFF08\u4F8B\u5982\u5916\u5E2B\u55AE\u5B57 \u2192 \u4E2D\u5E2B\u55AE\u5B57\uFF09\uFF1B\u505A\u904E\u7684\u7D00\u9304\u3001\u4F5C\u696D\u65E5\u671F\u90FD\u6703\u8DDF\u8457"
+      }, "\uD83D\uDD00 \u79FB\u5230\u5176\u4ED6\u985E\u5225\u2026"), onCopyGroupToWeeks && (weekChoices || []).length > 0 && /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-ghost",
+        onClick: () => {
+          setCopyItem({
+            __group: true,
+            name: g.name,
+            items: g.items
+          });
+          setCopySel([]);
+          setGrpMenu(null);
+        }
+      }, "\uD83D\uDCC4 \u6574\u7D44\u6CBF\u7528\u5230\u5176\u4ED6\u9031\u2026"), moveCatFor === g.key && /*#__PURE__*/React.createElement("div", {
+        className: "qm-grp-movecat"
+      }, /*#__PURE__*/React.createElement("span", null, "\u642C\u5230\u54EA\u4E00\u985E\uFF1F"), (allCategories || []).filter(c => c.id !== cat.id).map(c => /*#__PURE__*/React.createElement("button", {
         key: c.id,
         className: "qm-grp-ghost",
         onClick: () => {
-          if (!confirm(`把「${item.title}」從「${cat.titleZh || cat.title}」搬到「${c.titleZh || c.title}」？\n\n（內容、做過的紀錄、作業日期都不會變）`)) return;
+          if (!confirm(`把「${g.name}」整組 ${g.items.length} 個單元，從「${cat.titleZh || cat.title}」搬到「${c.titleZh || c.title}」？\n\n（內容、做過的紀錄、作業日期都不會變）`)) return;
           setMoveCatFor(null);
-          onMoveGroupCat(cat.id, String(item.group || '').trim(), [item.id], c.id);
+          setGrpMenu(null);
+          onMoveGroupCat(cat.id, g.name, g.items.map(it => it.id), c.id);
         }
-      }, c.titleZh || c.title)), /*#__PURE__*/React.createElement("button", {
-        className: "qm-due-cancel",
-        onClick: () => setMoveCatFor(null)
-      }, "\u53D6\u6D88")), /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-edit-btn",
-        onClick: e => {
-          e.stopPropagation();
-          onEditItem(item);
+      }, c.titleZh || c.title))), onRegenGroup && /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-ghost",
+        onClick: () => {
+          setGrpMenu(null);
+          onRegenGroup(cat.id, g.name, g.items);
         },
-        title: "Edit item"
-      }, /*#__PURE__*/React.createElement(window.Icon, {
-        name: "edit",
-        size: 12
-      })), /*#__PURE__*/React.createElement("button", {
-        className: "qm-unit-del-btn",
-        onClick: e => {
-          e.stopPropagation();
-          if (confirm(`Delete "${item.title}"?`)) onDeleteItem(item.id);
+        title: "\u7528\u540C\u4E00\u4EFD\u8A2D\u5B9A\u518D\u51FA\u4E00\u4EFD\u65B0\u984C\u76EE\uFF0C\u76F4\u63A5\u52A0\u9032\u9019\u4E00\u7D44\uFF08\u4E0D\u6703\u8B8A\u6210\u53E6\u4E00\u7D44\uFF09"
+      }, "\u2728 \u5728\u9019\u4E00\u7D44\u518D\u51FA\u4E00\u4EFD\u984C\u76EE"), onReviewGroup && (window.reviewWordsOf && window.reviewWordsOf(g.items).length >= 2 || window.reviewGrammarOf && window.reviewGrammarOf(g.items)) && /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-ghost",
+        onClick: () => {
+          setGrpMenu(null);
+          onReviewGroup(cat.id, g.name, g.items);
         },
-        title: "Delete item"
-      }, /*#__PURE__*/React.createElement(window.Icon, {
-        name: "trash",
-        size: 12
-      }))) : /*#__PURE__*/React.createElement("span", {
-        className: `qm-unit-row-status${isDone ? ' done' : ''}`
-      }, isDone ? '✓' : hasQuiz ? '›' : '')));
-    };
-    if (!grouped) return viewItems.map(it => renderUnitRow(it));
-    return grouped.map((g, gi) => g.items ? /*#__PURE__*/React.createElement("div", {
-      className: `qm-ugroup${openGroups[g.key] ? ' open' : ''}`,
-      key: g.key || gi
+        title: "\u7528\u540C\u4E00\u6279\u55AE\u5B57\uFF0F\u540C\u4E00\u500B\u6587\u6CD5\u91CD\u9EDE\u91CD\u51FA\u4E00\u4EFD\u4E0D\u4E00\u6A23\u7684\u984C\u76EE\uFF0C\u6392\u5230\u4E4B\u5F8C\u7684\u67D0\u4E00\u9031\u7576\u8907\u7FD2"
+      }, "\uD83D\uDD01 \u6392\u4E00\u4EFD\u8907\u7FD2\u5230\u5225\u9031\u2026"), onDeleteGroup && /*#__PURE__*/React.createElement("button", {
+        className: "qm-grp-ghost danger",
+        onClick: () => {
+          if (!confirm(`刪掉「${g.name}」整組 ${g.items.length} 個單元？\n\n學生做過的紀錄會留著，但這些單元會從這一週消失，而且救不回來。`)) return;
+          setGrpMenu(null);
+          onDeleteGroup(g.name, g.items);
+        },
+        title: "\u628A\u9019\u4E00\u7D44\u6240\u6709\u55AE\u5143\u5F9E\u9019\u4E00\u9031\u522A\u6389"
+      }, "\uD83D\uDDD1 \u6574\u7D44\u522A\u6389"))), openGroups[g.key] && (groupRes || {})[`${cat.id}::${g.name}`] ? /*#__PURE__*/React.createElement("button", {
+        className: "qm-gres-card",
+        onClick: () => setResView(g.name)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "qm-gres-ic"
+      }, groupRes[`${cat.id}::${g.name}`].yt ? '📺' : '📄'), /*#__PURE__*/React.createElement("span", {
+        className: "qm-gres-tx"
+      }, /*#__PURE__*/React.createElement("b", null, "\u53C3\u8003\u8CC7\u6599"), /*#__PURE__*/React.createElement("span", null, [groupRes[`${cat.id}::${g.name}`].yt ? '影片' : null, groupRes[`${cat.id}::${g.name}`].fileUrl ? '課文檔案' : null, groupRes[`${cat.id}::${g.name}`].note ? '老師的話' : null].filter(Boolean).join(' · ') || '點開來看')), /*#__PURE__*/React.createElement("span", {
+        className: "qm-gres-go"
+      }, "\u2192")) : null, openGroups[g.key] ? (() => {
+        var rows = editMode ? g.items : [...g.items].sort((a, b) => qmItemRank(a) - qmItemRank(b));
+        /* ⚠ 編輯模式維持**攤平**：老師要在這裡上下移、刪單一個單元，
+           多一層收合只會擋路（而且他本來就是來處理個別單元的）。 */
+        if (editMode) return rows.map((it, ii, arr) => renderUnitRow(it, g.name, {
+          list: arr,
+          idx: ii
+        }));
+        return qmSubGroups(rows, g.name).map((sub, si) => {
+          if (!sub.base || sub.items.length < 2) return sub.items.map(it => renderUnitRow(it, g.name, null));
+          var sk = `${g.key}::${sub.base}`;
+          /* 正在做的那一份在裡面就自動打開——不要讓他點進去之後找不到自己在哪 */
+          var hasSel = sub.items.some(it => selectedItem && selectedItem.id === it.id);
+          /* 🔴 v546（Alan：「按下其中一個練習就無法收合了」）
+             本來寫 `openSubs[sk] || hasSel`：使用者按收合寫進去的 false，
+             被後面的「正在做的那份在裡面就強制打開」蓋掉——所以一點進練習就再也收不起來。
+             ⭐ 使用者**明確按過**的永遠贏；沒按過（undefined）才看 hasSel。 */
+          var open = openSubs[sk] !== undefined ? openSubs[sk] : hasSel;
+          var done = sub.items.filter(it => (qmProg[`${weekId}_${it.id}`] || {}).done).length;
+          /* 整組同一個截止日才顯示一次；不同就讓每一份自己顯示 */
+          var dues = [...new Set(sub.items.map(it => ((homework || {})[it.id] || {}).dueDate).filter(Boolean))];
+          return /*#__PURE__*/React.createElement("div", {
+            className: 'qm-sub' + (open ? ' open' : ''),
+            key: 'sub' + si
+          }, /*#__PURE__*/React.createElement("button", {
+            className: "qm-sub-head",
+            onClick: () => setOpenSubs(x => ({
+              ...x,
+              [sk]: !open
+            }))
+          }, /*#__PURE__*/React.createElement("span", {
+            className: "qm-sub-chev"
+          }, open ? '▾' : '▸'), /*#__PURE__*/React.createElement("span", {
+            className: "qm-sub-name"
+          }, sub.base), /*#__PURE__*/React.createElement("span", {
+            className: "qm-sub-n"
+          }, sub.items.length, " \u4EFD"), dues.length === 1 && /*#__PURE__*/React.createElement("span", {
+            className: "qm-sub-due"
+          }, "\uD83D\uDCCC ", qmDueText(dues[0])), /*#__PURE__*/React.createElement("span", {
+            className: 'qm-sub-done' + (done === sub.items.length ? ' all' : '')
+          }, done === sub.items.length ? '✓ 做完了' : `${done}/${sub.items.length}`)), open && /*#__PURE__*/React.createElement("div", {
+            className: "qm-sub-rows"
+          }, sub.items.map(it => renderUnitRow(it, g.name, null))));
+        });
+      })() : null) : renderUnitRow(g.single));
+    })())), /*#__PURE__*/React.createElement("div", {
+      className: "qm-quiz-area"
+    }, selectedItem && !editMode && /*#__PURE__*/React.createElement(window.FocusBtn, null), selectedItem && !editMode && phase === 'intro' && QM_TYPE_ZH[selectedItem.type] && /*#__PURE__*/React.createElement("div", {
+      className: "qm-type-chip"
+    }, QM_TYPE_ICO[selectedItem.type] || '', " ", QM_TYPE_ZH[selectedItem.type]), /*#__PURE__*/React.createElement("div", {
+      key: quizSwapKey,
+      className: "qm-quiz-swap"
+    }, selectedItem && lessonGate ? /*#__PURE__*/React.createElement("div", {
+      className: "qm-intro gnl-gate"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "qm-ugroup-headrow"
+      className: "qm-intro-icon"
+    }, "\uD83D\uDD12"), /*#__PURE__*/React.createElement("div", {
+      className: "qm-intro-title"
+    }, selectedItem.title), /*#__PURE__*/React.createElement("div", {
+      className: "gnl-gate-msg"
+    }, "\u5148\u5B8C\u6210\u300C", /*#__PURE__*/React.createElement("b", null, lessonGate.title), "\u300D\uFF0C\u5B78\u6703\u4E86\u624D\u80FD\u958B\u59CB\u7DF4\u7FD2\u5594\uFF01"), /*#__PURE__*/React.createElement("div", {
+      className: "qm-intro-btns"
     }, /*#__PURE__*/React.createElement("button", {
-      className: "qm-ugroup-head",
-      onClick: () => setOpenGroups(o => o[g.key] ? {} : {
-        [g.key]: true
-      }),
-      "aria-expanded": !!openGroups[g.key]
+      className: "qm-btn primary",
+      onClick: () => selectItem(lessonGate)
+    }, "\uD83D\uDCD8 \u53BB\u5B78\u4E00\u4E0B \u2192"))) : !selectedItem ? /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder-icon"
+    }, "\uD83D\uDC48"), /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder-msg"
+    }, "Select a unit to start"), /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder-sub"
+    }, "\u9078\u64C7\u4E00\u500B\u55AE\u5143\u958B\u59CB\u7DF4\u7FD2")) : selectedItem && editMode && getItemQuestions(selectedItem).length === 0 ? /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder-icon"
+    }, "\uD83D\uDCDD"), /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder-msg"
+    }, selectedItem.title), /*#__PURE__*/React.createElement("div", {
+      className: "qm-placeholder-sub"
+    }, "Type: ", selectedItem.type, " \xB7 No quiz questions yet"), /*#__PURE__*/React.createElement("button", {
+      className: "qm-btn secondary",
+      style: {
+        marginTop: '16px'
+      },
+      onClick: () => onEditItem(selectedItem)
+    }, "\u270E Edit this item")) : selectedItem?.type === 'flashcard' && phase === 'intro' ? /*#__PURE__*/React.createElement(FlashcardStandaloneIntro, {
+      item: selectedItem,
+      cat: cat,
+      done: (() => {
+        var p = qmProg[`${weekId}_${selectedItem.id}`];
+        return !!(p && p.done);
+      })(),
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'flashcard' ? /*#__PURE__*/React.createElement(FlashcardStandalone, {
+      key: quizSwapKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`
+      /* v459（Alan：「有學生反應補交作業不會顯示已完成並且消掉」）：
+         單字卡本來只從 localStorage 讀「學習／測驗做過沒」，
+         所以換一台裝置（學校 iPad ↔ 家裡）就全部歸零、「完成練習」一直鎖著
+         ——學生做完了卻永遠按不下去，看起來就是「作業不會消掉」。
+         qmProg 是已經把雲端併進來的那一份，改用它才跨裝置。 */,
+      cloudModes: ((qmProg || {})[`${weekId}_${selectedItem.id}`] || {}).modes || null,
+      isHomework: !editMode && !!(homework || {})[selectedItem.id],
+      onDone: goTasks => {
+        setProgVersion(v => v + 1);
+        if (goTasks) onBack();else setPhase('intro');
+      }
+    }) : selectedItem?.type === 'spelling' && phase === 'quiz' ? /*#__PURE__*/React.createElement(SpellingPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'spelling' && phase === 'intro' ? /*#__PURE__*/React.createElement(SpellingIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+      /* v442（Alan）：聽寫不給「繼續上一次」——跳出去查答案再回來就沒意義了 */,
+      resumeAt: null,
+      onRestart: null
+    }) : selectedItem?.type === 'upload' ?
+    /*#__PURE__*/
+    /* v263: 上傳作業——單一畫面（說明＋拍照上傳＋已交/批改狀態），不分 intro/quiz */
+    React.createElement(UploadHomeworkPlayer, {
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: onBack
+    }) : selectedItem?.type === 'type-answer' && phase === 'quiz' ? /*#__PURE__*/React.createElement(TypeAnswerPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'type-answer' && phase === 'intro' ? /*#__PURE__*/React.createElement(TypeAnswerIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz'),
+      resumeAt: resumeFor(it => (it.pairs || []).length),
+      onRestart: restartFresh
+    }) : selectedItem?.type === 'writing-practice' && phase === 'quiz' ? /*#__PURE__*/React.createElement(WritingPracticePlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      item: selectedItem,
+      catItems: items || [],
+      linkPool: weekAllItems || items || [],
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'writing-practice' && phase === 'intro' ? /*#__PURE__*/React.createElement(WritingPracticeIntro, {
+      item: selectedItem,
+      catItems: items || [],
+      linkPool: weekAllItems || items || [],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'short-answer' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ShortAnswerPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'short-answer' && phase === 'intro' ? /*#__PURE__*/React.createElement(ShortAnswerIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'syllable-div' && phase === 'quiz' ? /*#__PURE__*/React.createElement(SyllableDivPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'syllable-div' && phase === 'intro' ? /*#__PURE__*/React.createElement(SyllableDivIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz'),
+      resumeAt: resumeFor(it => (it.sdWords || []).length),
+      onRestart: restartFresh
+    }) : selectedItem?.type === 'lesson' ?
+    /*#__PURE__*/
+    /* v383: 教學卡沒有 intro／quiz 兩段——本身就是一步一步走的畫面 */
+    React.createElement(LessonPlayer, {
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: leaveLesson,
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: nextInGroup ? onNextTask : lessonPractice || onNextTask
+    }) : selectedItem?.type === 'reading-skill' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ReadingSkillPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'reading-skill' && phase === 'intro' ? /*#__PURE__*/React.createElement(ReadingSkillIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'scale-line' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ScaleLinePlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'scale-line' && phase === 'intro' ? /*#__PURE__*/React.createElement(ScaleLineIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'def-match' && phase === 'quiz' ? /*#__PURE__*/React.createElement(DefMatchPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'def-match' && phase === 'intro' ? /*#__PURE__*/React.createElement(DefMatchIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'exam' ?
+    /*#__PURE__*/
+    /* 📄 v515：考卷沒有 intro —— 真的考試不會先給你一頁「準備好了嗎」。
+       開場的心情／目標那兩題就長在卷子最上面，跟學校的一模一樣。 */
+    React.createElement(ExamPlayer, {
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setSelectedItem(null),
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask
+    }) : selectedItem?.type === 'sentence-order' && phase === 'quiz' ? /*#__PURE__*/React.createElement(SentenceOrderPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'sentence-order' && phase === 'intro' ? /*#__PURE__*/React.createElement(SentenceOrderIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'word-sort' && phase === 'quiz' ? /*#__PURE__*/React.createElement(WordSortPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'word-sort' && phase === 'intro' ? /*#__PURE__*/React.createElement(WordSortIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'story-mountain' && phase === 'quiz' ? /*#__PURE__*/React.createElement(StoryMountainPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'story-mountain' && phase === 'intro' ? /*#__PURE__*/React.createElement(StoryMountainIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'essay' && phase === 'quiz' ? /*#__PURE__*/React.createElement(EssayPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'cloze' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ClozePlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'cloze' && phase === 'intro' ? /*#__PURE__*/React.createElement(ClozeIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'circle-answer' && phase === 'quiz' ? /*#__PURE__*/React.createElement(CircleAnswerPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'circle-answer' && phase === 'intro' ? /*#__PURE__*/React.createElement(CircleAnswerIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : selectedItem?.type === 'guided-reading' && phase === 'quiz' ? /*#__PURE__*/React.createElement(GuidedReadingPlayer, {
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask,
+      key: playerKey,
+      item: selectedItem,
+      progressKey: `${weekId}_${selectedItem.id}`,
+      onBack: () => setPhase('intro')
+    }) : selectedItem?.type === 'guided-reading' && phase === 'intro' ? /*#__PURE__*/React.createElement(GuidedReadingIntro, {
+      item: selectedItem,
+      onStart: () => setPhase('quiz'),
+      resumeAt: resumeFor(it => grTotalQ(it)),
+      onRestart: restartFresh,
+      catItems: items || [],
+      linkPool: weekAllItems || items || [],
+      blockedBy: fcGate,
+      onFlashcards: fi => {
+        setFlashItem(fi);
+        setPhase('flashcards');
+      }
+    }) : selectedItem?.type === 'essay' && phase === 'intro' ? /*#__PURE__*/React.createElement(EssayIntro, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      onStart: () => setPhase('quiz')
+    }) : phase === 'intro' ? /*#__PURE__*/React.createElement(QuizIntroScreen, {
+      item: selectedItem,
+      prog: qmProg[`${weekId}_${selectedItem.id}`],
+      cat: cat,
+      questions: getItemQuestions(selectedItem),
+      catItems: items || [],
+      linkPool: weekAllItems || items || [],
+      onFlashcards: fi => {
+        setFlashItem(fi);
+        setPhase('flashcards');
+      },
+      onStartQuiz: () => setPhase('quiz'),
+      resumeAt: (getResume(`${weekId}_${selectedItem.id}`, getItemQuestions(selectedItem).length) || {}).deckPos || null,
+      onRestart: restartFresh
+    }) : phase === 'flashcards' && flashItem ? /*#__PURE__*/React.createElement("div", {
+      className: "qm-fc-player-wrap"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-fc-player-bar"
     }, /*#__PURE__*/React.createElement("span", {
-      className: "qm-ugroup-chev"
-    }, openGroups[g.key] ? '▾' : '▸'), /*#__PURE__*/React.createElement("span", {
-      className: "qm-ugroup-name"
-    }, g.name), /*#__PURE__*/React.createElement("span", {
-      className: "qm-ugroup-count"
-    }, g.items.length)), editMode && onSaveGroupRes && /*#__PURE__*/React.createElement("button", {
-      className: "qm-ugroup-res",
-      title: "\u9019\u500B\u7FA4\u7D44\u7684\u53C3\u8003\u8CC7\u6599\uFF08\u5F71\u7247\uFF0F\u8AB2\u6587\uFF09",
-      onClick: e => {
-        e.stopPropagation();
-        setResEdit(g.name);
-      }
-    }, "\uD83D\uDCCE", (groupRes || {})[`${cat.id}::${g.name}`] ? /*#__PURE__*/React.createElement("i", null) : null), editMode && /*#__PURE__*/React.createElement("button", {
-      className: 'qm-ugroup-more' + (grpMenu === g.key ? ' on' : ''),
-      title: "\u6574\u7D44\u4E00\u8D77\u6539\uFF1A\u622A\u6B62\u65E5\u3001\u6CBF\u7528\u5230\u5176\u4ED6\u9031\u3001\u518D\u51FA\u4E00\u4EFD\u984C\u76EE",
-      onClick: e => {
-        e.stopPropagation();
-        setGrpMenu(k => k === g.key ? null : g.key);
-        setGrpDue('');
-      }
-    }, "\u22EF \u6574\u7D44"), editMode && onReorderItems && /*#__PURE__*/React.createElement("div", {
-      className: "qm-ugroup-move"
-    }, /*#__PURE__*/React.createElement("button", {
-      className: "qm-unit-move-btn",
-      title: "\u6574\u7D44\u5F80\u4E0A\u79FB",
-      onClick: e => {
-        e.stopPropagation();
-        moveGroup(gi, -1);
-      },
-      disabled: gi === 0
-    }, "\u25B2"), /*#__PURE__*/React.createElement("button", {
-      className: "qm-unit-move-btn",
-      title: "\u6574\u7D44\u5F80\u4E0B\u79FB",
-      onClick: e => {
-        e.stopPropagation();
-        moveGroup(gi, 1);
-      },
-      disabled: gi === grouped.length - 1
-    }, "\u25BC"))), editMode && grpMenu === g.key && /*#__PURE__*/React.createElement("div", {
-      className: "qm-grp-menu",
+      className: "qm-fc-player-title"
+    }, flashItem.title), /*#__PURE__*/React.createElement("button", {
+      className: "qm-fc-start-btn",
+      onClick: () => setPhase('quiz'),
+      disabled: !!fcGate && flashItem && fcGate.id === flashItem.id,
+      title: fcGate ? '完成「📖 學習」模式後就會解鎖' : undefined
+    }, !!fcGate && flashItem && fcGate.id === flashItem.id ? '🔒 完成「學習」模式後解鎖' : selectedItem?.type === 'guided-reading' ? '開始閱讀 →' : '開始測驗 →')), /*#__PURE__*/React.createElement(window.FlashcardPlayer, {
+      item: flashItem,
+      onComplete: () => setPhase('quiz'),
+      onModeDone: m => markFlashcardModeLocal(`${weekId}_${flashItem.id}`, m)
+    })) : /*#__PURE__*/React.createElement(QuizModePlayer, {
+      key: playerKey,
+      cat: cat,
+      item: selectedItem,
+      questions: getItemQuestions(selectedItem),
+      progressKey: `${weekId}_${selectedItem.id}`,
+      weekId: weekId,
+      allQuizItems: weekQuizItems || quizItems,
+      onBack: () => setPhase('intro'),
+      onQuizDone: () => setProgVersion(v => v + 1),
+      onBackToTasks: onBackToTasksShared,
+      onNextTask: onNextTask
+    }))), resView && (groupRes || {})[`${cat.id}::${resView}`] && /*#__PURE__*/React.createElement(GroupResViewer, {
+      name: resView,
+      res: groupRes[`${cat.id}::${resView}`],
+      onClose: () => setResView(null)
+    }), resEdit && /*#__PURE__*/React.createElement(GroupResEditor, {
+      name: resEdit,
+      res: (groupRes || {})[`${cat.id}::${resEdit}`] || {},
+      weekId: weekId,
+      onSave: patch => onSaveGroupRes && onSaveGroupRes(resEdit, patch),
+      onClose: () => setResEdit(null)
+    }), assignItem && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-overlay",
+      onClick: () => setAssignItem(null)
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-modal",
       onClick: e => e.stopPropagation()
     }, /*#__PURE__*/React.createElement("div", {
-      className: "qm-grp-menu-row"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "qm-grp-menu-lab"
-    }, "\uD83D\uDCCC \u9019\u4E00\u7D44 ", g.items.length, " \u500B\u55AE\u5143\u7684\u622A\u6B62\u65E5"), /*#__PURE__*/React.createElement("input", {
+      className: "qm-copy-head"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-title"
+    }, "\u6307\u6D3E\u7D66\u54EA\u4E9B\u5B78\u751F"), /*#__PURE__*/React.createElement("button", {
+      className: "qm-copy-x",
+      onClick: () => setAssignItem(null),
+      "aria-label": "\u95DC\u9589"
+    }, /*#__PURE__*/React.createElement(window.Icon, {
+      name: "close",
+      size: 16
+    }))), /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-sub"
+    }, "\u52FE\u9078\u5F8C\uFF0C\u300C", assignItem.title, "\u300D\u5C31\u6703\u51FA\u73FE\u5728\u90A3\u4F4D\u5B78\u751F\u7684\u6E05\u55AE\u8207\u7BE9\u9078\u5E95\u4E0B\u3002", /*#__PURE__*/React.createElement("b", null, "\u4E0D\u7528\u8A2D\u6210\u4F5C\u696D\u4E5F\u53EF\u4EE5"), "\u2014\u2014\u8981\u7576\u4F5C\u696D\u518D\u53E6\u5916\u8A2D\u622A\u6B62\u65E5\u3002"), /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-list"
+    }, assignRoster.filter(s => s.active !== false).length === 0 ? /*#__PURE__*/React.createElement("div", {
+      className: "qm-unit-empty"
+    }, "\u540D\u55AE\u662F\u7A7A\u7684\u2014\u2014\u5148\u5230\u5F8C\u53F0\u300C\u5B78\u751F\u540D\u55AE\u300D\u65B0\u589E\u3002") : assignRoster.filter(s => s.active !== false).map(s => {
+      var email = String(s.email || '').toLowerCase();
+      var on = (assignedOf.get(assignItem.id) || new Set()).has(email);
+      return /*#__PURE__*/React.createElement("button", {
+        key: email,
+        type: "button",
+        disabled: assignBusy,
+        className: 'qm-copy-wk' + (on ? ' on' : ''),
+        onClick: () => toggleAssign(assignItem, s)
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-check"
+      }, on ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-info"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-label"
+      }, s.name || email), s.grade ? /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-sub"
+      }, String(s.grade).toUpperCase()) : null));
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-actions"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "qm-copy-go",
+      onClick: () => setAssignItem(null)
+    }, "\u5B8C\u6210")))), document.body), copyItem && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-overlay",
+      onClick: () => setCopyItem(null)
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-modal",
+      onClick: e => e.stopPropagation()
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-head"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-title"
+    }, "\u6CBF\u7528\u5230\u5176\u4ED6\u9031"), /*#__PURE__*/React.createElement("button", {
+      className: "qm-copy-x",
+      onClick: () => setCopyItem(null),
+      "aria-label": "\u95DC\u9589"
+    }, /*#__PURE__*/React.createElement(window.Icon, {
+      name: "close",
+      size: 16
+    }))), /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-sub"
+    }, copyItem.__group ? copyMove ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), /*#__PURE__*/React.createElement("b", null, "\u642C"), "\u5230\u4F60\u9078\u7684\u90A3\u4E00\u9031\u2014\u2014", /*#__PURE__*/React.createElement("b", null, "\u9019\u4E00\u9031\u5C31\u4E0D\u7559\u4E86"), "\u3002\u5B78\u751F\u505A\u904E\u7684\u7D00\u9304\u6703\u7559\u8457\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), "\u6574\u5305\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\uFF08\u9019\u4E00\u9031\u7167\u6A23\u7559\u8457\uFF09\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.title, "\u300D\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\u3002"), /*#__PURE__*/React.createElement("b", null, "\u5404\u9031\u7368\u7ACB"), "\u2014\u2014\u54EA\u4E00\u9031\u60F3\u5FAE\u8ABF\u5C31\u6539\u54EA\u9031\uFF0C\u6210\u7E3E\u4E5F\u5206\u958B\u7B97\u3002"), copyItem.__group && /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-mode"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'qm-copy-mode-b' + (!copyMove ? ' on' : ''),
+      onClick: () => setCopyMove(false)
+    }, "\uD83D\uDCC4 \u6CBF\u7528\u4E00\u4EFD\u904E\u53BB"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'qm-copy-mode-b' + (copyMove ? ' on' : ''),
+      onClick: () => {
+        setCopyMove(true);
+        setCopySel(x => x.slice(-1));
+      }
+    }, "\uD83D\uDCE6 \u642C\u904E\u53BB\uFF08\u51FA\u932F\u9031\u4E86\uFF09")), copyItem.__group && !copyMove && /*#__PURE__*/React.createElement("label", {
+      className: "qm-copy-due"
+    }, /*#__PURE__*/React.createElement("span", null, "\u5230\u4E86\u90A3\u4E00\u9031\u4E5F\u76F4\u63A5\u8A2D\u6210\u4F5C\u696D\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
       type: "date",
-      className: "qm-grp-date",
       value: grpDue,
       onChange: e => setGrpDue(e.target.value)
-    }), /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-go",
-      disabled: !grpDue,
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-list"
+    }, (weekChoices || []).map(wc => {
+      var on = copySel.includes(wc.id);
+      return /*#__PURE__*/React.createElement("button", {
+        key: wc.id,
+        type: "button",
+        className: 'qm-copy-wk' + (on ? ' on' : ''),
+        onClick: () => setCopySel(s => on ? s.filter(x => x !== wc.id) : copyMove ? [wc.id] : [...s, wc.id])
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-check"
+      }, on ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-info"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-label"
+      }, wc.label), wc.sub ? /*#__PURE__*/React.createElement("span", {
+        className: "qm-copy-wk-sub"
+      }, wc.sub) : null));
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "qm-copy-actions"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "qm-copy-cancel",
       onClick: () => {
-        onSetHomeworkMany(g.items.map(it => it.id), {
-          dueDate: grpDue
-        });
-        setGrpMenu(null);
+        setCopyItem(null);
+        setCopyMove(false);
       }
-    }, "\u6574\u7D44\u8A2D\u70BA\u4F5C\u696D"), /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-ghost",
+    }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
+      className: "qm-copy-go",
+      disabled: !copySel.length,
       onClick: () => {
-        onSetHomeworkMany(g.items.map(it => it.id), null);
-        setGrpMenu(null);
+        if (copyItem.__group) {
+          if (copyMove && !confirm(`把「${copyItem.name}」整組 ${copyItem.items.length} 個單元搬過去？\n\n這一週就不會再有這一組了。`)) return;
+          onCopyGroupToWeeks(copyItem.items, copySel, copyMove ? '' : grpDue || '', copyMove);
+        } else onCopyToWeeks(copyItem, copySel);
+        setCopyItem(null);
+        setGrpDue('');
+        setCopyMove(false);
       }
-    }, "\u6574\u7D44\u53D6\u6D88\u4F5C\u696D")), /*#__PURE__*/React.createElement("div", {
-      className: "qm-grp-menu-row"
-    }, onRenameGroup && /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-ghost",
-      onClick: () => {
-        var b = prompt(`這一組（${g.items.length} 個單元）要改叫什麼？`, g.name);
-        if (b == null) return;
-        if (!String(b).trim()) {
-          alert('名字不能是空的。');
-          return;
-        }
-        setGrpMenu(null);
-        onRenameGroup(g.name, String(b).trim());
-      },
-      title: "\u6539\u9019\u4E00\u7D44\u7684\u540D\u5B57\u2014\u2014\u5E95\u4E0B\u6BCF\u500B\u55AE\u5143\u7684\u6A19\u984C\u4E5F\u6703\u8DDF\u8457\u6539"
-    }, "\u270F\uFE0F \u6539\u540D\u5B57\u2026"), onMoveGroupCat && (allCategories || []).filter(c => c.id !== cat.id).length > 0 && /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-ghost",
-      onClick: () => setMoveCatFor(moveCatFor === g.key ? null : g.key),
-      title: "\u628A\u9019\u4E00\u7D44\u6574\u500B\u642C\u5230\u5225\u7684\u985E\u5225\uFF08\u4F8B\u5982\u5916\u5E2B\u55AE\u5B57 \u2192 \u4E2D\u5E2B\u55AE\u5B57\uFF09\uFF1B\u505A\u904E\u7684\u7D00\u9304\u3001\u4F5C\u696D\u65E5\u671F\u90FD\u6703\u8DDF\u8457"
-    }, "\uD83D\uDD00 \u79FB\u5230\u5176\u4ED6\u985E\u5225\u2026"), onCopyGroupToWeeks && (weekChoices || []).length > 0 && /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-ghost",
-      onClick: () => {
-        setCopyItem({
-          __group: true,
-          name: g.name,
-          items: g.items
-        });
-        setCopySel([]);
-        setGrpMenu(null);
-      }
-    }, "\uD83D\uDCC4 \u6574\u7D44\u6CBF\u7528\u5230\u5176\u4ED6\u9031\u2026"), moveCatFor === g.key && /*#__PURE__*/React.createElement("div", {
-      className: "qm-grp-movecat"
-    }, /*#__PURE__*/React.createElement("span", null, "\u642C\u5230\u54EA\u4E00\u985E\uFF1F"), (allCategories || []).filter(c => c.id !== cat.id).map(c => /*#__PURE__*/React.createElement("button", {
-      key: c.id,
-      className: "qm-grp-ghost",
-      onClick: () => {
-        if (!confirm(`把「${g.name}」整組 ${g.items.length} 個單元，從「${cat.titleZh || cat.title}」搬到「${c.titleZh || c.title}」？\n\n（內容、做過的紀錄、作業日期都不會變）`)) return;
-        setMoveCatFor(null);
-        setGrpMenu(null);
-        onMoveGroupCat(cat.id, g.name, g.items.map(it => it.id), c.id);
-      }
-    }, c.titleZh || c.title))), onRegenGroup && /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-ghost",
-      onClick: () => {
-        setGrpMenu(null);
-        onRegenGroup(cat.id, g.name, g.items);
-      },
-      title: "\u7528\u540C\u4E00\u4EFD\u8A2D\u5B9A\u518D\u51FA\u4E00\u4EFD\u65B0\u984C\u76EE\uFF0C\u76F4\u63A5\u52A0\u9032\u9019\u4E00\u7D44\uFF08\u4E0D\u6703\u8B8A\u6210\u53E6\u4E00\u7D44\uFF09"
-    }, "\u2728 \u5728\u9019\u4E00\u7D44\u518D\u51FA\u4E00\u4EFD\u984C\u76EE"), onReviewGroup && (window.reviewWordsOf && window.reviewWordsOf(g.items).length >= 2 || window.reviewGrammarOf && window.reviewGrammarOf(g.items)) && /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-ghost",
-      onClick: () => {
-        setGrpMenu(null);
-        onReviewGroup(cat.id, g.name, g.items);
-      },
-      title: "\u7528\u540C\u4E00\u6279\u55AE\u5B57\uFF0F\u540C\u4E00\u500B\u6587\u6CD5\u91CD\u9EDE\u91CD\u51FA\u4E00\u4EFD\u4E0D\u4E00\u6A23\u7684\u984C\u76EE\uFF0C\u6392\u5230\u4E4B\u5F8C\u7684\u67D0\u4E00\u9031\u7576\u8907\u7FD2"
-    }, "\uD83D\uDD01 \u6392\u4E00\u4EFD\u8907\u7FD2\u5230\u5225\u9031\u2026"), onDeleteGroup && /*#__PURE__*/React.createElement("button", {
-      className: "qm-grp-ghost danger",
-      onClick: () => {
-        if (!confirm(`刪掉「${g.name}」整組 ${g.items.length} 個單元？\n\n學生做過的紀錄會留著，但這些單元會從這一週消失，而且救不回來。`)) return;
-        setGrpMenu(null);
-        onDeleteGroup(g.name, g.items);
-      },
-      title: "\u628A\u9019\u4E00\u7D44\u6240\u6709\u55AE\u5143\u5F9E\u9019\u4E00\u9031\u522A\u6389"
-    }, "\uD83D\uDDD1 \u6574\u7D44\u522A\u6389"))), openGroups[g.key] && (groupRes || {})[`${cat.id}::${g.name}`] ? /*#__PURE__*/React.createElement("button", {
-      className: "qm-gres-card",
-      onClick: () => setResView(g.name)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "qm-gres-ic"
-    }, groupRes[`${cat.id}::${g.name}`].yt ? '📺' : '📄'), /*#__PURE__*/React.createElement("span", {
-      className: "qm-gres-tx"
-    }, /*#__PURE__*/React.createElement("b", null, "\u53C3\u8003\u8CC7\u6599"), /*#__PURE__*/React.createElement("span", null, [groupRes[`${cat.id}::${g.name}`].yt ? '影片' : null, groupRes[`${cat.id}::${g.name}`].fileUrl ? '課文檔案' : null, groupRes[`${cat.id}::${g.name}`].note ? '老師的話' : null].filter(Boolean).join(' · ') || '點開來看')), /*#__PURE__*/React.createElement("span", {
-      className: "qm-gres-go"
-    }, "\u2192")) : null, openGroups[g.key] ? (() => {
-      var rows = editMode ? g.items : [...g.items].sort((a, b) => qmItemRank(a) - qmItemRank(b));
-      /* ⚠ 編輯模式維持**攤平**：老師要在這裡上下移、刪單一個單元，
-         多一層收合只會擋路（而且他本來就是來處理個別單元的）。 */
-      if (editMode) return rows.map((it, ii, arr) => renderUnitRow(it, g.name, {
-        list: arr,
-        idx: ii
-      }));
-      return qmSubGroups(rows, g.name).map((sub, si) => {
-        if (!sub.base || sub.items.length < 2) return sub.items.map(it => renderUnitRow(it, g.name, null));
-        var sk = `${g.key}::${sub.base}`;
-        /* 正在做的那一份在裡面就自動打開——不要讓他點進去之後找不到自己在哪 */
-        var hasSel = sub.items.some(it => selectedItem && selectedItem.id === it.id);
-        /* 🔴 v546（Alan：「按下其中一個練習就無法收合了」）
-           本來寫 `openSubs[sk] || hasSel`：使用者按收合寫進去的 false，
-           被後面的「正在做的那份在裡面就強制打開」蓋掉——所以一點進練習就再也收不起來。
-           ⭐ 使用者**明確按過**的永遠贏；沒按過（undefined）才看 hasSel。 */
-        var open = openSubs[sk] !== undefined ? openSubs[sk] : hasSel;
-        var done = sub.items.filter(it => (qmProg[`${weekId}_${it.id}`] || {}).done).length;
-        /* 整組同一個截止日才顯示一次；不同就讓每一份自己顯示 */
-        var dues = [...new Set(sub.items.map(it => ((homework || {})[it.id] || {}).dueDate).filter(Boolean))];
-        return /*#__PURE__*/React.createElement("div", {
-          className: 'qm-sub' + (open ? ' open' : ''),
-          key: 'sub' + si
-        }, /*#__PURE__*/React.createElement("button", {
-          className: "qm-sub-head",
-          onClick: () => setOpenSubs(x => ({
-            ...x,
-            [sk]: !open
-          }))
-        }, /*#__PURE__*/React.createElement("span", {
-          className: "qm-sub-chev"
-        }, open ? '▾' : '▸'), /*#__PURE__*/React.createElement("span", {
-          className: "qm-sub-name"
-        }, sub.base), /*#__PURE__*/React.createElement("span", {
-          className: "qm-sub-n"
-        }, sub.items.length, " \u4EFD"), dues.length === 1 && /*#__PURE__*/React.createElement("span", {
-          className: "qm-sub-due"
-        }, "\uD83D\uDCCC ", qmDueText(dues[0])), /*#__PURE__*/React.createElement("span", {
-          className: 'qm-sub-done' + (done === sub.items.length ? ' all' : '')
-        }, done === sub.items.length ? '✓ 做完了' : `${done}/${sub.items.length}`)), open && /*#__PURE__*/React.createElement("div", {
-          className: "qm-sub-rows"
-        }, sub.items.map(it => renderUnitRow(it, g.name, null))));
-      });
-    })() : null) : renderUnitRow(g.single));
-  })())), /*#__PURE__*/React.createElement("div", {
-    className: "qm-quiz-area"
-  }, selectedItem && !editMode && /*#__PURE__*/React.createElement(window.FocusBtn, null), selectedItem && !editMode && phase === 'intro' && QM_TYPE_ZH[selectedItem.type] && /*#__PURE__*/React.createElement("div", {
-    className: "qm-type-chip"
-  }, QM_TYPE_ICO[selectedItem.type] || '', " ", QM_TYPE_ZH[selectedItem.type]), /*#__PURE__*/React.createElement("div", {
-    key: quizSwapKey,
-    className: "qm-quiz-swap"
-  }, selectedItem && lessonGate ? /*#__PURE__*/React.createElement("div", {
-    className: "qm-intro gnl-gate"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-intro-icon"
-  }, "\uD83D\uDD12"), /*#__PURE__*/React.createElement("div", {
-    className: "qm-intro-title"
-  }, selectedItem.title), /*#__PURE__*/React.createElement("div", {
-    className: "gnl-gate-msg"
-  }, "\u5148\u5B8C\u6210\u300C", /*#__PURE__*/React.createElement("b", null, lessonGate.title), "\u300D\uFF0C\u5B78\u6703\u4E86\u624D\u80FD\u958B\u59CB\u7DF4\u7FD2\u5594\uFF01"), /*#__PURE__*/React.createElement("div", {
-    className: "qm-intro-btns"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "qm-btn primary",
-    onClick: () => selectItem(lessonGate)
-  }, "\uD83D\uDCD8 \u53BB\u5B78\u4E00\u4E0B \u2192"))) : !selectedItem ? /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder-icon"
-  }, "\uD83D\uDC48"), /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder-msg"
-  }, "Select a unit to start"), /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder-sub"
-  }, "\u9078\u64C7\u4E00\u500B\u55AE\u5143\u958B\u59CB\u7DF4\u7FD2")) : selectedItem && editMode && getItemQuestions(selectedItem).length === 0 ? /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder-icon"
-  }, "\uD83D\uDCDD"), /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder-msg"
-  }, selectedItem.title), /*#__PURE__*/React.createElement("div", {
-    className: "qm-placeholder-sub"
-  }, "Type: ", selectedItem.type, " \xB7 No quiz questions yet"), /*#__PURE__*/React.createElement("button", {
-    className: "qm-btn secondary",
-    style: {
-      marginTop: '16px'
-    },
-    onClick: () => onEditItem(selectedItem)
-  }, "\u270E Edit this item")) : selectedItem?.type === 'flashcard' && phase === 'intro' ? /*#__PURE__*/React.createElement(FlashcardStandaloneIntro, {
-    item: selectedItem,
-    cat: cat,
-    done: (() => {
-      var p = qmProg[`${weekId}_${selectedItem.id}`];
-      return !!(p && p.done);
-    })(),
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'flashcard' ? /*#__PURE__*/React.createElement(FlashcardStandalone, {
-    key: quizSwapKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`
-    /* v459（Alan：「有學生反應補交作業不會顯示已完成並且消掉」）：
-       單字卡本來只從 localStorage 讀「學習／測驗做過沒」，
-       所以換一台裝置（學校 iPad ↔ 家裡）就全部歸零、「完成練習」一直鎖著
-       ——學生做完了卻永遠按不下去，看起來就是「作業不會消掉」。
-       qmProg 是已經把雲端併進來的那一份，改用它才跨裝置。 */,
-    cloudModes: ((qmProg || {})[`${weekId}_${selectedItem.id}`] || {}).modes || null,
-    isHomework: !editMode && !!(homework || {})[selectedItem.id],
-    onDone: goTasks => {
-      setProgVersion(v => v + 1);
-      if (goTasks) onBack();else setPhase('intro');
-    }
-  }) : selectedItem?.type === 'spelling' && phase === 'quiz' ? /*#__PURE__*/React.createElement(SpellingPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'spelling' && phase === 'intro' ? /*#__PURE__*/React.createElement(SpellingIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-    /* v442（Alan）：聽寫不給「繼續上一次」——跳出去查答案再回來就沒意義了 */,
-    resumeAt: null,
-    onRestart: null
-  }) : selectedItem?.type === 'upload' ?
-  /*#__PURE__*/
-  /* v263: 上傳作業——單一畫面（說明＋拍照上傳＋已交/批改狀態），不分 intro/quiz */
-  React.createElement(UploadHomeworkPlayer, {
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: onBack
-  }) : selectedItem?.type === 'type-answer' && phase === 'quiz' ? /*#__PURE__*/React.createElement(TypeAnswerPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'type-answer' && phase === 'intro' ? /*#__PURE__*/React.createElement(TypeAnswerIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz'),
-    resumeAt: resumeFor(it => (it.pairs || []).length),
-    onRestart: restartFresh
-  }) : selectedItem?.type === 'writing-practice' && phase === 'quiz' ? /*#__PURE__*/React.createElement(WritingPracticePlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    item: selectedItem,
-    catItems: items || [],
-    linkPool: weekAllItems || items || [],
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'writing-practice' && phase === 'intro' ? /*#__PURE__*/React.createElement(WritingPracticeIntro, {
-    item: selectedItem,
-    catItems: items || [],
-    linkPool: weekAllItems || items || [],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'short-answer' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ShortAnswerPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'short-answer' && phase === 'intro' ? /*#__PURE__*/React.createElement(ShortAnswerIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'syllable-div' && phase === 'quiz' ? /*#__PURE__*/React.createElement(SyllableDivPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'syllable-div' && phase === 'intro' ? /*#__PURE__*/React.createElement(SyllableDivIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz'),
-    resumeAt: resumeFor(it => (it.sdWords || []).length),
-    onRestart: restartFresh
-  }) : selectedItem?.type === 'lesson' ?
-  /*#__PURE__*/
-  /* v383: 教學卡沒有 intro／quiz 兩段——本身就是一步一步走的畫面 */
-  React.createElement(LessonPlayer, {
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: leaveLesson,
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: nextInGroup ? onNextTask : lessonPractice || onNextTask
-  }) : selectedItem?.type === 'reading-skill' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ReadingSkillPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'reading-skill' && phase === 'intro' ? /*#__PURE__*/React.createElement(ReadingSkillIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'scale-line' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ScaleLinePlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'scale-line' && phase === 'intro' ? /*#__PURE__*/React.createElement(ScaleLineIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'def-match' && phase === 'quiz' ? /*#__PURE__*/React.createElement(DefMatchPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'def-match' && phase === 'intro' ? /*#__PURE__*/React.createElement(DefMatchIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'exam' ?
-  /*#__PURE__*/
-  /* 📄 v515：考卷沒有 intro —— 真的考試不會先給你一頁「準備好了嗎」。
-     開場的心情／目標那兩題就長在卷子最上面，跟學校的一模一樣。 */
-  React.createElement(ExamPlayer, {
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setSelectedItem(null),
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask
-  }) : selectedItem?.type === 'sentence-order' && phase === 'quiz' ? /*#__PURE__*/React.createElement(SentenceOrderPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'sentence-order' && phase === 'intro' ? /*#__PURE__*/React.createElement(SentenceOrderIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'word-sort' && phase === 'quiz' ? /*#__PURE__*/React.createElement(WordSortPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'word-sort' && phase === 'intro' ? /*#__PURE__*/React.createElement(WordSortIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'story-mountain' && phase === 'quiz' ? /*#__PURE__*/React.createElement(StoryMountainPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'story-mountain' && phase === 'intro' ? /*#__PURE__*/React.createElement(StoryMountainIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'essay' && phase === 'quiz' ? /*#__PURE__*/React.createElement(EssayPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'cloze' && phase === 'quiz' ? /*#__PURE__*/React.createElement(ClozePlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'cloze' && phase === 'intro' ? /*#__PURE__*/React.createElement(ClozeIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'circle-answer' && phase === 'quiz' ? /*#__PURE__*/React.createElement(CircleAnswerPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'circle-answer' && phase === 'intro' ? /*#__PURE__*/React.createElement(CircleAnswerIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : selectedItem?.type === 'guided-reading' && phase === 'quiz' ? /*#__PURE__*/React.createElement(GuidedReadingPlayer, {
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask,
-    key: playerKey,
-    item: selectedItem,
-    progressKey: `${weekId}_${selectedItem.id}`,
-    onBack: () => setPhase('intro')
-  }) : selectedItem?.type === 'guided-reading' && phase === 'intro' ? /*#__PURE__*/React.createElement(GuidedReadingIntro, {
-    item: selectedItem,
-    onStart: () => setPhase('quiz'),
-    resumeAt: resumeFor(it => grTotalQ(it)),
-    onRestart: restartFresh,
-    catItems: items || [],
-    linkPool: weekAllItems || items || [],
-    blockedBy: fcGate,
-    onFlashcards: fi => {
-      setFlashItem(fi);
-      setPhase('flashcards');
-    }
-  }) : selectedItem?.type === 'essay' && phase === 'intro' ? /*#__PURE__*/React.createElement(EssayIntro, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    onStart: () => setPhase('quiz')
-  }) : phase === 'intro' ? /*#__PURE__*/React.createElement(QuizIntroScreen, {
-    item: selectedItem,
-    prog: qmProg[`${weekId}_${selectedItem.id}`],
-    cat: cat,
-    questions: getItemQuestions(selectedItem),
-    catItems: items || [],
-    linkPool: weekAllItems || items || [],
-    onFlashcards: fi => {
-      setFlashItem(fi);
-      setPhase('flashcards');
-    },
-    onStartQuiz: () => setPhase('quiz'),
-    resumeAt: (getResume(`${weekId}_${selectedItem.id}`, getItemQuestions(selectedItem).length) || {}).deckPos || null,
-    onRestart: restartFresh
-  }) : phase === 'flashcards' && flashItem ? /*#__PURE__*/React.createElement("div", {
-    className: "qm-fc-player-wrap"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-fc-player-bar"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "qm-fc-player-title"
-  }, flashItem.title), /*#__PURE__*/React.createElement("button", {
-    className: "qm-fc-start-btn",
-    onClick: () => setPhase('quiz'),
-    disabled: !!fcGate && flashItem && fcGate.id === flashItem.id,
-    title: fcGate ? '完成「📖 學習」模式後就會解鎖' : undefined
-  }, !!fcGate && flashItem && fcGate.id === flashItem.id ? '🔒 完成「學習」模式後解鎖' : selectedItem?.type === 'guided-reading' ? '開始閱讀 →' : '開始測驗 →')), /*#__PURE__*/React.createElement(window.FlashcardPlayer, {
-    item: flashItem,
-    onComplete: () => setPhase('quiz'),
-    onModeDone: m => markFlashcardModeLocal(`${weekId}_${flashItem.id}`, m)
-  })) : /*#__PURE__*/React.createElement(QuizModePlayer, {
-    key: playerKey,
-    cat: cat,
-    item: selectedItem,
-    questions: getItemQuestions(selectedItem),
-    progressKey: `${weekId}_${selectedItem.id}`,
-    weekId: weekId,
-    allQuizItems: weekQuizItems || quizItems,
-    onBack: () => setPhase('intro'),
-    onQuizDone: () => setProgVersion(v => v + 1),
-    onBackToTasks: onBackToTasksShared,
-    onNextTask: onNextTask
-  }))), resView && (groupRes || {})[`${cat.id}::${resView}`] && /*#__PURE__*/React.createElement(GroupResViewer, {
-    name: resView,
-    res: groupRes[`${cat.id}::${resView}`],
-    onClose: () => setResView(null)
-  }), resEdit && /*#__PURE__*/React.createElement(GroupResEditor, {
-    name: resEdit,
-    res: (groupRes || {})[`${cat.id}::${resEdit}`] || {},
-    weekId: weekId,
-    onSave: patch => onSaveGroupRes && onSaveGroupRes(resEdit, patch),
-    onClose: () => setResEdit(null)
-  }), assignItem && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-overlay",
-    onClick: () => setAssignItem(null)
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-modal",
-    onClick: e => e.stopPropagation()
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-head"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-title"
-  }, "\u6307\u6D3E\u7D66\u54EA\u4E9B\u5B78\u751F"), /*#__PURE__*/React.createElement("button", {
-    className: "qm-copy-x",
-    onClick: () => setAssignItem(null),
-    "aria-label": "\u95DC\u9589"
-  }, /*#__PURE__*/React.createElement(window.Icon, {
-    name: "close",
-    size: 16
-  }))), /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-sub"
-  }, "\u52FE\u9078\u5F8C\uFF0C\u300C", assignItem.title, "\u300D\u5C31\u6703\u51FA\u73FE\u5728\u90A3\u4F4D\u5B78\u751F\u7684\u6E05\u55AE\u8207\u7BE9\u9078\u5E95\u4E0B\u3002", /*#__PURE__*/React.createElement("b", null, "\u4E0D\u7528\u8A2D\u6210\u4F5C\u696D\u4E5F\u53EF\u4EE5"), "\u2014\u2014\u8981\u7576\u4F5C\u696D\u518D\u53E6\u5916\u8A2D\u622A\u6B62\u65E5\u3002"), /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-list"
-  }, assignRoster.filter(s => s.active !== false).length === 0 ? /*#__PURE__*/React.createElement("div", {
-    className: "qm-unit-empty"
-  }, "\u540D\u55AE\u662F\u7A7A\u7684\u2014\u2014\u5148\u5230\u5F8C\u53F0\u300C\u5B78\u751F\u540D\u55AE\u300D\u65B0\u589E\u3002") : assignRoster.filter(s => s.active !== false).map(s => {
-    var email = String(s.email || '').toLowerCase();
-    var on = (assignedOf.get(assignItem.id) || new Set()).has(email);
-    return /*#__PURE__*/React.createElement("button", {
-      key: email,
-      type: "button",
-      disabled: assignBusy,
-      className: 'qm-copy-wk' + (on ? ' on' : ''),
-      onClick: () => toggleAssign(assignItem, s)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-check"
-    }, on ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-info"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-label"
-    }, s.name || email), s.grade ? /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-sub"
-    }, String(s.grade).toUpperCase()) : null));
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-actions"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "qm-copy-go",
-    onClick: () => setAssignItem(null)
-  }, "\u5B8C\u6210")))), document.body), copyItem && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-overlay",
-    onClick: () => setCopyItem(null)
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-modal",
-    onClick: e => e.stopPropagation()
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-head"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-title"
-  }, "\u6CBF\u7528\u5230\u5176\u4ED6\u9031"), /*#__PURE__*/React.createElement("button", {
-    className: "qm-copy-x",
-    onClick: () => setCopyItem(null),
-    "aria-label": "\u95DC\u9589"
-  }, /*#__PURE__*/React.createElement(window.Icon, {
-    name: "close",
-    size: 16
-  }))), /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-sub"
-  }, copyItem.__group ? copyMove ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), /*#__PURE__*/React.createElement("b", null, "\u642C"), "\u5230\u4F60\u9078\u7684\u90A3\u4E00\u9031\u2014\u2014", /*#__PURE__*/React.createElement("b", null, "\u9019\u4E00\u9031\u5C31\u4E0D\u7559\u4E86"), "\u3002\u5B78\u751F\u505A\u904E\u7684\u7D00\u9304\u6703\u7559\u8457\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), "\u6574\u5305\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\uFF08\u9019\u4E00\u9031\u7167\u6A23\u7559\u8457\uFF09\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.title, "\u300D\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\u3002"), /*#__PURE__*/React.createElement("b", null, "\u5404\u9031\u7368\u7ACB"), "\u2014\u2014\u54EA\u4E00\u9031\u60F3\u5FAE\u8ABF\u5C31\u6539\u54EA\u9031\uFF0C\u6210\u7E3E\u4E5F\u5206\u958B\u7B97\u3002"), copyItem.__group && /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-mode"
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: 'qm-copy-mode-b' + (!copyMove ? ' on' : ''),
-    onClick: () => setCopyMove(false)
-  }, "\uD83D\uDCC4 \u6CBF\u7528\u4E00\u4EFD\u904E\u53BB"), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: 'qm-copy-mode-b' + (copyMove ? ' on' : ''),
-    onClick: () => {
-      setCopyMove(true);
-      setCopySel(x => x.slice(-1));
-    }
-  }, "\uD83D\uDCE6 \u642C\u904E\u53BB\uFF08\u51FA\u932F\u9031\u4E86\uFF09")), copyItem.__group && !copyMove && /*#__PURE__*/React.createElement("label", {
-    className: "qm-copy-due"
-  }, /*#__PURE__*/React.createElement("span", null, "\u5230\u4E86\u90A3\u4E00\u9031\u4E5F\u76F4\u63A5\u8A2D\u6210\u4F5C\u696D\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
-    type: "date",
-    value: grpDue,
-    onChange: e => setGrpDue(e.target.value)
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-list"
-  }, (weekChoices || []).map(wc => {
-    var on = copySel.includes(wc.id);
-    return /*#__PURE__*/React.createElement("button", {
-      key: wc.id,
-      type: "button",
-      className: 'qm-copy-wk' + (on ? ' on' : ''),
-      onClick: () => setCopySel(s => on ? s.filter(x => x !== wc.id) : copyMove ? [wc.id] : [...s, wc.id])
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-check"
-    }, on ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-info"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-label"
-    }, wc.label), wc.sub ? /*#__PURE__*/React.createElement("span", {
-      className: "qm-copy-wk-sub"
-    }, wc.sub) : null));
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "qm-copy-actions"
-  }, /*#__PURE__*/React.createElement("button", {
-    className: "qm-copy-cancel",
-    onClick: () => {
-      setCopyItem(null);
-      setCopyMove(false);
-    }
-  }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
-    className: "qm-copy-go",
-    disabled: !copySel.length,
-    onClick: () => {
-      if (copyItem.__group) {
-        if (copyMove && !confirm(`把「${copyItem.name}」整組 ${copyItem.items.length} 個單元搬過去？\n\n這一週就不會再有這一組了。`)) return;
-        onCopyGroupToWeeks(copyItem.items, copySel, copyMove ? '' : grpDue || '', copyMove);
-      } else onCopyToWeeks(copyItem, copySel);
-      setCopyItem(null);
-      setGrpDue('');
-      setCopyMove(false);
-    }
-  }, copyMove ? '搬過去 →' : `沿用到 ${copySel.length || ''} 週`)))), document.body));
+    }, copyMove ? '搬過去 →' : `沿用到 ${copySel.length || ''} 週`)))), document.body))
+  );
 }
 
 /* ══════════════════════════════════════════════════════

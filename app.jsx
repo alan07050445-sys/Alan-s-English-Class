@@ -2516,6 +2516,9 @@ function App() {
     /* ⚠ _warn 是給聊天室畫面看的校稿提醒，不可以跟著寫進課程資料。 */
     const items = (list || []).filter(Boolean).map(({ _warn, ...it }) => it);
     if (!items.length) { showToast('沒有東西可以存'); return false; }
+    /* v765：蓋上作者（跟閱讀出題一樣）——沒蓋的話「我的單元」看不到自己剛拍的考卷 */
+    const me = (user && user.email || '').toLowerCase();
+    if (me) items.forEach(it => { if (!it.owner) it.owner = me; });
     const w = JSON.parse(JSON.stringify(weeksRef.current));
     if (!w[weekId]) { showToast('請先選一個週次'); return false; }
     if (!w[weekId].items) w[weekId].items = {};

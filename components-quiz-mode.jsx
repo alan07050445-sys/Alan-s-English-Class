@@ -1287,7 +1287,9 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
   }, [initialItemId]);
 
   return (
-    <div className={`qm-cat-view qm-cat-enter${reviewRun && !editMode ? ' qm-rv-on' : ''}${hasSelection ? ' has-selection' : ''}${sidebarHidden ? ' sidebar-hidden' : ''}`}>
+    /* v765：編輯模式一定要看得到單元列表。iPad 橫式預設收合，而「展開」鈕編輯模式不顯示
+       → 老師打開分類只看到「Select a unit to start」，單元改不了也刪不掉。 */
+    <div className={`qm-cat-view qm-cat-enter${reviewRun && !editMode ? ' qm-rv-on' : ''}${hasSelection ? ' has-selection' : ''}${sidebarHidden && !editMode ? ' sidebar-hidden' : ''}`}>
 
       {/* v298: 側欄收合時浮出「展開單元列表」鈕；v301: 改 fixed 跟著捲動、更醒目
           v306+: 手機直向選了單元後也浮出此鈕，點擊回到單元列表（清空 selectedItem） */}

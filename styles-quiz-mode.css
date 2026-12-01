@@ -3930,6 +3930,9 @@
 .exed-part-h { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 7px; }
 .exed-part-h input:not(.exed-pts) { flex: 1; min-width: 160px; }
 .exed-x { border: 0; background: none; cursor: pointer; color: #A8331F; font-size: 15px; font-weight: 800; padding: 2px 6px; }
+/* v765：考卷一大題的內容框要滿寬（原本只有一半寬，一句答案折成三行） */
+.exed-part textarea { display: block; width: 100%; box-sizing: border-box; min-height: 150px; padding: 8px 10px; border: 1px solid var(--border, #DDD6C4); border-radius: 8px; line-height: 1.6; }
+@media (pointer: coarse) { .modal .exed-x { min-width: 44px; } }
 .exed-add { border: 1px dashed var(--border, #DDD6C4); background: none; border-radius: 9px; padding: 7px 14px; margin-top: 10px; cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 700; color: var(--ink-2, #5c554a); }
 .exed-add.sec { display: block; width: 100%; }
 .exed-add:hover { border-color: var(--accent, #8B3120); color: var(--accent, #8B3120); }

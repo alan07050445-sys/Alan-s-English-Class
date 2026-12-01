@@ -4241,6 +4241,20 @@ textarea.ta-input.long { display: block; width: 100%; resize: none; }   /* v761�
 .edit-make-btn.ws { border-color: rgba(120,160,120,.5); }
 .modal .edit-make-btn.ws { border-color: rgba(120,160,120,.75); }
 @media (min-width: 901px) { .edit-make { grid-template-columns: repeat(4, 1fr); } }
+/* v765：老師的單元列表（編輯模式）——✏️ 和 🗑 原本是 26×20、緊貼在一起，手指很容易按到刪除 */
+@media (pointer: coarse) {
+  .qm-unit-row:has(.qm-unit-edit-btn) { flex-wrap: wrap; row-gap: 6px; }
+  .qm-unit-row:has(.qm-unit-edit-btn) .qm-unit-row-info { flex: 1 1 190px; }
+  .qm-unit-row .qm-unit-hw-btn, .qm-unit-row .qm-unit-copy-btn, .qm-unit-row .qm-unit-edit-btn, .qm-unit-row .qm-unit-del-btn {
+    width: 40px; height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .qm-unit-row .qm-unit-del-btn { margin-left: 10px; }
+  .qm-unit-row .qm-unit-move-btn { width: 36px; height: 22px; }
+}
+/* v765：直式 iPad（621–900px）原本排成一直欄、只有半個畫面寬，七顆按鈕吃掉大半個螢幕 */
+@media (min-width: 621px) and (max-width: 900px) {
+  .edit-banner .edit-make { grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1 0 100%; width: 100%; }
+}
 
 /* ══ v485：短文找字排成「一篇文章」（Alan：「不要很突兀的每個字分那麼開」）══
    一句一個框、每個字撐開，那是「一句一題」的樣子；

@@ -1,3 +1,4 @@
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 // components-editor.jsx — Editor modal for adding/editing items
 
 var {
@@ -460,7 +461,7 @@ function EditorModal({
     React.createElement("div", {
       className: "modal-backdrop"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "modal " + (form.type === "quiz" || form.type === "flashcard" || form.type === "fillblank" || form.type === "type-answer" || form.type === "spelling" || form.type === "cloze" || form.type === "circle-answer" || form.type === "guided-reading" || form.type === "def-match" || form.type === "reading-skill" || form.type === "scale-line" ? "wide" : ""),
+      className: "modal " + (form.type === "quiz" || form.type === "flashcard" || form.type === "fillblank" || form.type === "type-answer" || form.type === "spelling" || form.type === "cloze" || form.type === "circle-answer" || form.type === "guided-reading" || form.type === "def-match" || form.type === "reading-skill" || form.type === "scale-line" || form.type === "exam" ? "wide" : ""),
       onClick: e => e.stopPropagation()
     }, /*#__PURE__*/React.createElement("div", {
       className: "modal-head"
@@ -975,10 +976,12 @@ function EditorModal({
       }), /*#__PURE__*/React.createElement("span", null, "\u500B")), /*#__PURE__*/React.createElement("button", {
         className: "exed-x",
         title: "\u522A\u6389\u9019\u4E00\u5927\u984C",
-        onClick: () => setSecs(secs.map((x, i) => i !== si ? x : {
-          ...x,
-          parts: x.parts.filter((_, k) => k !== pi)
-        }))
+        onClick: () => {
+          if (confirm(`刪掉「${pt.title || (window.EXAM_KINDS[pt.kind] || {}).zh}」這一大題？`)) setSecs(secs.map((x, i) => i !== si ? x : {
+            ...x,
+            parts: x.parts.filter((_, k) => k !== pi)
+          }));
+        }
       }, "\u2715")), (pt.kind === 'quiz' || pt.kind === 'order' || pt.kind === 'short' || pt.kind === 'essay' || pt.kind === 'table' || pt.kind === 'draw') && /*#__PURE__*/React.createElement("div", {
         className: "exed-share"
       }, /*#__PURE__*/React.createElement("textarea", {
@@ -1034,10 +1037,10 @@ function EditorModal({
         onChange: e => patchPart(si, pi, {
           aiRule: e.target.value
         })
-      }), /*#__PURE__*/React.createElement("textarea", {
+      }), /*#__PURE__*/React.createElement(ExamPartBox, {
+        pt: pt,
         rows: pt.kind === 'circle' ? 5 : 6,
-        value: window.examPartText ? window.examPartText(pt) : '',
-        onChange: e => patchPart(si, pi, window.examParsePart(pt.kind, e.target.value)),
+        onPatch: patch => patchPart(si, pi, patch),
         placeholder: HINT[pt.kind]
       }), /*#__PURE__*/React.createElement("div", {
         className: "field-help"
@@ -10769,6 +10772,35 @@ function AskPanel({
     onClick: send
   }, "\u9001\u51FA")))), document.body);
 }
+
+/* v765 🔴 考卷大題的內容框：打字時框裡要留著「正在打的原文」。
+   以前每按一個鍵就「解析成資料 → 再組回文字」塞回框裡：行尾的空白被修掉、新的一行是空的被丟掉、
+   游標跳到最後面 → 等於不能用打字改考卷。
+   只有內容從別的地方換掉（換題型、整份貼上、刪掉前面的大題）才改用資料組出來的文字。 */
+function ExamPartBox({
+  pt,
+  onPatch,
+  ...rest
+}) {
+  var canon = p => p.kind + '\n' + (window.examPartText ? window.examPartText(p) : '');
+  var now = canon(pt);
+  var [raw, setRaw] = useS(() => now.slice(now.indexOf('\n') + 1));
+  var mine = React.useRef(now);
+  var same = now === mine.current;
+  return /*#__PURE__*/React.createElement("textarea", _extends({}, rest, {
+    value: same ? raw : now.slice(now.indexOf('\n') + 1),
+    onChange: e => {
+      var t = e.target.value,
+        patch = window.examParsePart(pt.kind, t);
+      mine.current = canon({
+        ...pt,
+        ...patch
+      });
+      setRaw(t);
+      onPatch(patch);
+    }
+  }));
+}
 var EXS_MAX = 15; // v764 拍考卷一次最多幾頁（Alan：8 頁不夠）。⚠ aiReadExamSheet 裡的上限要一起改
 
 function ExamScanModal({
@@ -10887,7 +10919,7 @@ function ExamScanModal({
     className: "modal-body"
   }, /*#__PURE__*/React.createElement(GenKeepBar, {
     keep: keep
-  }), /*#__PURE__*/React.createElement("div", {
+  }), !got && /*#__PURE__*/React.createElement("div", {
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
@@ -10898,8 +10930,13 @@ function ExamScanModal({
     key: i
   }, /*#__PURE__*/React.createElement("img", {
     src: im.preview,
-    alt: ""
-  }), /*#__PURE__*/React.createElement("button", {
+    alt: `第 ${i + 1} 張`
+  }), /*#__PURE__*/React.createElement("i", {
+    className: "exs-no"
+  }, i + 1), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-label": `刪掉第 ${i + 1} 張`,
+    disabled: !!busy,
     onClick: () => setImgs(v => v.filter((_, k) => k !== i))
   }, "\u2715"))), imgs.length < EXS_MAX && /*#__PURE__*/React.createElement("button", {
     className: "exs-add",
@@ -10925,7 +10962,9 @@ function ExamScanModal({
     className: "btn primary exs-go",
     disabled: !imgs.length || busy,
     onClick: read
-  }, busy === 'pdf' ? '檔案轉換中…' : busy ? `讀取中… ${prog[0]}/${prog[1]} 張` : imgs.length ? `讀這 ${imgs.length} 張` : '先加幾張照片'), got && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, busy === 'pdf' ? '檔案轉換中…' : busy ? `讀取中… ${prog[0]}/${prog[1]} 張` : imgs.length ? `讀這 ${imgs.length} 張` : '先加幾張照片'), !got && busy === true && /*#__PURE__*/React.createElement("p", {
+    className: "exs-wait"
+  }, "\u5B57\u591A\u7684\u9801\u9762\u4E00\u5F35\u8981\u534A\u5206\u9418\u5DE6\u53F3\uFF0C", imgs.length, " \u5F35\u5927\u7D04 ", Math.max(1, Math.ceil(imgs.length / 4 * 0.5)), "\uFF5E", Math.max(2, Math.ceil(imgs.length / 4)), " \u5206\u9418\u3002\u8B80\u7684\u6642\u5019\u8B93\u9019\u500B\u7DB2\u9801\u958B\u8457\uFF0C\u4E0D\u8981\u8B93 iPad \u9396\u5C4F\u3002"), got && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "exs-sum"
   }, /*#__PURE__*/React.createElement("b", null, got.item.title), /*#__PURE__*/React.createElement("span", {
     className: T.total === 100 ? 'ok' : ''
@@ -10952,18 +10991,16 @@ function ExamScanModal({
   }, /*#__PURE__*/React.createElement("i", null, (window.EXAM_KINDS[pt.kind] || {}).zh), /*#__PURE__*/React.createElement("b", null, pt.title || '（沒讀到標題）'), /*#__PURE__*/React.createElement("span", null, pt.pts, " \u5206 \xB7 ", window.examPartN(pt), " \u984C")), /*#__PURE__*/React.createElement("pre", {
     className: "exs-pre"
   }, window.examPartText(pt)))))), /*#__PURE__*/React.createElement("div", {
-    className: "field"
+    className: "exs-foot exs-bar"
   }, /*#__PURE__*/React.createElement("label", {
-    className: "field-label"
-  }, "\u653E\u5230\u54EA\u4E00\u985E"), /*#__PURE__*/React.createElement("select", {
+    className: "exs-cat"
+  }, "\u653E\u5230\u54EA\u4E00\u985E", /*#__PURE__*/React.createElement("select", {
     value: cat,
     onChange: e => setCat(e.target.value)
   }, (categories || []).map(c => /*#__PURE__*/React.createElement("option", {
     key: c.id,
     value: c.id
-  }, c.titleZh || c.title)))), /*#__PURE__*/React.createElement("div", {
-    className: "exs-foot"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, c.titleZh || c.title)))), /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
     onClick: () => {
       setGot(null);

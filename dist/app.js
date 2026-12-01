@@ -3525,6 +3525,11 @@ function App() {
       showToast('沒有東西可以存');
       return false;
     }
+    /* v765：蓋上作者（跟閱讀出題一樣）——沒蓋的話「我的單元」看不到自己剛拍的考卷 */
+    var me = (user && user.email || '').toLowerCase();
+    if (me) items.forEach(it => {
+      if (!it.owner) it.owner = me;
+    });
     var w = JSON.parse(JSON.stringify(weeksRef.current));
     if (!w[weekId]) {
       showToast('請先選一個週次');

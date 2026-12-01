@@ -294,7 +294,7 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
     // v261: 點到編輯器外面「不再」直接關閉——出到一半的題目會全部不見（Alan 踩過）。
     // 要離開請按右上 ✕ 或 Cancel。
     <div className="modal-backdrop">
-      <div className={"modal " + ((form.type === "quiz" || form.type === "flashcard" || form.type === "fillblank" || form.type === "type-answer" || form.type === "spelling" || form.type === "cloze" || form.type === "circle-answer" || form.type === "guided-reading" || form.type === "def-match" || form.type === "reading-skill" || form.type === "scale-line") ? "wide" : "")} onClick={e => e.stopPropagation()}>
+      <div className={"modal " + ((form.type === "quiz" || form.type === "flashcard" || form.type === "fillblank" || form.type === "type-answer" || form.type === "spelling" || form.type === "cloze" || form.type === "circle-answer" || form.type === "guided-reading" || form.type === "def-match" || form.type === "reading-skill" || form.type === "scale-line" || form.type === "exam") ? "wide" : "")} onClick={e => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{isNew ? "Add" : "Edit"} <em>item</em></h3>
           <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
@@ -774,7 +774,7 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
                               </>
                             )}
                             <button className="exed-x" title="刪掉這一大題"
-                              onClick={() => setSecs(secs.map((x, i) => i !== si ? x : { ...x, parts: x.parts.filter((_, k) => k !== pi) }))}>✕</button>
+                              onClick={() => { if (confirm(`刪掉「${pt.title || (window.EXAM_KINDS[pt.kind] || {}).zh}」這一大題？`)) setSecs(secs.map((x, i) => i !== si ? x : { ...x, parts: x.parts.filter((_, k) => k !== pi) })); }}>✕</button>
                           </div>
                           {/* v557：共用文章與圖片——選擇題／排順序／摘要都要「先讀一篇」，考卷第三區那張照片也放這裡 */}
                           {(pt.kind === 'quiz' || pt.kind === 'order' || pt.kind === 'short' || pt.kind === 'essay' || pt.kind === 'table' || pt.kind === 'draw') && (
@@ -808,9 +808,8 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
                               placeholder="🤖 給 AI 的批改規則（選填）：例如「只要提到 hot 或 bright 就給滿分」「不用寫完整句子」"
                               onChange={e => patchPart(si, pi, { aiRule: e.target.value })}/>
                           )}
-                          <textarea rows={pt.kind === 'circle' ? 5 : 6}
-                            value={window.examPartText ? window.examPartText(pt) : ''}
-                            onChange={e => patchPart(si, pi, window.examParsePart(pt.kind, e.target.value))}
+                          <ExamPartBox pt={pt} rows={pt.kind === 'circle' ? 5 : 6}
+                            onPatch={patch => patchPart(si, pi, patch)}
                             placeholder={HINT[pt.kind]}/>
                           <div className="field-help">{HINT[pt.kind]}</div>
                         </div>
@@ -6919,6 +6918,26 @@ function AskPanel({ open, categories, roster, catalog, grade, redeemReqs, briefi
     </div>, document.body);
 }
 
+/* v765 🔴 考卷大題的內容框：打字時框裡要留著「正在打的原文」。
+   以前每按一個鍵就「解析成資料 → 再組回文字」塞回框裡：行尾的空白被修掉、新的一行是空的被丟掉、
+   游標跳到最後面 → 等於不能用打字改考卷。
+   只有內容從別的地方換掉（換題型、整份貼上、刪掉前面的大題）才改用資料組出來的文字。 */
+function ExamPartBox({ pt, onPatch, ...rest }) {
+  const canon = (p) => p.kind + '\n' + (window.examPartText ? window.examPartText(p) : '');
+  const now = canon(pt);
+  const [raw, setRaw] = useS(() => now.slice(now.indexOf('\n') + 1));
+  const mine = React.useRef(now);
+  const same = now === mine.current;
+  return (
+    <textarea {...rest} value={same ? raw : now.slice(now.indexOf('\n') + 1)}
+      onChange={e => {
+        const t = e.target.value, patch = window.examParsePart(pt.kind, t);
+        mine.current = canon({ ...pt, ...patch });
+        setRaw(t); onPatch(patch);
+      }}/>
+  );
+}
+
 const EXS_MAX = 15;   // v764 拍考卷一次最多幾頁（Alan：8 頁不夠）。⚠ aiReadExamSheet 裡的上限要一起改
 
 function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, onCreate }) {
@@ -6988,14 +7007,16 @@ function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, on
         <div className="modal-body">
           <GenKeepBar keep={keep}/>
 
-          {/* ① 選照片 */}
-          <div className="field">
+          {/* ① 選照片。v765：讀完就收起來——不然校稿要先捲過一整面縮圖（按「重讀」會回來） */}
+          {!got && <div className="field">
             <label className="field-label">考卷照片或 PDF（一頁一張，最多 {EXS_MAX} 頁）</label>
             <div className="exs-shots">
               {imgs.map((im, i) => (
                 <div className="exs-shot" key={i}>
-                  <img src={im.preview} alt=""/>
-                  <button onClick={() => setImgs(v => v.filter((_, k) => k !== i))}>✕</button>
+                  <img src={im.preview} alt={`第 ${i + 1} 張`}/>
+                  <i className="exs-no">{i + 1}</i>
+                  <button type="button" aria-label={`刪掉第 ${i + 1} 張`} disabled={!!busy}
+                    onClick={() => setImgs(v => v.filter((_, k) => k !== i))}>✕</button>
                 </div>
               ))}
               {imgs.length < EXS_MAX && (
@@ -7010,7 +7031,7 @@ function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, on
               <b>也可以直接選 PDF</b>（每一頁會變成一張）。照片要整頁入鏡、拍正一點。<b>學生寫的答案與老師的紅筆不會被讀進去</b>——
               它讀的是印刷的題目，姓名與分數也不會存。
             </div>
-          </div>
+          </div>}
 
           {err && <div className="exs-err">⚠ {err}</div>}
 
@@ -7018,6 +7039,9 @@ function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, on
             <button className="btn primary exs-go" disabled={!imgs.length || busy} onClick={read}>
               {busy === 'pdf' ? '檔案轉換中…' : busy ? `讀取中… ${prog[0]}/${prog[1]} 張` : imgs.length ? `讀這 ${imgs.length} 張` : '先加幾張照片'}
             </button>
+          )}
+          {!got && busy === true && (
+            <p className="exs-wait">字多的頁面一張要半分鐘左右，{imgs.length} 張大約 {Math.max(1, Math.ceil(imgs.length / 4 * 0.5))}～{Math.max(2, Math.ceil(imgs.length / 4))} 分鐘。讀的時候讓這個網頁開著，不要讓 iPad 鎖屏。</p>
           )}
 
           {/* ② 校稿 */}
@@ -7063,14 +7087,13 @@ function ExamScanModal({ open, categories, defaultCat, defaultGrade, onClose, on
                 </div>
               ))}
 
-              <div className="field">
-                <label className="field-label">放到哪一類</label>
-                <select value={cat} onChange={e => setCat(e.target.value)}>
-                  {(categories || []).map(c => <option key={c.id} value={c.id}>{c.titleZh || c.title}</option>)}
-                </select>
-              </div>
-
-              <div className="exs-foot">
+              {/* v765：存檔列固定在視窗下緣——17 大題的卷子，按鈕原本在八個畫面以下 */}
+              <div className="exs-foot exs-bar">
+                <label className="exs-cat">放到哪一類
+                  <select value={cat} onChange={e => setCat(e.target.value)}>
+                    {(categories || []).map(c => <option key={c.id} value={c.id}>{c.titleZh || c.title}</option>)}
+                  </select>
+                </label>
                 <button className="btn ghost" onClick={() => { setGot(null); setErr(''); }}>↩ 重讀</button>
                 <button className="btn primary" onClick={save}>存成一份考卷</button>
               </div>

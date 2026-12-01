@@ -6900,10 +6900,18 @@ td.sa-mx-unitcol { display: flex; align-items: center; gap: 8px; border-bottom: 
 /* ══ 📸 v516 拍考卷 ════════════════════════════════════════════════════════ */
 .edit-make-btn.exs .emk-ico { background: linear-gradient(135deg, #2E6F9E, #3E86BC); }
 .exs-shots { display: flex; gap: 9px; flex-wrap: wrap; }
-.exs-shot { position: relative; width: 96px; height: 124px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border, #DDD6C4); }
-.exs-shot img { width: 100%; height: 100%; object-fit: cover; }
-.exs-shot button { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border: 0; border-radius: 50%; cursor: pointer; background: rgba(21,19,14,.72); color: #fff; font-size: 12px; font-weight: 800; }
-.exs-add { width: 96px; height: 124px; border: 1.5px dashed var(--border, #DDD6C4); border-radius: 8px; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 22px; color: var(--ink-3, #6b6455); }
+/* v765：整頁看得到（橫的、直的都不裁）＋頁碼；✕ 是 44px 的按鈕、畫面上只有一個小圓
+   （觸控裝置的「.modal button 至少 44px 高」把原本 22px 的 ✕ 拉成蓋住縮圖的長橢圓） */
+.exs-shot { position: relative; width: 132px; height: 124px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border, #DDD6C4); background: #fff; }
+.exs-shot img { width: 100%; height: 100%; object-fit: contain; }
+.exs-shot .exs-no { position: absolute; left: 4px; bottom: 4px; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: rgba(21,19,14,.72); color: #fff; font-style: normal; font-size: 12px; font-weight: 800; text-align: center; }
+.modal .exs-shot button { position: absolute; top: 0; right: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; cursor: pointer; background: radial-gradient(circle, rgba(21,19,14,.76) 0 13px, transparent 13.5px); color: #fff; font-size: 12px; font-weight: 800; }
+.modal .exs-shot button:disabled { display: none; }
+.exs-wait { margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink-3, #6b6455); }
+.exs-bar { position: sticky; bottom: 0; z-index: 3; align-items: center; flex-wrap: wrap; padding: 12px 0; border-top: 1.5px solid var(--border, #DDD6C4); background: #FBF8F1; box-shadow: 0 10px 0 #FBF8F1; }
+.exs-cat { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 13px; font-weight: 700; color: var(--ink-3, #6b6455); }
+.exs-cat select { min-width: 150px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--border, #DDD6C4); border-radius: 8px; background: #fff; color: var(--ink, #15130E); font-size: 15px; }
+.exs-add { width: 132px; height: 124px; border: 1.5px dashed var(--border, #DDD6C4); border-radius: 8px; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 22px; color: var(--ink-3, #6b6455); }
 .exs-add span { font-size: 12px; font-weight: 700; }
 .exs-add:hover { border-color: var(--accent, #8B3120); color: var(--accent, #8B3120); }
 .exs-go { width: 100%; margin-top: 12px; }

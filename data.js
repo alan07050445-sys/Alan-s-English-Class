@@ -8812,6 +8812,10 @@ Output ONE page's worth. Keep every English word exactly as printed — never tr
               "answers" = the corrected words in the order they appear in the text,
               WITH the correct capital letters: ["Taipei","I","Monday"].
               "passage" = the paragraph exactly as printed (mistakes left in).
+              🔴 When a correction changes the LETTERS of a word (warm→warmly, farly→far — grammar / word form /
+              spelling), or the paper asks "incorrect → correct", write EVERY answer as "wrong→right":
+              ["warm→warmly","farly→far"] ("wrong" = the single word exactly as it appears in the passage).
+              Find all of them: if it says there are 10 mistakes, give 10. "need" = that number.
   "evidence"— "Use N specific details from the text to explain/support ...".
               "question" = the question they must answer, exactly as printed.
               "passage" = the text the details must come from.
@@ -9147,7 +9151,9 @@ function examApplyKey(sections, key) {
 
 function _examReadOne(content) {
   return _aiAsk(
-    { model: GN_READ_MODEL, max_tokens: 4000, system: EXAM_READ_SYS, messages: [{ role: 'user', content }] },
+    /* v765：這個上限包含模型的思考。字多的頁面（整頁短文要標答案）實測用到 3400，超過就整頁讀不出來、
+       重打三次白等一分鐘。8000 要跑得比較久，逾時跟著放寬。 */
+    { model: GN_READ_MODEL, max_tokens: 8000, system: EXAM_READ_SYS, messages: [{ role: 'user', content }] },
     (data) => {
       const txt = (data?.content || []).filter(b => b && b.type === 'text').map(b => b.text).join('')
         || data?.content?.[0]?.text || '';
@@ -9203,13 +9209,16 @@ function _examReadOne(content) {
             }
           }
           if (!c && pt && (pt.title || pt.kind)) dropped.push(`「${String(pt.title || pt.kind).slice(0, 40)}」讀到了但內容不完整，沒收進來`);
+          /* v765：改錯題只收「文章裡找得到」的答案——少收了幾個一定要講，不然 10 題變 4 題沒有人知道 */
+          const lost = c && c.kind === 'fixbox' ? (Array.isArray(pt.answers) ? pt.answers.length : 0) - c.answers.length : 0;
+          if (lost > 0) dropped.push(`「${String(pt.title || '改錯').slice(0, 40)}」有 ${lost} 個答案在文章裡找不到，沒收進來——存檔後請到「編輯單元」補上（寫成 錯字→改好的字）`);
           return c;
         }).filter(Boolean),
       })).filter(sc => sc.parts.length || sc.passage || sc.figure);
       return { title: String(o.title || '').trim(), sections: secs, rubricMax: Math.max(0, Math.min(10, Math.round(+o.rubricMax || 0))),
                answerKey: _examCleanKey(o.answerKey),
                skipped: (Array.isArray(o.skipped) ? o.skipped : []).map(x => String(x).trim()).filter(Boolean).concat(dropped) };
-    }, 90000);
+    }, 150000);
 }
 
 /* 一大題的清洗：型別不認得、或內容根本湊不成一題的，直接不要。
@@ -9695,6 +9704,7 @@ async function aiReadExamSheet({ images = [], onProgress } = {}) {
       else if (pt.kind === 'spell') pt.pts = (pt.items || []).length;
       else if (pt.kind === 'short') pt.pts = (pt.questions || []).length * 4;
       else if (pt.kind === 'evidence' || pt.kind === 'essay') pt.pts = 4;
+      else pt.pts = examPartN(pt);   // v765：圈選、表格、改錯、填空…以前沒列到＝整大題 0 分
     });
     defaultPts = scored.some(pt => +pt.pts > 0);
   }
@@ -9745,7 +9755,15 @@ async function aiReadExamSheet({ images = [], onProgress } = {}) {
     })),
   };
   /* ⭐ 不另外寫驗證——丟進 v515 老師手打考卷用的同一組檢查。 */
-  return { item, skipped: [...new Set(skipped)], missed, warnings: examWarnings(item).concat(keyNotes, defaultPts ? ['這份卷子沒有印配分，先用預設：選擇題每題 1 分、問答題每題 4 分——請在校稿頁改成你要的分數。'] : []) };
+  for (let i = skipped.length - 1; i >= 0; i--) if (_examIsPageNoise(skipped[i])) skipped.splice(i, 1);
+  return { item, skipped: [...new Set(skipped)], missed, warnings: examWarnings(item).concat(keyNotes, defaultPts ? ['這份卷子沒有印配分，先用預設：自動批改的每個答案 1 分（選擇題每題 1 分）、問答題每題 4 分——存檔後可以到「編輯單元」改。'] : []) };
+}
+/* v765：模型常把頁首頁尾（姓名日期欄、頁碼、Student Version）列進「跳過」——那些不是題目，
+   列出來只會讓老師以為少讀了六大題。中文訊息是程式自己寫的，一律保留。 */
+function _examIsPageNoise(x) {
+  const t = String(x || '').trim();
+  return t.length < 90 && !/[一-鿿]/.test(t)
+    && /footer|page number|^(the )?(name\b|date\b|header\b|page\b|watermark|decoration)|student version|^\d{1,3}$|\|\s*(tr|teacher|mr|ms|mrs)\b/i.test(t);
 }
 
 /* ══ v540 📋 貼上整份考卷 ═══════════════════════════════════════════
