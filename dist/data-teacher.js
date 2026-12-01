@@ -5172,7 +5172,10 @@ Output ONE page's worth. Keep every English word exactly as printed — never tr
    If you are not sure, use "short" with the printed task copied exactly into "questions":[{"q":"...","pts":N}].
    "skipped" is ONLY for things that are not questions (name/date lines, page numbers, decorations).
   "circle"  — "Read and Circle N <pattern> words" over a passage.
-              "check" must be one of: vce | team | digraph | suffix | prefix | diphthong
+              "check" must be one of: vce | team | digraph | suffix | prefix | diphthong | marked
+                 Anything that is NOT a spelling pattern ("circle all the adverbs / nouns") -> "check":"marked":
+                 copy the passage and wrap every correct word in asterisks (*quickly*); wrap debatable words in
+                 tildes (~however~). Each occurrence is marked separately.
                  "diphthong sounds /aʊ/ /ɔɪ/" (circle the words) -> "check":"diphthong", "checkArg":"ou ow oi oy". It judges by PRONUNCIATION: ou/ow as in shout, brown = /aʊ/ (same sound); snow, know (/oʊ/) are NOT counted unless checkArg is "ow:long".
               With several patterns, separate them with SPACES in "checkArg": "mis- en- em-".
                  "-VCe words"            -> "check":"vce"
@@ -5251,6 +5254,11 @@ Output ONE page's worth. Keep every English word exactly as printed — never tr
               right (3 pts. each)". "headers" = the column headings exactly as printed (2 or 3 of them),
               "rows" = how many rows, "passage" = the excerpt the child must look at if one is printed above it
               (else ""). "pts" = rows × points each.
+  "grid"    — a table where EVERY cell has one objectively correct answer, one printed sentence per row, e.g.
+              "Write the adverb, the word it modifies, and V / Adj / Adv". "headers" = the answer column headings
+              (2 or 3), "items" = [{"text": the printed sentence, "cells": [your correct answer for each column]}].
+              Two answers in one cell are comma separated, in the same order across the columns
+              ("very, softly" | "softly, spoke" | "Adv, V"). Open-ended tables stay "table".
   "draw"    — a blank box where the child must DRAW ("Draw the final scene", "Scene Picture"). "prompt" = the
               printed drawing task exactly as printed, "pts" = its points. NEVER put a drawing box in "short".
   "checkin" — the warm-up at the top: "How are you feeling right now?" + "What is your goal
@@ -5614,9 +5622,15 @@ function _examCleanPart(p) {
   }
   const base = { kind: p.kind, title: String(p.title || '').trim(),
                  instruction: String(p.instruction || '').trim(), pts: +p.pts || 0,
+                 ...(String(p.aiRule || '').trim() ? { aiRule: String(p.aiRule).trim().slice(0, 600) } : {}),
                  ...(_examFigureOf(p.figure) ? { figure: _examFigureOf(p.figure) } : {}) };
   if (p.kind === 'circle') {
     const check = String(p.check || '').trim().toLowerCase();
+    if (check === 'marked') {                              // v763：答案直接標在文章裡（*quickly*）
+      const mp = String(p.passage || '').trim();
+      const hits = examMarkedTokens(mp).filter(t => t.hit).length;
+      return hits ? { ...base, check, checkArg: '', need: hits, passage: mp } : null;
+    }
     if (!WS_CHECKS[check]) return null;                    // 程式判不出來的規則不要收
     const passage = String(p.passage || '').trim();
     if (!passage) return null;
@@ -5702,9 +5716,19 @@ function _examCleanPart(p) {
          模型會「順手把句子改對」然後給一個文章裡沒有的字，
          那樣孩子照文章找永遠找不到，而且老師看答案也看不出哪裡怪。 */
     const low = passage.toLowerCase();
-    const ok = answers.filter(a => low.indexOf(a.toLowerCase()) >= 0);
+    /* v763：「錯字→改好的字」要在文章裡找得到的是前面那個錯字 */
+    const ok = answers.filter(a => low.indexOf((examFixPair(a) || [a])[0].toLowerCase()) >= 0);
     if (ok.length < 2) return null;
     return { ...base, answers: ok, passage, need: ok.length };
+  }
+  if (p.kind === 'grid') {
+    const headers = (Array.isArray(p.headers) ? p.headers : []).map(x => String(x).trim()).filter(Boolean).slice(0, 3);
+    const items = (Array.isArray(p.items) ? p.items : []).map(q => ({
+      text: String((q && (q.text || q.sentence || q.q)) || '').trim(),
+      cells: (Array.isArray(q && q.cells) ? q.cells : []).map(x => String(x == null ? '' : x).trim()).slice(0, headers.length),
+    })).filter(q => q.text && q.cells.length === headers.length && q.cells.every(Boolean)).slice(0, 20);
+    if (!headers.length || !items.length) return null;
+    return { ...base, headers, items };
   }
   if (p.kind === 'evidence') {
     const passage = String(p.passage || '').trim();
@@ -6345,6 +6369,8 @@ function examPartText(part) {
     .concat((p.items || []).map(q => `${q.text || ''} | ${q.answer || ''}`)).join('\n');
   if (p.kind === 'vcewrite') return [(p.groups || []).join(' ') + ' | ' + (p.per || 2), 'exclude: ' + (p.exclude || []).join(', ')].join('\n');
   if (p.kind === 'spell') return (p.items || []).map(q => [q.text, q.answer].concat(q.accept || []).join(' | ')).join('\n');
+  if (p.kind === 'grid') return [(p.headers || []).join(' | ')]
+    .concat((p.items || []).map(q => [q.text].concat(q.cells || []).join(' | '))).join('\n');
   if (p.kind === 'quiz') return (p.questions || [])
     .map(q => [q.q].concat(q.options || []).concat([(+q.answer || 0) + 1]).join(' | ')).join('\n');
   if (p.kind === 'short') return (p.questions || [])
@@ -6433,6 +6459,15 @@ function examParsePart(kind, text) {
     return { question: (gap > 0 ? lines.slice(0, gap) : [lines[0] || '']).join(' ').trim(),
              passage: (gap > 0 ? lines.slice(gap + 1) : lines.slice(1)).join('\n').trim() };
   }
+  if (kind === 'grid') {
+    /* 第一行＝欄名；之後每行＝ 句子 | 第一欄答案 | 第二欄答案 … */
+    const headers = (nonEmpty[0] || '').split('|').map(x => x.trim()).filter(Boolean).slice(0, 3);
+    const items = nonEmpty.slice(1).map(l => {
+      const c = l.split('|').map(x => x.trim());
+      return { text: c[0] || '', cells: c.slice(1, 1 + headers.length) };
+    }).filter(q => q.text);
+    return { headers, items };
+  }
   if (kind === 'table') {
     /* 第一行＝欄名（用 | 分開，2~3 欄），第二行＝幾列 */
     const headers = (nonEmpty[0] || '').split('|').map(x => x.trim()).filter(Boolean).slice(0, 3);
@@ -6479,7 +6514,8 @@ function examWarnings(item) {
     }
     /* v586：題目在問「the text／the passage／the author」，卻沒有附任何文章 → 學生沒東西可讀（卷子上那篇不在這份 PDF 裡時最常發生） */
     if ((pt.kind === 'quiz' || pt.kind === 'short') && !(sec.parts || []).some(x => String(x.readText || x.passage || '').trim())
-        && (pt.questions || []).some(q => /\b(according to the (text|passage|story)|the (text|passage|story|selection)|the author|in the (text|passage|story))\b/i.test(String((q && q.q) || '')))) {
+        /* v763：挖空的單字題（"The story about the animal is ______ known."）不是在問文章 */
+        && (pt.questions || []).some(q => !/_{3,}/.test(String((q && q.q) || '')) && /\b(according to the (text|passage|story)|the (text|passage|story|selection)|the author|in the (text|passage|story))\b/i.test(String((q && q.q) || '')))) {
       w.push(`${where}的題目在問一篇文章（the text／the author），但沒有附文章——請在編輯單元貼上那篇文章。`);
     }
     /* v536 的兩種新題型 */
@@ -6490,7 +6526,7 @@ function examWarnings(item) {
       /* ⭐ 真的去文章裡找——老師說「改好是 Monday」，文章裡卻沒有 monday，
          那學生永遠找不到（跟圈選那一題同一種檢查）。 */
       const low = String(pt.passage || '').toLowerCase();
-      const miss = (pt.answers || []).filter(a => low.indexOf(String(a).toLowerCase()) < 0);
+      const miss = (pt.answers || []).map(a => (examFixPair(a) || [a])[0]).filter(a => low.indexOf(String(a).toLowerCase()) < 0);
       if (!String(pt.passage || '').trim()) w.push(`${where}沒有那一段文章。`);
       else if (miss.length) w.push(`${where}的答案「${miss.join('、')}」在文章裡找不到。`);
     }
@@ -6515,7 +6551,17 @@ function examWarnings(item) {
     if (pt.kind === 'short' && pt.rubricSet === 'writing' && (pt.questions || []).length > 1) {
       w.push(`${where}用的是「寫作七項」rubric，通常只會有一題（整篇作文）。`);
     }
-    if (pt.kind === 'circle') {
+    if (pt.kind === 'grid') {
+      if (!(pt.headers || []).length) w.push(`${where}沒有欄名。`);
+      (pt.items || []).forEach((q, i) => {
+        if ((q.cells || []).filter(c => String(c || '').trim()).length < (pt.headers || []).length) w.push(`${where}第 ${i + 1} 列的答案沒有寫齊。`);
+      });
+    }
+    if (pt.kind === 'circle' && String(pt.check || '').toLowerCase() === 'marked') {
+      const left = examMarkedTokens(pt.passage).filter(t => !t.w && /[*~]/.test(t.t)).map(t => t.t);
+      if (!n) w.push(`${where}沒有標任何答案——把要圈的字寫成 *quickly*。`);
+      if (left.length) w.push(`${where}的「${left.join('、')}」記號沒有包住一個完整的字（有連字號的字圈不了）。`);
+    } else if (pt.kind === 'circle') {
       if (!WS_CHECKS[String(pt.check || '').toLowerCase()]) w.push(`${where}的「要圈什麼」程式看不懂：${pt.check || '(空的)'}`);
       else {
         /* ⭐ 真的拿檢查器去數短文裡有幾個符合——老師說要圈 10 個，

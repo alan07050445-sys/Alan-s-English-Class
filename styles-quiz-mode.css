@@ -3873,7 +3873,7 @@
 .ex-part-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .ex-part-h b { flex: 1; font-size: 18px; font-weight: 700; color: var(--ink, #15130E); }
 .ex-pts { font-family: var(--mono); font-size: 15.5px; font-weight: 700; color: var(--ink-2, #5c554a); white-space: nowrap; }
-.ex-inst { margin: 0 0 10px; font-size: 17px; line-height: 1.7; color: var(--ink-2, #5c554a); }
+.ex-inst { margin: 0 0 10px; font-size: 17px; line-height: 1.7; color: var(--ink-2, #5c554a); white-space: pre-line; }
 .ex-need { font-size: 16px; font-weight: 700; color: var(--ink-2, #5c554a); margin-bottom: 8px; }
 .ex-need b { color: var(--accent, #8B3120); }
 .ex-need i { font-style: normal; color: var(--ink-3, #6b6455); font-weight: 600; }
@@ -4130,6 +4130,40 @@
 .ex-fixbox.ok input  { border-color: var(--ok, #2E7D43); background: var(--ok-bg, #f0fdf4); }
 .ex-fixbox.bad input { border-color: var(--no, #A8331F); background: var(--no-bg, #fef2f2); }
 .ex-fixbox u { text-decoration: none; font-size: 13px; font-weight: 700; color: var(--no, #A8331F); line-height: 1.4; }
+
+/* v763 指定答案的圈選：短文照老師的分行；漏掉的用虛線框指出來 */
+.ex-marked-pass { white-space: pre-wrap; line-height: 2.3; }
+.ex-w.miss { outline: 2px dashed #2E7D43; outline-offset: 1px; border-radius: 999px; }
+.ex-w.on.opt { box-shadow: 0 0 0 2px var(--ink-3, #6b6455); }
+/* v763 題目裡的粗體字 */
+.ex-key { background: none; color: var(--accent, #8B3120); font-weight: 900; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* v763 整句作答的打字題 */
+.ex-spell.long { grid-template-columns: 1fr; gap: 14px; }
+.ex-spin.ex-splong { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 0; line-height: 1.6; resize: vertical; }
+/* v763 表格填寫（自動批改） */
+.ex-grid { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.ex-grid li { padding: 10px 12px; border: 1px solid var(--border, #DDD6C4); border-radius: 10px; }
+.ex-grid li.ok { border-color: var(--ok, #2E7D43); } .ex-grid li.bad { border-color: var(--no, #A8331F); }
+.ex-grid .ex-qt i { font-style: normal; color: var(--ink-3, #6b6455); margin-right: 4px; }
+.ex-grid-cells { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; }
+.ex-grid-cells label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ex-grid-cells span { font-size: 13px; font-weight: 700; color: var(--ink-3, #6b6455); }
+.ex-grid-cells input, .ex-pairs input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px 10px; border-radius: 8px; border: 1.5px solid var(--ink, #15130E); background: var(--bg-card, #fff); color: var(--ink, #15130E); font-family: var(--sans); font-size: 17px; font-weight: 600; }
+.ex-grid-cells label.ok input, .ex-pairs li.ok input { border-color: var(--ok, #2E7D43); background: var(--ok-bg, #f0fdf4); }
+.ex-grid-cells label.bad input, .ex-pairs li.bad input { border-color: var(--no, #A8331F); background: var(--no-bg, #fef2f2); }
+.ex-grid-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; text-decoration: none; font-size: 15px; font-weight: 700; color: var(--ok, #2E7D43); }
+.ex-grid-key b + b::before { content: '｜'; margin-right: 14px; opacity: .5; }
+/* v763 改錯：錯的字 → 改好的字 */
+.ex-pairs { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px 22px; }
+.ex-pairs li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }
+.ex-pairs i { font-style: normal; font-size: 13px; font-weight: 800; color: var(--ink-3, #6b6455); }
+.ex-pairs em { font-style: normal; font-weight: 800; color: var(--ink-3, #6b6455); }
+.ex-pairs u { grid-column: 2 / -1; text-decoration: none; font-size: 13px; font-weight: 700; color: var(--no, #A8331F); }
+@media (max-width: 620px) { .ex-grid-cells { grid-template-columns: 1fr; } .ex-pairs { grid-template-columns: 1fr; } }
+.ex-need i { margin-left: 6px; }
+/* 觸控的「按鈕至少 44px」會讓圈起來的框疊到上下行——短文裡的字照行高排，靠行距好按 */
+.ex-passage.ex-marked-pass .ex-w { min-height: 0; min-width: 0; line-height: 1.5; border-radius: 10px; }
+@media (pointer: coarse) { .ex-passage.ex-marked-pass .ex-w { padding: 4px 4px; } .ex-passage.ex-marked-pass { line-height: 2.4; } }
 
 /* 🔍 用文章裡的細節回答 */
 .ex-ev { padding: 10px 0 12px; border-bottom: 1px dotted var(--border, #DDD6C4); }
@@ -4412,6 +4446,7 @@ textarea.ex-essay {
 .ex-resume button { flex: none; border: 1px solid var(--border, #DDD6C4); background: transparent; color: var(--ink, #15130E); border-radius: 999px; padding: 6px 12px; font-weight: 800; cursor: pointer; }
 .ex-why, .ex-sample { margin: 8px 0 2px; padding: 9px 12px; border-radius: 10px; background: var(--bg, #F4F0E7); border: 1px solid var(--border, #DDD6C4); color: var(--ink, #15130E); font-size: 15px; line-height: 1.6; }
 .ex-why p, .ex-sample p { margin: 2px 0; }
+.ex-why:empty { display: none; }   /* v763：答對又沒有解析的題目不要留一條空框 */
 .ex-why-q { color: var(--ink-3, #6b6455); font-style: italic; }
 
 /* v608 單字卡／學習模式裡，小助手不要蓋住底下的「上一個／下一個」：

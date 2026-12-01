@@ -1813,3 +1813,9 @@ html.fest-xmas .circle-correction { color: #FFB4A6; }
 html.fest-xmas .cloze-footer { background: #132143; box-shadow: 0 -10px 22px -14px rgba(0,0,0,.6), 0 14px 0 0 #132143; }
 /* v762: 測驗改回交卷才批改——「我選了哪一個」是畫面上唯一的記號，要一眼看得到 */
 html.fest-xmas .fc-test-choice.selected { border-color: #FFD27A; box-shadow: 0 0 0 2px #FFD27A; background: rgba(255,210,122,.24); color: #FFF3D6; font-weight: 800; }
+
+/* v763: 考卷交卷後「答對／答錯」的字——亮色版的深綠深紅在深底上看不到 */
+html.fest-xmas .ex-q li.ok .ex-qt, html.fest-xmas .ex-opt.ans, html.fest-xmas .ex-opt.ans i, html.fest-xmas .ex-cl li.ok, html.fest-xmas .ex-spell li.ok, html.fest-xmas .ex-spell li.ok .ex-spin, html.fest-xmas .ex-fix { color: #8FE3B0; }
+html.fest-xmas .ex-q li.bad .ex-qt, html.fest-xmas .ex-cl li.bad, html.fest-xmas .ex-why li { color: #FFA797; }
+html.fest-xmas .ex-w.miss { outline-color: #8FE3B0; }
+html.fest-xmas .ex-grid-key { color: #8FE3B0; }

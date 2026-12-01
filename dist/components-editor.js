@@ -728,7 +728,8 @@ function EditorModal({
       };
       var warns = window.examWarnings ? window.examWarnings(form) : [];
       var HINT = {
-        circle: '第一行＝要圈什麼（vce／team／digraph／diphthong／suffix:-ing），第二行以後＝短文',
+        circle: '第一行＝要圈什麼（vce／team／digraph／diphthong／suffix:-ing），第二行以後＝短文。' + '要自己指定答案（例如圈出所有副詞）：第一行寫 marked，短文裡把要圈的字寫成 *quickly*（圈不圈都可以的寫 ~back~）。',
+        grid: '第一行＝欄名（2~3 欄，用 | 分開）；之後每行＝ 句子 | 第一欄答案 | 第二欄答案 | 第三欄答案。' + '一格有兩個答案用逗號分開（very, softly），欄跟欄照順序配對。這一種自動批改。',
         cloze: '第一行＝詞庫（逗號分隔）；之後每行＝ 句子（用 ___ 當空格） | 答案',
         quiz: '每行＝ 題目 | 選項1 | 選項2 | 選項3 | 正解編號（從 1 算）。⚠ 不用自己加題號，畫面會自己編。',
         short: '每行＝ 題目 | 配分 | 評分重點（可省略）。這一種不自動給分——' + '勾「三項評分」就照 Explanation／Relevant／Effort 在後台改，AI 會先給建議。',
@@ -740,7 +741,7 @@ function EditorModal({
         draw: '寫「要畫什麼」就好（例：Draw the final scene. Include details from the sentences.）。學生用畫板畫，交卷後老師在批改畫面看圖給分。',
         order: '一行一個事件，**照正確的順序**寫（最早發生的在最上面）。學生看到的是打亂的，要自己標 1、2、3…。每個事件算一格。',
         /* ══ v538 ══ */
-        fixbox: '第一行＝改好的那幾個字（逗號分開）：Taipei, I, Monday, English, May。' + '空一行，再貼那一段文章。格子數＝答案的個數，大小寫要寫對才算對。',
+        fixbox: '第一行＝改好的那幾個字（逗號分開）：Taipei, I, Monday, English, May。' + '空一行，再貼那一段文章。格子數＝答案的個數，大小寫要寫對才算對。' + '要學生「錯字、改好的字」兩個都寫：答案寫成 warm→warmly（也可以打 ->），這樣大小寫不比。',
         evidence: '第一行＝要問的問題（Why can penguins live in the cold?）。' + '空一行，再貼那篇文章。上面的「個」＝要寫幾個細節，每一個都要引用文章裡的話。',
         essay: '第一行（到空行為止）＝寫作題目。空一行，下一行＝這一課的單字（逗號分開，要他用進去）。' + '上面的「段／句」＝要幾段、每段幾句。這一種老師改，勾 Rubric 選「康橋寫作七項」。',
         checkin: '一行一個目標，學生自己勾。留空就用預設的三個。這一種不計分，配分填 0。'

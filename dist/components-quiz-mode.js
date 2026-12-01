@@ -8972,6 +8972,15 @@ function ExamDrawPad({
     className: "ex-draw-hint"
   }, "\u7528\u624B\u6307\u6216\u6ED1\u9F20\u76F4\u63A5\u756B\u5728\u9019\u88E1"));
 }
+
+/* v763 題目裡的 **字** ＝考卷上印粗體的那個字（Write Adj or Adv for each bold word） */
+function examKeyText(text) {
+  var c = String(text || '').split(/\*\*([^*]+)\*\*/);
+  return c.length < 3 ? text : c.map((x, i) => i % 2 ? /*#__PURE__*/React.createElement("mark", {
+    className: "ex-key",
+    key: i
+  }, x) : x);
+}
 function ExamPlayer({
   item,
   progressKey,
@@ -9433,7 +9442,34 @@ function ExamPlayer({
           className: "ex-ord-t"
         }, evs[oi]), sent && !d.ok && /*#__PURE__*/React.createElement("u", null, (d.why || [])[0]));
       })));
-    })(), pt.kind === 'circle' && (() => {
+    })(), pt.kind === 'circle' && pt.check === 'marked' && (() => {
+      var picked = Array.isArray(v) ? v : [];
+      var toks = window.examMarkedTokens ? window.examMarkedTokens(pt.passage) : [];
+      var hits = toks.filter(t => t.hit).length;
+      var found = picked.filter(i => toks.some(t => t.i === i && t.hit)).length;
+      return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+        className: "ex-need"
+      }, sent ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u627E\u5230 ", /*#__PURE__*/React.createElement("b", null, found), " / ", hits, " \u500B", hits > found ? /*#__PURE__*/React.createElement("i", null, "\u865B\u7DDA\u6846\uFF1D\u6F0F\u6389\u7684") : null) : /*#__PURE__*/React.createElement(React.Fragment, null, "\u9EDE\u4E00\u4E0B\u8981\u5708\u7684\u5B57\uFF0C\u518D\u9EDE\u4E00\u6B21\u53D6\u6D88\u3000", /*#__PURE__*/React.createElement("i", null, "\u5DF2\u5708 ", picked.length))), /*#__PURE__*/React.createElement("p", {
+        className: "ex-passage ex-marked-pass"
+      }, toks.map((tk, i) => {
+        if (!tk.w) return /*#__PURE__*/React.createElement("span", {
+          key: i
+        }, tk.t);
+        var on = picked.indexOf(tk.i) >= 0;
+        var mark = !sent ? '' : on ? tk.hit ? ' ok' : tk.opt ? ' opt' : ' bad' : tk.hit ? ' miss' : '';
+        return /*#__PURE__*/React.createElement("button", {
+          key: i,
+          type: "button",
+          className: 'ex-w' + (on ? ' on' : '') + mark,
+          disabled: sent,
+          "aria-pressed": on,
+          onClick: () => put(key, prev => {
+            var p = Array.isArray(prev) ? prev : [];
+            return p.indexOf(tk.i) >= 0 ? p.filter(x => x !== tk.i) : p.concat([tk.i]);
+          })
+        }, tk.t);
+      })));
+    })(), pt.kind === 'circle' && pt.check !== 'marked' && (() => {
       var picked = Array.isArray(v) ? v : [];
       var toks = window.examTokens ? window.examTokens(pt.passage) : [];
       return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
@@ -9461,29 +9497,41 @@ function ExamPlayer({
       })));
     })(), pt.kind === 'spell' && (() => {
       var got = Array.isArray(v) ? v : [];
+      /* v763：答案是一整句（改寫、副詞放哪裡）→ 一題一行、會換行的大框 */
+      var isLong = q => String(q.answer || '').trim().split(/\s+/).length >= 4;
       return /*#__PURE__*/React.createElement("ol", {
-        className: "ex-spell"
+        className: 'ex-spell' + ((pt.items || []).some(isLong) ? ' long' : '')
       }, (pt.items || []).map((q, i) => {
         var d = sent ? pr.detail[i] || {} : null;
         var segs = String(q.text || '').split(/_{2,}/);
-        var field = /*#__PURE__*/React.createElement("input", {
-          className: "ex-spin",
+        var typed = e => {
+          var t = e.target.value.replace(/\n/g, ' ');
+          put(key, prev => {
+            var g = Array.isArray(prev) ? prev.slice() : [];
+            g[i] = t;
+            return g;
+          });
+        };
+        var common = {
           disabled: sent,
           value: got[i] || '',
-          "aria-label": '第 ' + (i + 1) + ' 題答案',
-          autoCapitalize: "none",
-          autoCorrect: "off",
-          autoComplete: "off",
+          'aria-label': '第 ' + (i + 1) + ' 題答案',
+          autoCapitalize: 'none',
+          autoCorrect: 'off',
+          autoComplete: 'off',
           spellCheck: false,
-          onChange: e => {
-            var t = e.target.value;
-            put(key, prev => {
-              var g = Array.isArray(prev) ? prev.slice() : [];
-              g[i] = t;
-              return g;
-            });
+          onChange: typed
+        };
+        var field = isLong(q) ? /*#__PURE__*/React.createElement("textarea", _extends({
+          className: "ex-spin ex-splong",
+          rows: 2
+        }, common, {
+          onKeyDown: e => {
+            if (e.key === 'Enter') e.preventDefault();
           }
-        });
+        })) : /*#__PURE__*/React.createElement("input", _extends({
+          className: "ex-spin"
+        }, common));
         return /*#__PURE__*/React.createElement("li", {
           key: i,
           className: sent ? d.ok ? 'ok' : 'bad' : ''
@@ -9550,7 +9598,7 @@ function ExamPlayer({
         className: rPick == null ? '' : rPick === q.answer ? 'ok' : 'bad'
       }, /*#__PURE__*/React.createElement("p", {
         className: "ex-qt"
-      }, q.q), (q.options || []).map((o, oi) => /*#__PURE__*/React.createElement("button", {
+      }, examKeyText(q.q)), (q.options || []).map((o, oi) => /*#__PURE__*/React.createElement("button", {
         key: oi,
         className: 'ex-opt' + (rPick === oi ? ' on' : '') + (rPick != null && oi === q.answer ? ' ans' : ''),
         disabled: rPick != null && rPick === q.answer,
@@ -9572,7 +9620,7 @@ function ExamPlayer({
         className: sent ? d.ok ? 'ok' : 'bad' : ''
       }, /*#__PURE__*/React.createElement("p", {
         className: "ex-qt"
-      }, q.q), (q.options || []).map((o, oi) => {
+      }, examKeyText(q.q)), (q.options || []).map((o, oi) => {
         var on = (Array.isArray(v) ? v[i] : undefined) === oi;
         var isAns = sent && oi === q.answer;
         return /*#__PURE__*/React.createElement("button", {
@@ -9857,7 +9905,86 @@ function ExamPlayer({
       }))), !sent && /*#__PURE__*/React.createElement("p", {
         className: "ex-hint"
       }, "\u5B57\u8981", /*#__PURE__*/React.createElement("b", null, "\u81EA\u5DF1\u60F3"), "\uFF0C\u4E0D\u53EF\u4EE5\u7528 Part A \u7684\u5B57\uFF1B\u5169\u500B\u5B57\u4E0D\u80FD\u4E00\u6A23\u3002"));
-    })(), pt.kind === 'fixbox' && (() => {
+    })(), pt.kind === 'grid' && (() => {
+      var rowsV = Array.isArray(v) ? v : [];
+      var H = pt.headers || [];
+      var setCell = (i, c, t) => put(key, prev => {
+        var g = Array.isArray(prev) ? prev.map(r => [].concat(r || [])) : [];
+        while (g.length <= i) g.push([]);
+        g[i][c] = t;
+        return g;
+      });
+      return /*#__PURE__*/React.createElement("ol", {
+        className: "ex-grid"
+      }, (pt.items || []).map((q, i) => {
+        var d = sent ? pr && pr.detail[i] || {} : null;
+        return /*#__PURE__*/React.createElement("li", {
+          key: i,
+          className: sent ? d.ok ? 'ok' : 'bad' : ''
+        }, /*#__PURE__*/React.createElement("p", {
+          className: "ex-qt"
+        }, /*#__PURE__*/React.createElement("i", null, i + 1, "."), " ", examKeyText(q.text)), /*#__PURE__*/React.createElement("div", {
+          className: "ex-grid-cells",
+          style: {
+            '--cols': H.length
+          }
+        }, H.map((h, c) => /*#__PURE__*/React.createElement("label", {
+          key: c,
+          className: sent ? (d.cols || [])[c] ? 'ok' : 'bad' : ''
+        }, /*#__PURE__*/React.createElement("span", null, h), /*#__PURE__*/React.createElement("input", {
+          disabled: sent,
+          value: rowsV[i] && rowsV[i][c] || '',
+          autoCapitalize: "none",
+          autoCorrect: "off",
+          autoComplete: "off",
+          spellCheck: false,
+          onChange: e => setCell(i, c, e.target.value)
+        })))), sent && !d.ok && /*#__PURE__*/React.createElement("u", {
+          className: "ex-grid-key"
+        }, "\u6B63\u78BA\uFF1A", H.map((h, c) => /*#__PURE__*/React.createElement("b", {
+          key: c
+        }, (q.cells || [])[c]))));
+      }));
+    })(), pt.kind === 'fixbox' && window.examFixPairs && window.examFixPairs(pt) && (() => {
+      var boxes = Array.isArray(v) ? v : [];
+      var setCell = (i, c, t) => put(key, prev => {
+        var g = Array.isArray(prev) ? prev.map(r => [].concat(r || [])) : [];
+        while (g.length <= i) g.push([]);
+        g[i][c] = t;
+        return g;
+      });
+      return /*#__PURE__*/React.createElement(React.Fragment, null, readBlock(pt.passage, 'ex-read ex-read-fix'), !sent && /*#__PURE__*/React.createElement("p", {
+        className: "ex-hint"
+      }, "\u5DE6\u908A\u5BEB\u6587\u7AE0\u88E1", /*#__PURE__*/React.createElement("b", null, "\u932F\u7684\u5B57"), "\uFF0C\u53F3\u908A\u5BEB", /*#__PURE__*/React.createElement("b", null, "\u6539\u597D\u7684\u5B57"), "\uFF08\u9806\u5E8F\u6C92\u95DC\u4FC2\uFF0C\u627E\u5230\u5C31\u5BEB\uFF09\u3002"), /*#__PURE__*/React.createElement("ol", {
+        className: "ex-pairs"
+      }, Array.from({
+        length: n
+      }, (_, i) => {
+        var d = sent ? pr && pr.detail[i] || {} : null;
+        return /*#__PURE__*/React.createElement("li", {
+          key: i,
+          className: sent ? d.ok ? 'ok' : 'bad' : ''
+        }, /*#__PURE__*/React.createElement("i", {
+          className: "ex-fixn"
+        }, i + 1), [0, 1].map(c => /*#__PURE__*/React.createElement(React.Fragment, {
+          key: c
+        }, c === 1 && /*#__PURE__*/React.createElement("em", {
+          "aria-hidden": "true"
+        }, "\u2192"), /*#__PURE__*/React.createElement("input", {
+          disabled: sent,
+          value: boxes[i] && boxes[i][c] || '',
+          placeholder: sent ? '' : c ? '改好的字' : '錯的字',
+          "aria-label": `第 ${i + 1} 組${c ? '改好的字' : '錯的字'}`,
+          autoCapitalize: "none",
+          autoCorrect: "off",
+          autoComplete: "off",
+          spellCheck: false,
+          onChange: e => setCell(i, c, e.target.value)
+        }))), sent && (d.why || []).length > 0 && /*#__PURE__*/React.createElement("u", null, d.why[0]));
+      })), sent && /*#__PURE__*/React.createElement("p", {
+        className: "ex-hint"
+      }, "\u6B63\u78BA\u7B54\u6848\uFF1A", /*#__PURE__*/React.createElement("b", null, (pt.answers || []).join('　'))));
+    })(), pt.kind === 'fixbox' && !(window.examFixPairs && window.examFixPairs(pt)) && (() => {
       var boxes = Array.isArray(v) ? v : [];
       return /*#__PURE__*/React.createElement(React.Fragment, null, readBlock(pt.passage, 'ex-read ex-read-fix'), /*#__PURE__*/React.createElement("div", {
         className: "ex-fixgrid"

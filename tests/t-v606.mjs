@@ -58,7 +58,7 @@ ok('⭐ 驗算是「獨立」的：只給文章與題目，不給原本的答案
 ok('⭐ 讀考卷的流程真的會呼叫它（寫了沒人用是最常見的坑）', /examApplyKey\(secs, answerKey\)\.concat\(await examVerifyQuiz\(secs\)\)/.test(data));
 
 console.log('\n【3】同一篇文章在一份卷子裡只完整顯示一次');
-ok('⭐ ExamPlayer 的每個放文章的地方都走 readBlock（沒有漏的直接 {pt.passage && …}）', !/\{pt\.(readText|passage) && <div className="ex-read/.test(qm) && (qm.match(/readBlock\(pt\.(readText|passage)/g) || []).length === 6);
+ok('⭐ ExamPlayer 的每個放文章的地方都走 readBlock（沒有漏的直接 {pt.passage && …}）', !/\{pt\.(readText|passage) && <div className="ex-read/.test(qm) && (qm.match(/readBlock\(pt\.(readText|passage)/g) || []).length === 7);
 ok('⭐ 第一次照常顯示，之後同一篇收進「再看一次」（details）；Set 每次 render 重建、依出現順序判斷', /const seenReads = new Set\(\);/.test(qm) && /seenReads\.has\(k\)[\s\S]{0,200}<details className="ex-read-dup">/.test(qm) && /seenReads\.add\(k\)/.test(qm));
 ok('只動畫面：AI 批改用的文章（pp.part.readText／passage）沒被動到', /const own = pp\.part\.readText \|\| pp\.part\.passage;/.test(qm));
 ok('樣式有寫', /\.ex-read-dup > summary/.test(css));

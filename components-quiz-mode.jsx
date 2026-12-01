@@ -7362,6 +7362,12 @@ function ExamDrawPad({ value, onChange, disabled }) {
   );
 }
 
+/* v763 題目裡的 **字** ＝考卷上印粗體的那個字（Write Adj or Adv for each bold word） */
+function examKeyText(text) {
+  const c = String(text || '').split(/\*\*([^*]+)\*\*/);
+  return c.length < 3 ? text : c.map((x, i) => i % 2 ? <mark className="ex-key" key={i}>{x}</mark> : x);
+}
+
 function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
   /* v564：這份考卷有造字／圈字首字尾的題目 → 先把字表載好（打字時的「✓ 用了 em-」提示也要靠它） */
   const [, setDictOn] = useQM(!!window.EN_DICT);
@@ -7718,7 +7724,39 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
         })()}
 
         {/* ── 圈出符合的字 ── */}
-        {pt.kind === 'circle' && (() => {
+        {/* ── v763 指定答案的圈選（考卷：Circle ALL the adverbs）──
+            答案寫在短文裡（*quickly*），同一個字出現兩次分得開；不告訴學生有幾個。 */}
+        {pt.kind === 'circle' && pt.check === 'marked' && (() => {
+          const picked = Array.isArray(v) ? v : [];
+          const toks = window.examMarkedTokens ? window.examMarkedTokens(pt.passage) : [];
+          const hits = toks.filter(t => t.hit).length;
+          const found = picked.filter(i => toks.some(t => t.i === i && t.hit)).length;
+          return (
+            <>
+              <div className="ex-need">{sent
+                ? <>找到 <b>{found}</b> / {hits} 個{hits > found ? <i>虛線框＝漏掉的</i> : null}</>
+                : <>點一下要圈的字，再點一次取消　<i>已圈 {picked.length}</i></>}</div>
+              <p className="ex-passage ex-marked-pass">
+                {toks.map((tk, i) => {
+                  if (!tk.w) return <span key={i}>{tk.t}</span>;
+                  const on = picked.indexOf(tk.i) >= 0;
+                  const mark = !sent ? '' : on ? (tk.hit ? ' ok' : tk.opt ? ' opt' : ' bad') : (tk.hit ? ' miss' : '');
+                  return (
+                    <button key={i} type="button" className={'ex-w' + (on ? ' on' : '') + mark} disabled={sent} aria-pressed={on}
+                      onClick={() => put(key, prev => {
+                        const p = Array.isArray(prev) ? prev : [];
+                        return p.indexOf(tk.i) >= 0 ? p.filter(x => x !== tk.i) : p.concat([tk.i]);
+                      })}>
+                      {tk.t}
+                    </button>
+                  );
+                })}
+              </p>
+            </>
+          );
+        })()}
+
+        {pt.kind === 'circle' && pt.check !== 'marked' && (() => {
           const picked = Array.isArray(v) ? v : [];
           const toks = window.examTokens ? window.examTokens(pt.passage) : [];
           return (
@@ -7747,16 +7785,20 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
         {/* ── v619 ⌨️ 拼字填寫：沒有詞庫，自己打字（加字尾／還原／填正確形式）── */}
         {pt.kind === 'spell' && (() => {
           const got = Array.isArray(v) ? v : [];
+          /* v763：答案是一整句（改寫、副詞放哪裡）→ 一題一行、會換行的大框 */
+          const isLong = (q) => String(q.answer || '').trim().split(/\s+/).length >= 4;
           return (
-            <ol className="ex-spell">
+            <ol className={'ex-spell' + ((pt.items || []).some(isLong) ? ' long' : '')}>
               {(pt.items || []).map((q, i) => {
                 const d = sent ? (pr.detail[i] || {}) : null;
                 const segs = String(q.text || '').split(/_{2,}/);
-                const field = (
-                  <input className="ex-spin" disabled={sent} value={got[i] || ''} aria-label={'第 ' + (i + 1) + ' 題答案'}
-                    autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
-                    onChange={e => { const t = e.target.value; put(key, prev => { const g = Array.isArray(prev) ? prev.slice() : []; g[i] = t; return g; }); }}/>
-                );
+                const typed = (e) => { const t = e.target.value.replace(/\n/g, ' '); put(key, prev => { const g = Array.isArray(prev) ? prev.slice() : []; g[i] = t; return g; }); };
+                const common = { disabled: sent, value: got[i] || '', 'aria-label': '第 ' + (i + 1) + ' 題答案',
+                  autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off', spellCheck: false, onChange: typed };
+                const field = isLong(q)
+                  ? <textarea className="ex-spin ex-splong" rows={2} {...common}
+                      onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}/>
+                  : <input className="ex-spin" {...common}/>;
                 return (
                   <li key={i} className={sent ? (d.ok ? 'ok' : 'bad') : ''}>
                     {segs.length > 1 ? <>{segs[0]}{field}{segs.slice(1).join('')}</> : <><span className="ex-sptxt">{q.text}</span>{field}</>}
@@ -7823,7 +7865,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
               const rk = key + '_' + i, rPick = redo && sent ? redoAns[rk] : undefined;
               if (redo && sent) return (
                 <li key={i} value={i + 1} className={rPick == null ? '' : (rPick === q.answer ? 'ok' : 'bad')}>
-                  <p className="ex-qt">{q.q}</p>
+                  <p className="ex-qt">{examKeyText(q.q)}</p>
                   {(q.options || []).map((o, oi) => (
                     <button key={oi} className={'ex-opt' + (rPick === oi ? ' on' : '') + (rPick != null && oi === q.answer ? ' ans' : '')}
                       disabled={rPick != null && rPick === q.answer}
@@ -7842,7 +7884,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
               );
               return (
                 <li key={i} className={sent ? (d.ok ? 'ok' : 'bad') : ''}>
-                  <p className="ex-qt">{q.q}</p>
+                  <p className="ex-qt">{examKeyText(q.q)}</p>
                   {(q.options || []).map((o, oi) => {
                     const on = (Array.isArray(v) ? v[i] : undefined) === oi;
                     const isAns = sent && oi === q.answer;
@@ -8083,7 +8125,78 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
         })()}
 
         {/* ── v538 📦 找出錯的字，填進格子 ── */}
-        {pt.kind === 'fixbox' && (() => {
+        {/* ── v763 📋 表格填寫（自動批改）：一句一張卡，下面幾格照欄名填 ── */}
+        {pt.kind === 'grid' && (() => {
+          const rowsV = Array.isArray(v) ? v : [];
+          const H = pt.headers || [];
+          const setCell = (i, c, t) => put(key, prev => {
+            const g = Array.isArray(prev) ? prev.map(r => [].concat(r || [])) : [];
+            while (g.length <= i) g.push([]);
+            g[i][c] = t; return g;
+          });
+          return (
+            <ol className="ex-grid">
+              {(pt.items || []).map((q, i) => {
+                const d = sent ? ((pr && pr.detail[i]) || {}) : null;
+                return (
+                  <li key={i} className={sent ? (d.ok ? 'ok' : 'bad') : ''}>
+                    <p className="ex-qt"><i>{i + 1}.</i> {examKeyText(q.text)}</p>
+                    <div className="ex-grid-cells" style={{ '--cols': H.length }}>
+                      {H.map((h, c) => (
+                        <label key={c} className={sent ? ((d.cols || [])[c] ? 'ok' : 'bad') : ''}>
+                          <span>{h}</span>
+                          <input disabled={sent} value={(rowsV[i] && rowsV[i][c]) || ''}
+                            autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+                            onChange={e => setCell(i, c, e.target.value)}/>
+                        </label>
+                      ))}
+                    </div>
+                    {sent && !d.ok && <u className="ex-grid-key">正確：{H.map((h, c) => <b key={c}>{(q.cells || [])[c]}</b>)}</u>}
+                  </li>
+                );
+              })}
+            </ol>
+          );
+        })()}
+
+        {/* ── v763 📦 改錯「錯字 → 改好的字」兩格 ── */}
+        {pt.kind === 'fixbox' && window.examFixPairs && window.examFixPairs(pt) && (() => {
+          const boxes = Array.isArray(v) ? v : [];
+          const setCell = (i, c, t) => put(key, prev => {
+            const g = Array.isArray(prev) ? prev.map(r => [].concat(r || [])) : [];
+            while (g.length <= i) g.push([]);
+            g[i][c] = t; return g;
+          });
+          return (
+            <>
+              {readBlock(pt.passage, 'ex-read ex-read-fix')}
+              {!sent && <p className="ex-hint">左邊寫文章裡<b>錯的字</b>，右邊寫<b>改好的字</b>（順序沒關係，找到就寫）。</p>}
+              <ol className="ex-pairs">
+                {Array.from({ length: n }, (_, i) => {
+                  const d = sent ? ((pr && pr.detail[i]) || {}) : null;
+                  return (
+                    <li key={i} className={sent ? (d.ok ? 'ok' : 'bad') : ''}>
+                      <i className="ex-fixn">{i + 1}</i>
+                      {[0, 1].map(c => (
+                        <React.Fragment key={c}>
+                          {c === 1 && <em aria-hidden="true">→</em>}
+                          <input disabled={sent} value={(boxes[i] && boxes[i][c]) || ''}
+                            placeholder={sent ? '' : c ? '改好的字' : '錯的字'} aria-label={`第 ${i + 1} 組${c ? '改好的字' : '錯的字'}`}
+                            autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
+                            onChange={e => setCell(i, c, e.target.value)}/>
+                        </React.Fragment>
+                      ))}
+                      {sent && (d.why || []).length > 0 && <u>{d.why[0]}</u>}
+                    </li>
+                  );
+                })}
+              </ol>
+              {sent && <p className="ex-hint">正確答案：<b>{(pt.answers || []).join('　')}</b></p>}
+            </>
+          );
+        })()}
+
+        {pt.kind === 'fixbox' && !(window.examFixPairs && window.examFixPairs(pt)) && (() => {
           const boxes = Array.isArray(v) ? v : [];
           return (
             <>

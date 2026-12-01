@@ -3634,6 +3634,8 @@ const EXAM_KINDS = {
      table：「左欄找描述字詞、右欄寫它讓你想像到什麼」這種填表（每列 N 分）
      draw ：「Draw the final scene」——學生在畫板上畫，老師看圖給分 */
   table:    { zh: '表格填寫（老師改）', auto: false },
+  /* v763 grid：一列一句，每一欄有標準答案（副詞｜修飾哪個字｜V/Adj/Adv），程式自己改 */
+  grid:     { zh: '表格填寫（自動批改）', auto: true },
   draw:     { zh: '畫圖（老師改）', auto: false },
   short:  { zh: '問答（老師改）', auto: false },// Part 5：申論，照 rubric 手改
 };
@@ -3682,8 +3684,9 @@ function examPtsOf(part) {
 /* 一大題有幾小題（算分用） */
 function examPartN(part) {
   if (!part) return 0;
+  if (part.kind === 'circle' && part.check === 'marked') return examMarkedTokens(part.passage).filter(t => t.hit).length;
   if (part.kind === 'circle') return +part.need || (part.answers || []).length || 0;
-  if (part.kind === 'cloze' || part.kind === 'spell') return (part.items || []).length;
+  if (part.kind === 'cloze' || part.kind === 'spell' || part.kind === 'grid') return (part.items || []).length;
   if (part.kind === 'vcewrite') return (part.groups || []).length * (+part.per || 2);
   if (part.kind === 'quiz')   return (part.questions || []).length;
   if (part.kind === 'short')  return (part.questions || []).length;
@@ -4248,7 +4251,38 @@ function examUseWordOne(slot, part) {
    ⚠ 比對要**不管順序**：孩子從頭讀下來，找到的順序不一定跟老師寫答案的順序一樣，
      照順序比的話第一個找錯位置後面就全錯了（那不是他的錯）。
    ⚠ 大小寫**要比**——這一題考的就是大小寫，忽略大小寫等於這題沒意義。 */
+/* v763 答案寫成「warm→warmly」＝學生兩格都要寫（錯字、改好的字）。回 [錯字, 改好] 或 null */
+function examFixPair(a) {
+  const c = String(a || '').split(/\s*(?:→|->|⇒)\s*/);
+  return c.length === 2 && c[0] && c[1] ? c : null;
+}
+function examFixPairs(part) {
+  const list = ((part && part.answers) || []).map(examFixPair);
+  return list.length && list.every(Boolean) ? list : null;
+}
+/* 孩子常把前後的字一起抄下來（very good → very well），三個字以內有包含就算 */
+function _examFixSame(typed, want) {
+  const t = String(typed || '').toLowerCase().match(/[a-z']+/g) || [];
+  const w = String(want || '').toLowerCase();
+  return t.length <= 3 && (t.join(' ') === w || t.indexOf(w) >= 0);
+}
 function examFixBoxScore(part, ans) {
+  const pairs = examFixPairs(part);
+  if (pairs) {                                              // ⚠ 這一種考的是字形，大小寫不比
+    const rest = pairs.slice();
+    return pairs.map((_, i) => {
+      const g = [].concat((Array.isArray(ans) ? ans[i] : null) || []);
+      const a = String(g[0] || '').trim(), b = String(g[1] || '').trim();
+      const got = a || b ? `${a || '？'} → ${b || '？'}` : '';
+      if (!a && !b) return { got, ok: false, why: ['沒有寫'] };
+      const k = rest.findIndex(p => p && _examFixSame(a, p[0]) && _examFixSame(b, p[1]));
+      if (k >= 0) { rest[k] = null; return { got, ok: true, why: [] }; }
+      const why = pairs.some(p => _examFixSame(a, p[0]) && _examFixSame(b, p[1])) ? '這一組上面寫過了'
+        : pairs.some(p => _examFixSame(a, p[0])) ? '錯字找對了，改的字不對'
+        : pairs.some(p => _examFixSame(b, p[1])) ? '左邊要寫原本錯的字' : '這一組不在答案裡';
+      return { got, ok: false, why: [why] };
+    });
+  }
   const want = (part.answers || []).map(x => String(x || '').trim()).filter(Boolean);
   const got = (Array.isArray(ans) ? ans : []).map(x => String(x || '').trim());
   const left = want.slice();
@@ -4368,6 +4402,12 @@ function examOrderShuffle(events) {
 
 /* 一大題算幾分。回傳 { got, max, n, right, detail }
    detail 是每一小題對不對，結果頁要逐題標。 */
+/* v763 一小題不到 1 分的大題（10 題共 4 分）算到小數一位——
+   四捨五入成整數的話，錯一題還是顯示滿分。一題 1 分以上照舊是整數。 */
+function examGot(max, right, n) {
+  const raw = max * (right / n);
+  return max / n < 1 ? Math.round(raw * 10) / 10 : Math.round(raw);
+}
 function examScorePart(part, ans) {
   const max = examPtsOf(part);
   const n = examPartN(part);
@@ -4387,11 +4427,27 @@ function examScorePart(part, ans) {
          —— 傳錯會一路回 null，然後每一個字都被當成圈錯（第一版就是這樣 0 分）。
        ⚠ null ＝「這條規則程式判不出來」，那種不能算學生錯。 */
     const picked = Array.isArray(ans) ? ans : [];
-    const ok = (w) => examCircleHit(w, part);
-    let right = 0, wrong = 0;
-    picked.forEach(w => { const v = ok(w); if (v === true) right++; else if (v === false) wrong++; });
-    out.right = Math.max(0, right - wrong);
-    out.detail = picked.map(w => ({ text: w, ok: ok(w) }));
+    if (part.check === 'marked') {
+      /* v763 指定答案的圈選：作答記的是「第幾個字」，同一個字出現兩次（works hard／hard plates）可以分開圈。
+         標成 ~字~ 的是可算可不算：圈了不加分也不扣分。 */
+      const words = examMarkedTokens(part.passage).filter(t => t.w);
+      out.detail = picked.map(i => words[i]).filter(Boolean)
+        .map(t => ({ text: t.t, at: t.i, ok: t.hit ? true : t.opt ? null : false }));
+      out.missed = words.filter(t => t.hit && picked.indexOf(t.i) < 0).map(t => t.t);
+      out.right = Math.max(0, out.detail.filter(d => d.ok === true).length - out.detail.filter(d => d.ok === false).length);
+    } else {
+      const ok = (w) => examCircleHit(w, part);
+      let right = 0, wrong = 0;
+      picked.forEach(w => { const v = ok(w); if (v === true) right++; else if (v === false) wrong++; });
+      out.right = Math.max(0, right - wrong);
+      out.detail = picked.map(w => ({ text: w, ok: ok(w) }));
+    }
+  } else if (part.kind === 'grid') {
+    (part.items || []).forEach((q, i) => {
+      const r = examGridOne(q, (ans || [])[i]);
+      if (r.ok) out.right++;
+      out.detail.push({ text: (q.cells || []).join(' ｜ '), ok: r.ok, cols: r.cols, got: (ans || [])[i] || [] });
+    });
   } else if (part.kind === 'spell') {
     (part.items || []).forEach((q, i) => {
       const got = norm((ans || [])[i]);
@@ -4436,7 +4492,7 @@ function examScorePart(part, ans) {
       if (r.ok) out.right++;
       out.detail.push({ ok: r.ok, why: r.why, got: (ans || [])[i] || '' });
     }
-    out.got = Math.round(max * (out.right / n));
+    out.got = examGot(max, out.right, n);
     return out;
   } else if (part.kind === 'storymap') {
     /* 三個格子 × 每格 N 句，一格一分。ans = { begin:[...], middle:[...], end:[...] } */
@@ -4450,7 +4506,7 @@ function examScorePart(part, ans) {
         out.detail.push({ sec: sec.id, ok: r.ok, why: r.why, got: got[i] || '' });
       }
     });
-    out.got = Math.round(max * (out.right / n));
+    out.got = examGot(max, out.right, n);
     return out;
   } else if (part.kind === 'vcewrite') {
     const used = new Set();
@@ -4460,7 +4516,7 @@ function examScorePart(part, ans) {
       if (r.ok) out.right++;
       out.detail.push({ ok: r.ok, why: r.why, got: [slot.word, slot.sentence].filter(Boolean).join('：') });
     }
-    out.got = Math.round(max * (out.right / n));
+    out.got = examGot(max, out.right, n);
     return out;
   } else if (part.kind === 'usewords') {
     /* ⚠ 同一個字不可以用兩次（考卷寫的是「挑兩個」）——重複的那一格不給分。 */
@@ -4476,7 +4532,7 @@ function examScorePart(part, ans) {
       if (okk) out.right++;
       out.detail.push({ ok: okk, why: r.why, got: slot.sentence || '' });
     }
-    out.got = Math.round(max * (out.right / n));
+    out.got = examGot(max, out.right, n);
     return out;
   } else if (part.kind === 'order') {
     /* v557：ans[i] = 學生寫在「第 i 個事件（正確順序）」旁邊的數字；對＝剛好是 i+1。
@@ -4490,7 +4546,7 @@ function examScorePart(part, ans) {
   } else if (part.kind === 'fixbox') {
     out.detail = examFixBoxScore(part, ans);
     out.right = out.detail.filter(d => d.ok).length;
-    out.got = Math.round(max * (out.right / n));
+    out.got = examGot(max, out.right, n);
     return out;
   } else if (part.kind === 'evidence') {
     const used = new Set();
@@ -4500,7 +4556,7 @@ function examScorePart(part, ans) {
       if (r.ok) out.right++;
       out.detail.push({ ok: r.ok, why: r.why, got: (ans || [])[i] || '', quote: r.quote });
     }
-    out.got = Math.round(max * (out.right / n));
+    out.got = examGot(max, out.right, n);
     return out;
   } else if (part.kind === 'table' || part.kind === 'draw') {
     /* v571：表格與畫圖都是老師改的——程式只把作答收起來，不給分 */
@@ -4515,7 +4571,7 @@ function examScorePart(part, ans) {
     out.detail = (part.questions || []).map((q, i) => ({ text: '', ok: null, got: (ans || [])[i] || '' }));
     return out;
   }
-  out.got = Math.round(max * (out.right / n));
+  out.got = examGot(max, out.right, n);
   return out;
 }
 
@@ -4532,8 +4588,9 @@ function examScore(item, answers) {
       if ((EXAM_KINDS[pt.kind] || {}).auto) { sGot += r.got; sMax += r.max; res.auto += r.got; res.autoMax += r.max; }
       else { sManual += r.max; res.manualMax += r.max; }
     });
-    res.bySection.push({ name: sec.name || `Section ${si + 1}`, got: sGot, max: sMax, manual: sManual });
+    res.bySection.push({ name: sec.name || `Section ${si + 1}`, got: Math.round(sGot * 10) / 10, max: sMax, manual: sManual });
   });
+  res.auto = Math.round(res.auto * 10) / 10;                // v763：小數相加不要變成 93.39999999
   res.pct = res.autoMax ? Math.round(res.auto / res.autoMax * 100) : 0;
   return res;
 }
@@ -4554,7 +4611,49 @@ function examTokens(passage) {
   return out;
 }
 
-Object.assign(window, { examLoadDict, examNeedsDict, examAffixDetect, examAffixZh, examWordFormRe, examOrderShuffle, EXAM_KINDS, examPartN, examTotals, examScorePart, examScore, examTokens, examAffixOne, examGenqOne, EXAM_STORY_SECTIONS, examStoryOne, examUseWordOne, examFixBoxScore, examEvidenceOne, examEssayStats, examPtsOf, _evSentences, examCircleCheck, examCircleHit, EXAM_RUBRIC, EXAM_RUBRIC_MAX, EXAM_RUBRIC_SETS, examRubricOf, EXAM_ERR_RULE, examErrDeduct, examRubricPoints, examRubricPart, aiGradeRubric, examAiMarkPart });
+/* v763 指定答案的圈選短文：*字*＝要圈的，~字~＝圈不圈都可以。每個字帶自己是第幾個字（i）。
+   記號只在這裡拿掉——畫面、算分、題數都走這一份。 */
+function examMarkedTokens(passage) {
+  const out = [];
+  let n = 0;
+  String(passage || '').split(/(\s+)/).forEach(chunk => {
+    if (!chunk) return;
+    const m = /^([^A-Za-z']*)([A-Za-z][A-Za-z']*)([^A-Za-z']*)$/.exec(chunk);
+    if (!m) { out.push({ t: chunk, w: false }); return; }
+    const mark = (c) => m[1].indexOf(c) >= 0 && m[3].indexOf(c) >= 0;
+    const pre = m[1].replace(/[*~]/g, ''), post = m[3].replace(/[*~]/g, '');
+    if (pre) out.push({ t: pre, w: false });
+    out.push({ t: m[2], w: true, i: n++, hit: mark('*'), opt: mark('~') });
+    if (post) out.push({ t: post, w: false });
+  });
+  return out;
+}
+
+/* v763 表格自動批改：一格可能有好幾個答案（very, softly），欄跟欄是照順序配對的，
+   整列用「配好的組合」比——先寫哪一組都可以，但配錯就不算。 */
+function _examGridList(cell, phrase) {
+  const alias = { verb: 'v', adjective: 'adj', adverb: 'adv' };
+  return String(cell == null ? '' : cell).toLowerCase()
+    .split(phrase ? /[,，;；、/\n&]+/ : /[^a-z0-9']+/)
+    .map(x => x.replace(/[^a-z0-9' ]/g, '').replace(/\s+/g, ' ').trim())
+    .filter(x => x && x !== 'and')
+    .map(x => alias[x] || x);
+}
+function examGridOne(item, got) {
+  const key = (item && item.cells) || [];
+  const g = [].concat(got || []);
+  const phrase = key.map(c => /[A-Za-z]\s+[A-Za-z]/.test(String(c).replace(/\s*[,，;；、/&]\s*/g, ',')));
+  const want = key.map((c, k) => _examGridList(c, phrase[k]));
+  const have = key.map((_, k) => _examGridList(g[k], phrase[k]));
+  const same = (a, b) => a.length === b.length && a.slice().sort().join('|') === b.slice().sort().join('|');
+  const cols = want.map((w, k) => same(w, have[k]));
+  const rows = (lists) => lists[0].map((_, r) => lists.map(l => l[r]).join('>'));
+  const even = (lists) => lists.every(l => l.length === lists[0].length);
+  const ok = cols.every(Boolean) && (!even(want) || same(rows(want), rows(have)));
+  return { ok, cols };
+}
+
+Object.assign(window, { examLoadDict, examNeedsDict, examAffixDetect, examAffixZh, examWordFormRe, examOrderShuffle, EXAM_KINDS, examPartN, examTotals, examScorePart, examScore, examTokens, examMarkedTokens, examFixPairs, examGridOne, examAffixOne, examGenqOne, EXAM_STORY_SECTIONS, examStoryOne, examUseWordOne, examFixBoxScore, examEvidenceOne, examEssayStats, examPtsOf, _evSentences, examCircleCheck, examCircleHit, EXAM_RUBRIC, EXAM_RUBRIC_MAX, EXAM_RUBRIC_SETS, examRubricOf, EXAM_ERR_RULE, examErrDeduct, examRubricPoints, examRubricPart, aiGradeRubric, examAiMarkPart });
 
 /* 丟給 QuickSetModal 的貼上格式：英文 - 中文 - 例句 - 英文定義
    （跟 app.jsx「在這一組再出一份」用的格式一模一樣，不另外發明一種） */
