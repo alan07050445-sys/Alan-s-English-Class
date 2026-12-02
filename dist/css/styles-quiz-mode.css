@@ -3317,6 +3317,7 @@
 .ex-paper {
   max-width: 820px; margin: 0 auto; padding: 26px 30px 40px;
   font-family: var(--sans);
+  font-size: max(11px, calc(16px * var(--exs, 1)));
   /* v767 白紙：考卷固定白底深字，不管外面是哪個節慶主題。
      變數在這裡整組寫回亮色——節慶主題把 --ink／--bg… 翻成深色，不蓋回來，裡面的字就看不到。 */
   background: #fff; color: #15130E; color-scheme: light; border-radius: 10px;
@@ -3327,7 +3328,7 @@
 }
 @media (max-width: 620px) { .ex-paper { padding: 16px 14px 32px; border-radius: 8px; } }
 /* v769 整張考卷放大 20%（Alan：左右還有位置、放大比較有質感）。zoom 連打字框、按鈕一起放大；手機不放大 */
-@media (min-width: 700px) { .ex-paper { zoom: 1.2; } }
+@media (min-width: 700px) { .ex-paper { zoom: 1.2; --exs: .7; } }   /* v770 紙放大 20%，但字縮成 70%（20→14）：一行放得下比較多字、不會換太多行 */
 /* v767 翻頁：頁碼列（貼在紙的上緣）、上一頁／下一頁 */
 .ex-pagebar { position: sticky; top: calc(-1 * var(--qa-pt, 0px)); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -4px 16px; padding: 8px 4px; background: #fff; border-bottom: 1px solid var(--border);
 }
@@ -3346,49 +3347,49 @@
   padding: 18px 22px; margin-bottom: 18px;
   background: var(--bg-card, #fff); border: 1.5px solid var(--ink, #15130E); border-radius: 4px;
 }
-.ex-kicker { display: block; font-size: 13px; font-weight: 800; letter-spacing: .18em; color: var(--ink-3, #6b6455); }
-.ex-head h2 { margin: 4px 0 0; font-family: var(--serif, Lora, serif); font-size: 23px; font-weight: 700; color: var(--ink, #15130E); }
+.ex-kicker { display: block; font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 800; letter-spacing: .18em; color: var(--ink-3, #6b6455); }
+.ex-head h2 { margin: 4px 0 0; font-family: var(--serif, Lora, serif); font-size: max(11px, calc(23px * var(--exs, 1))); font-weight: 700; color: var(--ink, #15130E); }
 .ex-score {
   flex: none; display: flex; align-items: baseline; gap: 5px;
   border: 1.5px solid var(--ink, #15130E); border-radius: 6px; padding: 8px 16px;
 }
-.ex-score b { font-family: var(--serif, Lora, serif); font-size: 30px; font-weight: 700; line-height: 1; }
+.ex-score b { font-family: var(--serif, Lora, serif); font-size: max(11px, calc(30px * var(--exs, 1))); font-weight: 700; line-height: 1; }
 .ex-score b.hi { color: #1B5E2E; } .ex-score b.mid { color: #8A5A00; } .ex-score b.lo { color: #A8331F; }
-.ex-score span { font-size: 17px; font-weight: 700; color: var(--ink-3, #6b6455); }
+.ex-score span { font-size: max(11px, calc(17px * var(--exs, 1))); font-weight: 700; color: var(--ink-3, #6b6455); }
 
 .ex-result { padding: 16px 20px; margin-bottom: 18px; border-radius: 14px; background: var(--bg, #F4F0E7); border: 1px solid var(--border, #DDD6C4); }
 .ex-res-rows { display: flex; flex-direction: column; gap: 7px; }
-.ex-res-row { display: flex; align-items: baseline; gap: 10px; font-size: 17.5px; }
+.ex-res-row { display: flex; align-items: baseline; gap: 10px; font-size: max(11px, calc(17.5px * var(--exs, 1))); }
 .ex-res-row b { flex: 1; font-weight: 700; color: var(--ink, #15130E); }
 .ex-res-row span { font-family: var(--mono); font-weight: 700; }
-.ex-res-row i { font-style: normal; font-size: 14.5px; color: var(--ink-3, #6b6455); }
-.ex-res-note { margin: 11px 0 0; font-size: 15.5px; line-height: 1.7; color: var(--ink-2, #5c554a); }
+.ex-res-row i { font-style: normal; font-size: max(11px, calc(14.5px * var(--exs, 1))); color: var(--ink-3, #6b6455); }
+.ex-res-note { margin: 11px 0 0; font-size: max(11px, calc(15.5px * var(--exs, 1))); line-height: 1.7; color: var(--ink-2, #5c554a); }
 
 .ex-mood { padding: 14px 18px; margin-bottom: 18px; border: 1px dashed var(--border, #DDD6C4); border-radius: 12px; }
-.ex-mood-q { display: flex; align-items: center; gap: 12px; font-size: 17.5px; font-weight: 600; color: var(--ink, #15130E); }
+.ex-mood-q { display: flex; align-items: center; gap: 12px; font-size: max(11px, calc(17.5px * var(--exs, 1))); font-weight: 600; color: var(--ink, #15130E); }
 .ex-mood-q.col { flex-direction: column; align-items: flex-start; gap: 5px; margin-top: 12px; }
 .ex-faces { display: flex; gap: 8px; }
-.ex-face { font-size: 26px; border: 2px solid transparent; border-radius: 50%; padding: 2px 5px; cursor: pointer; background: none; }
+.ex-face { font-size: max(11px, calc(26px * var(--exs, 1))); border: 2px solid transparent; border-radius: 50%; padding: 2px 5px; cursor: pointer; background: none; }
 .ex-face.on { border-color: var(--accent, #8B3120); background: #FBF1EE; }
-.ex-goal { display: flex; align-items: center; gap: 7px; border: 0; background: none; cursor: pointer; font-family: var(--sans); font-size: 17px; color: var(--ink-2, #5c554a); padding: 2px 0; }
-.ex-goal i { font-style: normal; font-size: 19px; }
+.ex-goal { display: flex; align-items: center; gap: 7px; border: 0; background: none; cursor: pointer; font-family: var(--sans); font-size: max(11px, calc(17px * var(--exs, 1))); color: var(--ink-2, #5c554a); padding: 2px 0; }
+.ex-goal i { font-style: normal; font-size: max(11px, calc(19px * var(--exs, 1))); }
 .ex-goal.on { color: var(--ink, #15130E); font-weight: 700; }
 
 .ex-sec { margin-bottom: 22px; }
 .ex-sec-h { display: flex; align-items: baseline; gap: 8px; padding-bottom: 6px; margin-bottom: 12px; border-bottom: 2px solid var(--ink, #15130E); }
-.ex-sec-h b { font-size: 20.5px; font-weight: 800; color: var(--ink, #15130E); }
-.ex-sec-h span { font-size: 17px; font-weight: 700; color: var(--ink-3, #6b6455); }
+.ex-sec-h b { font-size: max(11px, calc(20.5px * var(--exs, 1))); font-weight: 800; color: var(--ink, #15130E); }
+.ex-sec-h span { font-size: max(11px, calc(17px * var(--exs, 1))); font-weight: 700; color: var(--ink-3, #6b6455); }
 .ex-part { padding: 14px 0 16px; border-bottom: 1px dashed var(--border, #DDD6C4); }
 .ex-part:last-child { border-bottom: 0; }
 .ex-part-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-.ex-part-h b { flex: 1; font-size: 18px; font-weight: 700; color: var(--ink, #15130E); }
-.ex-pts { font-family: var(--mono); font-size: 15.5px; font-weight: 700; color: var(--ink-2, #5c554a); white-space: nowrap; }
-.ex-inst { margin: 0 0 10px; font-size: 17px; line-height: 1.7; color: var(--ink-2, #5c554a); white-space: pre-line; }
-.ex-need { font-size: 16px; font-weight: 700; color: var(--ink-2, #5c554a); margin-bottom: 8px; }
+.ex-part-h b { flex: 1; font-size: max(11px, calc(18px * var(--exs, 1))); font-weight: 700; color: var(--ink, #15130E); }
+.ex-pts { font-family: var(--mono); font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 700; color: var(--ink-2, #5c554a); white-space: nowrap; }
+.ex-inst { margin: 0 0 10px; font-size: max(11px, calc(17px * var(--exs, 1))); line-height: 1.7; color: var(--ink-2, #5c554a); white-space: pre-line; }
+.ex-need { font-size: max(11px, calc(16px * var(--exs, 1))); font-weight: 700; color: var(--ink-2, #5c554a); margin-bottom: 8px; }
 .ex-need b { color: var(--accent, #8B3120); }
 .ex-need i { font-style: normal; color: var(--ink-3, #6b6455); font-weight: 600; }
 
-.ex-passage { margin: 0; font-size: 20px; line-height: 2.1; color: var(--ink, #15130E); }
+.ex-passage { margin: 0; font-size: max(11px, calc(20px * var(--exs, 1))); line-height: 2.1; color: var(--ink, #15130E); }
 .ex-w { border: 0; background: none; padding: 1px 2px; margin: 0 -1px; border-radius: 4px; cursor: pointer; font: inherit; color: inherit; }
 .ex-w:hover:not(:disabled) { background: #F1E8D2; }
 .ex-w.on { box-shadow: 0 0 0 2px var(--accent, #8B3120); border-radius: 999px; padding: 1px 6px; margin: 0 2px; }
@@ -3396,57 +3397,57 @@
 .ex-w.on.bad { box-shadow: 0 0 0 2px #A8331F; background: #FBE6E2; text-decoration: line-through; }
 
 .ex-bank { display: flex; gap: 7px; flex-wrap: wrap; padding: 11px 13px; margin-bottom: 12px; border: 1.5px solid var(--ink, #15130E); border-radius: 4px; }
-.ex-bw { padding: 4px 11px; border: 1px solid var(--border, #DDD6C4); border-radius: 6px; background: var(--bg-card, #fff); cursor: pointer; font-family: var(--sans); font-size: 17.5px; font-weight: 600; }
+.ex-bw { padding: 4px 11px; border: 1px solid var(--border, #DDD6C4); border-radius: 6px; background: var(--bg-card, #fff); cursor: pointer; font-family: var(--sans); font-size: max(11px, calc(17.5px * var(--exs, 1))); font-weight: 600; }
 .ex-bw:hover:not(:disabled) { border-color: var(--accent, #8B3120); }
 .ex-bw.used { opacity: .35; text-decoration: line-through; }
 .ex-cl { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 11px; }
-.ex-cl li { font-size: 18.5px; line-height: 2; color: var(--ink, #15130E); }
+.ex-cl li { font-size: max(11px, calc(18.5px * var(--exs, 1))); line-height: 2; color: var(--ink, #15130E); }
 .ex-cl li.ok { color: #1B5E2E; } .ex-cl li.bad { color: #A8331F; }
 .ex-blank { border: 0; border-bottom: 2px solid var(--ink, #15130E); background: none; min-width: 108px; padding: 0 6px 1px; cursor: pointer; font: inherit; color: inherit; }
 .ex-blank.focus { background: #FFF7D6; border-bottom-color: var(--accent, #8B3120); }
 .ex-blank.filled { font-weight: 700; }
-.ex-fix { font-style: normal; margin-left: 8px; font-size: 15.5px; font-weight: 700; color: #1B5E2E; }
-.ex-hint { margin: 9px 0 0; font-size: 15px; color: var(--ink-3, #6b6455); }
+.ex-fix { font-style: normal; margin-left: 8px; font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 700; color: #1B5E2E; }
+.ex-hint { margin: 9px 0 0; font-size: max(11px, calc(15px * var(--exs, 1))); color: var(--ink-3, #6b6455); }
 
 .ex-q { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 14px; }
 .ex-q li.ok .ex-qt { color: #1B5E2E; } .ex-q li.bad .ex-qt { color: #A8331F; }
-.ex-qt { margin: 0 0 6px; font-size: 18.5px; line-height: 1.7; font-weight: 600; color: var(--ink, #15130E); }
-.ex-opt { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 0; background: none; cursor: pointer; padding: 3px 0; font-family: var(--sans); font-size: 18px; color: var(--ink-2, #5c554a); }
-.ex-opt i { font-style: normal; font-size: 15.5px; }
+.ex-qt { margin: 0 0 6px; font-size: max(11px, calc(18.5px * var(--exs, 1))); line-height: 1.7; font-weight: 600; color: var(--ink, #15130E); }
+.ex-opt { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 0; background: none; cursor: pointer; padding: 3px 0; font-family: var(--sans); font-size: max(11px, calc(18px * var(--exs, 1))); color: var(--ink-2, #5c554a); }
+.ex-opt i { font-style: normal; font-size: max(11px, calc(15.5px * var(--exs, 1))); }
 .ex-opt.on { color: var(--ink, #15130E); font-weight: 700; }
 .ex-opt.ans { color: #1B5E2E; font-weight: 700; }
-.ex-read { padding: 13px 16px; margin-bottom: 12px; border-radius: 10px; background: var(--bg, #F4F0E7); font-size: 18px; line-height: 1.85; white-space: pre-wrap; }
+.ex-read { padding: 13px 16px; margin-bottom: 12px; border-radius: 10px; background: var(--bg, #F4F0E7); font-size: max(11px, calc(18px * var(--exs, 1))); line-height: 1.85; white-space: pre-wrap; }
 .ex-sa { margin-bottom: 14px; }
-.ex-sapts { font-size: 15.5px; font-weight: 700; color: var(--ink-3, #6b6455); margin-left: 6px; }
-.ex-sa textarea { width: 100%; border: 0; border-bottom: 1.5px solid var(--ink, #15130E); background: repeating-linear-gradient(transparent, transparent 31px, var(--border, #DDD6C4) 31px, var(--border, #DDD6C4) 32px); line-height: 32px; font-family: var(--sans); font-size: 18.5px; padding: 0 4px; resize: vertical; }
-.ex-rub { margin-top: 6px; font-size: 15px; color: var(--ink-3, #6b6455); }
-.ex-manual { padding: 9px 12px; border-radius: 9px; background: #FDF3E2; color: #7A5200; font-size: 15.5px; font-weight: 700; }
+.ex-sapts { font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 700; color: var(--ink-3, #6b6455); margin-left: 6px; }
+.ex-sa textarea { width: 100%; border: 0; border-bottom: 1.5px solid var(--ink, #15130E); background: repeating-linear-gradient(transparent, transparent 31px, var(--border, #DDD6C4) 31px, var(--border, #DDD6C4) 32px); line-height: 32px; font-family: var(--sans); font-size: max(11px, calc(18.5px * var(--exs, 1))); padding: 0 4px; resize: vertical; }
+.ex-rub { margin-top: 6px; font-size: max(11px, calc(15px * var(--exs, 1))); color: var(--ink-3, #6b6455); }
+.ex-manual { padding: 9px 12px; border-radius: 9px; background: #FDF3E2; color: #7A5200; font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 700; }
 
 .ex-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 26px; padding-top: 18px; border-top: 2px solid var(--ink, #15130E); }
 .ex-submit { border: 0; border-radius: 10px; padding: 13px 30px; cursor: pointer; background: var(--accent, #8B3120); color: #fff; font-family: var(--sans); font-size: 19px; font-weight: 800; }
-.ex-foot-n { font-size: 15px; color: var(--ink-3, #6b6455); }
+.ex-foot-n { font-size: max(11px, calc(15px * var(--exs, 1))); color: var(--ink-3, #6b6455); }
 
 /* ══ ✏️❓ v522：造字＋造句 / 自己出問題 ═══════════════════════════════ */
 .ex-affixbox { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border: 1.5px solid var(--ink, #15130E); border-radius: 4px; }
-.ex-affixbox span { font-family: var(--mono); font-size: 19px; font-weight: 700; color: var(--ink, #15130E); }
+.ex-affixbox span { font-family: var(--mono); font-size: max(11px, calc(19px * var(--exs, 1))); font-weight: 700; color: var(--ink, #15130E); }
 .ex-af { padding: 10px 0 12px; border-bottom: 1px dotted var(--border, #DDD6C4); }
 .ex-af:last-of-type { border-bottom: 0; }
 .ex-af-row { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; margin-bottom: 7px; }
-.ex-af-row label { font-size: 17.5px; font-weight: 700; color: var(--ink, #15130E); min-width: 72px; }
+.ex-af-row label { font-size: max(11px, calc(17.5px * var(--exs, 1))); font-weight: 700; color: var(--ink, #15130E); min-width: 72px; }
 .ex-af-picks { display: flex; gap: 5px; flex-wrap: wrap; }
-.ex-af-p { padding: 3px 11px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border, #DDD6C4); background: var(--bg-card, #fff); font-family: var(--mono); font-size: 15.5px; font-weight: 700; }
+.ex-af-p { padding: 3px 11px; border-radius: 999px; cursor: pointer; border: 1px solid var(--border, #DDD6C4); background: var(--bg-card, #fff); font-family: var(--mono); font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 700; }
 .ex-af-p.on { background: var(--accent, #8B3120); border-color: var(--accent, #8B3120); color: #fff; }
 .ex-af-p:disabled { opacity: .5; cursor: default; }
-.ex-af-w { width: 160px; border: 0; border-bottom: 2px solid var(--ink, #15130E); background: none; padding: 2px 5px; font-family: var(--sans); font-size: 18px; }
-.ex-af-s { flex: 1; min-width: 220px; border: 0; border-bottom: 2px solid var(--ink, #15130E); background: none; padding: 2px 5px; font-family: var(--sans); font-size: 18px; }
-.ex-af-n { font-style: normal; font-size: 14px; color: var(--ink-3, #6b6455); }
+.ex-af-w { width: 160px; border: 0; border-bottom: 2px solid var(--ink, #15130E); background: none; padding: 2px 5px; font-family: var(--sans); font-size: max(11px, calc(18px * var(--exs, 1))); }
+.ex-af-s { flex: 1; min-width: 220px; border: 0; border-bottom: 2px solid var(--ink, #15130E); background: none; padding: 2px 5px; font-family: var(--sans); font-size: max(11px, calc(18px * var(--exs, 1))); }
+.ex-af-n { font-style: normal; font-size: max(11px, calc(14px * var(--exs, 1))); color: var(--ink-3, #6b6455); }
 .ex-af.ok .ex-af-w, .ex-af.ok .ex-af-s { border-bottom-color: #2E7D43; }
 .ex-af.bad .ex-af-w, .ex-af.bad .ex-af-s { border-bottom-color: #A8331F; }
 .ex-why { margin: 5px 0 0; padding-left: 20px; }
-.ex-why li { font-size: 15px; line-height: 1.7; color: #A8331F; font-weight: 600; }
-.ex-partnote { margin-top: 9px; padding: 8px 11px; border-radius: 9px; background: #FDF3E2; color: #7A5200; font-size: 15.5px; font-weight: 700; }
+.ex-why li { font-size: max(11px, calc(15px * var(--exs, 1))); line-height: 1.7; color: #A8331F; font-weight: 600; }
+.ex-partnote { margin-top: 9px; padding: 8px 11px; border-radius: 9px; background: #FDF3E2; color: #7A5200; font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 700; }
 .ex-genq { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 13px; }
-.ex-genq li input { width: 100%; border: 0; border-bottom: 2px solid var(--ink, #15130E); background: none; padding: 3px 5px; font-family: var(--sans); font-size: 18px; }
+.ex-genq li input { width: 100%; border: 0; border-bottom: 2px solid var(--ink, #15130E); background: none; padding: 3px 5px; font-family: var(--sans); font-size: max(11px, calc(18px * var(--exs, 1))); }
 .ex-genq li.ok input { border-bottom-color: #2E7D43; }
 .ex-genq li.bad input { border-bottom-color: #A8331F; }
 .mk-empty { font-size: 13.5px; color: var(--ink-3); padding: 18px 4px; line-height: 1.7; }
@@ -3463,15 +3464,15 @@
 /* 學生端：老師改好的分數 */
 .ex-marked { margin-top: 10px; padding: 12px 14px; border-radius: 12px;
   border: 1.5px solid var(--border); background: var(--bg-paper); }
-.ex-marked-h { font-size: 16px; font-weight: 800; margin-bottom: 8px; }
-.ex-marked-h b { font-family: var(--mono); color: var(--accent); font-size: 19px; }
+.ex-marked-h { font-size: max(11px, calc(16px * var(--exs, 1))); font-weight: 800; margin-bottom: 8px; }
+.ex-marked-h b { font-family: var(--mono); color: var(--accent); font-size: max(11px, calc(19px * var(--exs, 1))); }
 .ex-marked-q { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 6px 0;
   border-top: 1px dashed var(--border-soft); }
-.ex-marked-n { font-family: var(--mono); font-size: 14.5px; font-weight: 800; color: var(--ink-3); }
+.ex-marked-n { font-family: var(--mono); font-size: max(11px, calc(14.5px * var(--exs, 1))); font-weight: 800; color: var(--ink-3); }
 .ex-marked-cr { display: inline-flex; gap: 12px; flex-wrap: wrap; }
-.ex-marked-cr em { font-style: normal; font-size: 15px; color: var(--ink-2); }
-.ex-marked-cr b { font-family: var(--mono); font-size: 17px; color: var(--accent); }
-.ex-marked-note { flex: 1 0 100%; font-size: 15.5px; color: var(--ink-2); }
+.ex-marked-cr em { font-style: normal; font-size: max(11px, calc(15px * var(--exs, 1))); color: var(--ink-2); }
+.ex-marked-cr b { font-family: var(--mono); font-size: max(11px, calc(17px * var(--exs, 1))); color: var(--accent); }
+.ex-marked-note { flex: 1 0 100%; font-size: max(11px, calc(15.5px * var(--exs, 1))); color: var(--ink-2); }
 
 /* ══ 💬 v532 小助手浮動鈕 ═══════════════════════════════════════════
    ⚠ 位置跟 .ask-wrap（聊天面板）同一個角落是故意的：按下去面板就從這裡長出來。
@@ -3522,36 +3523,36 @@
 @media (max-width: 760px) { .ex-story { grid-template-columns: 1fr; } }
 .ex-story-box { border: 1.5px solid var(--border); border-radius: 14px; padding: 12px; }
 .ex-story-h { margin-bottom: 8px; }
-.ex-story-h b { display: block; font-size: 18px; }
-.ex-story-h span { font-size: 14px; color: var(--ink-3); line-height: 1.4; }
+.ex-story-h b { display: block; font-size: max(11px, calc(18px * var(--exs, 1))); }
+.ex-story-h span { font-size: max(11px, calc(14px * var(--exs, 1))); color: var(--ink-3); line-height: 1.4; }
 .ex-story-row { margin-bottom: 8px; }
 .ex-story-row textarea {
   width: 100%; resize: vertical; padding: 8px 10px; border-radius: 9px;
   border: 1.5px solid var(--border); background: var(--bg-card);
-  font: inherit; font-size: 14px; line-height: 1.6;
+  font: inherit; font-size: max(11px, calc(14px * var(--exs, 1))); line-height: 1.6;
 }
 .ex-story-row.ok textarea  { border-color: var(--ok); background: var(--ok-bg); }
 .ex-story-row.bad textarea { border-color: var(--no); background: var(--no-bg); }
 /* 用詞庫造句：字數即時顯示 */
-.ex-af-n { font-size: 14px; color: var(--ink-3); margin-left: 6px; }
+.ex-af-n { font-size: max(11px, calc(14px * var(--exs, 1))); color: var(--ink-3); margin-left: 6px; }
 
 /* ══ v538 📦🔍✍️😊 Alan 那疊卷子上剩下的四種 ══════════════════════════
    ⚠ 顏色一律走變數（--ok / --no / --border / --bg-card）：
      萬聖節那層是把變數整組翻成深色的，寫死 #fff 就會變成白底白字（v527 踩過）。 */
 
 /* 📦 找出錯的字，填進格子——紙本就是一排格子，這裡照排 */
-.ex-read-fix { font-family: var(--serif); font-size: 18.5px; }
+.ex-read-fix { font-family: var(--serif); font-size: max(11px, calc(18.5px * var(--exs, 1))); }
 .ex-fixgrid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .ex-fixbox { display: flex; flex-direction: column; gap: 3px; min-width: 128px; flex: 1 1 128px; }
-.ex-fixbox i { font-style: normal; font-size: 13px; font-weight: 800; color: var(--ink-3); }
+.ex-fixbox i { font-style: normal; font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 800; color: var(--ink-3); }
 .ex-fixbox input {
   width: 100%; padding: 9px 10px; border-radius: 8px;
   border: 1.5px solid var(--ink, #15130E); background: var(--bg-card, #fff);
-  font-family: var(--mono); font-size: 15.5px; font-weight: 700; text-align: center;
+  font-family: var(--mono); font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 700; text-align: center;
 }
 .ex-fixbox.ok input  { border-color: var(--ok, #2E7D43); background: var(--ok-bg, #f0fdf4); }
 .ex-fixbox.bad input { border-color: var(--no, #A8331F); background: var(--no-bg, #fef2f2); }
-.ex-fixbox u { text-decoration: none; font-size: 13px; font-weight: 700; color: var(--no, #A8331F); line-height: 1.4; }
+.ex-fixbox u { text-decoration: none; font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 700; color: var(--no, #A8331F); line-height: 1.4; }
 
 /* v763 指定答案的圈選：短文照老師的分行；漏掉的用虛線框指出來 */
 .ex-marked-pass { white-space: pre-wrap; line-height: 2.3; }
@@ -3570,18 +3571,18 @@
 .ex-grid .ex-qt i { font-style: normal; color: var(--ink-3, #6b6455); margin-right: 4px; }
 .ex-grid-cells { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 8px; }
 .ex-grid-cells label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.ex-grid-cells span { font-size: 13px; font-weight: 700; color: var(--ink-3, #6b6455); }
-.ex-grid-cells input, .ex-pairs input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px 10px; border-radius: 8px; border: 1.5px solid var(--ink, #15130E); background: var(--bg-card, #fff); color: var(--ink, #15130E); font-family: var(--sans); font-size: 17px; font-weight: 600; }
+.ex-grid-cells span { font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 700; color: var(--ink-3, #6b6455); }
+.ex-grid-cells input, .ex-pairs input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px 10px; border-radius: 8px; border: 1.5px solid var(--ink, #15130E); background: var(--bg-card, #fff); color: var(--ink, #15130E); font-family: var(--sans); font-size: max(11px, calc(17px * var(--exs, 1))); font-weight: 600; }
 .ex-grid-cells label.ok input, .ex-pairs li.ok input { border-color: var(--ok, #2E7D43); background: var(--ok-bg, #f0fdf4); }
 .ex-grid-cells label.bad input, .ex-pairs li.bad input { border-color: var(--no, #A8331F); background: var(--no-bg, #fef2f2); }
-.ex-grid-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; text-decoration: none; font-size: 15px; font-weight: 700; color: var(--ok, #2E7D43); }
+.ex-grid-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; text-decoration: none; font-size: max(11px, calc(15px * var(--exs, 1))); font-weight: 700; color: var(--ok, #2E7D43); }
 .ex-grid-key b + b::before { content: '｜'; margin-right: 14px; opacity: .5; }
 /* v763 改錯：錯的字 → 改好的字 */
 .ex-pairs { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px 22px; }
 .ex-pairs li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }
-.ex-pairs i { font-style: normal; font-size: 13px; font-weight: 800; color: var(--ink-3, #6b6455); }
+.ex-pairs i { font-style: normal; font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 800; color: var(--ink-3, #6b6455); }
 .ex-pairs em { font-style: normal; font-weight: 800; color: var(--ink-3, #6b6455); }
-.ex-pairs u { grid-column: 2 / -1; text-decoration: none; font-size: 13px; font-weight: 700; color: var(--no, #A8331F); }
+.ex-pairs u { grid-column: 2 / -1; text-decoration: none; font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 700; color: var(--no, #A8331F); }
 @media (max-width: 620px) { .ex-grid-cells { grid-template-columns: 1fr; } .ex-pairs { grid-template-columns: 1fr; } }
 .ex-need i { margin-left: 6px; }
 /* 觸控的「按鈕至少 44px」會讓圈起來的框疊到上下行——短文裡的字照行高排，靠行距好按 */
@@ -3591,18 +3592,18 @@
 /* 🔍 用文章裡的細節回答 */
 .ex-ev { padding: 10px 0 12px; border-bottom: 1px dotted var(--border, #DDD6C4); }
 .ex-ev:last-of-type { border-bottom: 0; }
-.ex-ev > label { display: block; font-size: 15.5px; font-weight: 800; color: var(--ink-3); margin-bottom: 5px; }
+.ex-ev > label { display: block; font-size: max(11px, calc(15.5px * var(--exs, 1))); font-weight: 800; color: var(--ink-3); margin-bottom: 5px; }
 .ex-ev textarea {
   width: 100%; resize: vertical; padding: 9px 11px; border-radius: 9px;
   border: 1.5px solid var(--border, #DDD6C4); background: var(--bg-card, #fff);
-  font: inherit; font-size: 15px; line-height: 1.7;
+  font: inherit; font-size: max(11px, calc(15px * var(--exs, 1))); line-height: 1.7;
 }
 .ex-ev.ok textarea  { border-color: var(--ok, #2E7D43); background: var(--ok-bg, #f0fdf4); }
 .ex-ev.bad textarea { border-color: var(--no, #A8331F); background: var(--no-bg, #fef2f2); }
-.ex-ev-q { display: block; margin-top: 5px; text-decoration: none; font-size: 14.5px; font-style: italic; color: var(--ink-3); }
+.ex-ev-q { display: block; margin-top: 5px; text-decoration: none; font-size: max(11px, calc(14.5px * var(--exs, 1))); font-style: italic; color: var(--ink-3); }
 
 /* ✍️ 長文寫作 */
-.ex-essay-q { font-family: var(--serif); font-size: 19px; line-height: 1.75; }
+.ex-essay-q { font-family: var(--serif); font-size: max(11px, calc(19px * var(--exs, 1))); line-height: 1.75; }
 .ex-affixbox span.used { color: var(--ok, #2E7D43); text-decoration: line-through; }
 textarea.ex-essay {
   width: 100%; resize: vertical; margin-top: 10px; padding: 14px 16px; border-radius: 12px;
@@ -3612,7 +3613,7 @@ textarea.ex-essay {
 .ex-essay-stat { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ex-essay-stat span {
   padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border, #DDD6C4);
-  font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--ink-3);
+  font-family: var(--mono); font-size: max(11px, calc(11.5px * var(--exs, 1))); font-weight: 700; color: var(--ink-3);
 }
 /* ⚠ 達標只用「框變色」，不用對錯的綠底——這一題不是程式給分的，
      給他一片綠色會以為自己答對了（寫得好不好是老師看的）。 */
@@ -3652,16 +3653,16 @@ textarea.ex-essay {
 /* ══ v557 事件排順序、考卷共用圖片 ══ */
 .ex-order { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .ex-ord { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1.5px solid var(--border, #DDD6C4); border-radius: 10px; background: var(--bg-card, #fff); color: var(--ink, #15130E); flex-wrap: wrap; }
-.ex-ord-n { width: 46px; height: 38px; text-align: center; font: 700 18px var(--mono); border: none; border-bottom: 2px solid var(--ink-3, #8a8270); background: transparent; color: var(--ink, #15130E); outline: none; }
+.ex-ord-n { width: 46px; height: 38px; text-align: center; font: 700 max(11px, calc(18px * var(--exs, 1))) var(--mono); border: none; border-bottom: 2px solid var(--ink-3, #8a8270); background: transparent; color: var(--ink, #15130E); outline: none; }
 .ex-ord-n:focus { border-bottom-color: var(--accent, #D9610C); }
 .ex-ord-t { flex: 1 1 220px; line-height: 1.5; }
 .ex-ord.ok  { border-color: var(--ok, #2E7D43); background: rgba(46,125,67,.16); }
 .ex-ord.bad { border-color: var(--no, #A8331F); background: rgba(200,70,50,.16); }
-.ex-ord u { text-decoration: none; font-size: 14.5px; font-weight: 700; color: var(--no, #A8331F); }
+.ex-ord u { text-decoration: none; font-size: max(11px, calc(14.5px * var(--exs, 1))); font-weight: 700; color: var(--no, #A8331F); }
 .ex-fig { margin: 10px 0; text-align: center; }
 .ex-fig img { max-width: 100%; max-height: 360px; border-radius: 10px; border: 1px solid var(--border, #DDD6C4); }
-.ex-fig figcaption { font-size: 14.5px; color: var(--ink-3, #8a8270); margin-top: 4px; }
-.ex-af-det { font-style: normal; font-size: 15px; font-weight: 800; color: var(--ok, #2E7D43); white-space: nowrap; }
+.ex-fig figcaption { font-size: max(11px, calc(14.5px * var(--exs, 1))); color: var(--ink-3, #8a8270); margin-top: 4px; }
+.ex-af-det { font-style: normal; font-size: max(11px, calc(15px * var(--exs, 1))); font-weight: 800; color: var(--ok, #2E7D43); white-space: nowrap; }
 .ex-af-det.warn { color: #B7791F; font-weight: 700; white-space: normal; }
 
 .qm-grp-movecat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 6px 2px; }
@@ -3670,10 +3671,10 @@ textarea.ex-essay {
 /* ══ v571 表格填寫／畫板 ══ */
 .ex-tbl-wrap { overflow-x: auto; margin: 6px 0 10px; }
 .ex-tbl { width: 100%; border-collapse: collapse; }
-.ex-tbl th { text-align: center; font-weight: 800; font-size: 17px; padding: 8px; border: 1.5px solid var(--ink-3, #8a8270); background: rgba(128,128,128,.12); }
+.ex-tbl th { text-align: center; font-weight: 800; font-size: max(11px, calc(17px * var(--exs, 1))); padding: 8px; border: 1.5px solid var(--ink-3, #8a8270); background: rgba(128,128,128,.12); }
 .ex-tbl td { border: 1.5px solid var(--ink-3, #8a8270); padding: 6px; vertical-align: top; }
 .ex-tbl .ex-tbl-n { width: 34px; text-align: center; font-weight: 800; }
-.ex-tbl textarea { width: 100%; min-width: 150px; resize: vertical; border: 0; background: transparent; font: inherit; font-size: 18px; line-height: 1.6; color: inherit; outline: none; }
+.ex-tbl textarea { width: 100%; min-width: 150px; resize: vertical; border: 0; background: transparent; font: inherit; font-size: max(11px, calc(18px * var(--exs, 1))); line-height: 1.6; color: inherit; outline: none; }
 .ex-tbl textarea:focus { background: rgba(255,200,80,.12); }
 .ex-draw { margin: 8px 0; }
 .ex-draw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
@@ -3683,17 +3684,17 @@ textarea.ex-essay {
 .ex-draw-z i { display: block; border-radius: 50%; background: var(--ink, #2b2b2b); }
 .ex-draw-z.on { border-color: #d9610c; box-shadow: 0 0 0 2px rgba(217,97,12,.35); }
 .ex-draw-sep { width: 1px; height: 24px; background: var(--border, #DDD6C4); margin: 0 4px; }
-.ex-draw-b { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--border, #DDD6C4); background: transparent; color: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ex-draw-b { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--border, #DDD6C4); background: transparent; color: inherit; font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 700; cursor: pointer; }
 .ex-draw-b.on { background: #d9610c; border-color: #d9610c; color: #fff; }
 .ex-draw-cv { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--draw-paper, #fff);   /* 畫紙＝白（導出時也鋪白），不跟主題走 */ border: 2px solid var(--ink-3, #8a8270); border-radius: 10px; touch-action: none; cursor: crosshair; }
-.ex-draw-hint { margin-top: 6px; font-size: 12.5px; opacity: .7; text-align: center; }
-.ex-draw-err { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: rgba(192,57,43,.15); color: #c0392b; font-size: 13.5px; font-weight: 700; }
+.ex-draw-hint { margin-top: 6px; font-size: max(11px, calc(12.5px * var(--exs, 1))); opacity: .7; text-align: center; }
+.ex-draw-err { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: rgba(192,57,43,.15); color: #c0392b; font-size: max(11px, calc(13.5px * var(--exs, 1))); font-weight: 700; }
 
 /* v574：標題要比題目大——Section ＞ Part ＞ 題目 */
-.ex-sec-h b { font-size: 24px; }
-.ex-sec-h span { font-size: 17px; }
-.ex-part-h b { font-size: 21px; }
-.ex-pts { font-size: 16px; }
+.ex-sec-h b { font-size: max(11px, calc(24px * var(--exs, 1))); }
+.ex-sec-h span { font-size: max(11px, calc(17px * var(--exs, 1))); }
+.ex-part-h b { font-size: max(11px, calc(21px * var(--exs, 1))); }
+.ex-pts { font-size: max(11px, calc(16px * var(--exs, 1))); }
 /* v592 你是說…？ */
 .ask-dym { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .ask-dym .btn { text-transform: none; letter-spacing: 0; }
@@ -3704,13 +3705,13 @@ textarea.ex-essay {
 
 /* v606 同一篇文章只完整顯示一次；之後收起來 */
 .ex-read-dup { margin: 0 0 12px; }
-.ex-read-dup > summary { cursor: pointer; font-size: 14px; color: var(--ink-3, #6b6455); padding: 6px 2px; }
+.ex-read-dup > summary { cursor: pointer; font-size: max(11px, calc(14px * var(--exs, 1))); color: var(--ink-3, #6b6455); padding: 6px 2px; }
 .ex-read-dup[open] > summary { margin-bottom: 6px; }
 
 /* v607 作答保存提示、交卷後解析（顏色一律走變數，萬聖節層才翻得過去） */
-.ex-resume { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--bg, #F4F0E7); border: 1px dashed var(--border, #DDD6C4); color: var(--ink, #15130E); font-size: 15px; font-weight: 700; }
+.ex-resume { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--bg, #F4F0E7); border: 1px dashed var(--border, #DDD6C4); color: var(--ink, #15130E); font-size: max(11px, calc(15px * var(--exs, 1))); font-weight: 700; }
 .ex-resume button { flex: none; border: 1px solid var(--border, #DDD6C4); background: transparent; color: var(--ink, #15130E); border-radius: 999px; padding: 6px 12px; font-weight: 800; cursor: pointer; }
-.ex-why, .ex-sample { margin: 8px 0 2px; padding: 9px 12px; border-radius: 10px; background: var(--bg, #F4F0E7); border: 1px solid var(--border, #DDD6C4); color: var(--ink, #15130E); font-size: 15px; line-height: 1.6; }
+.ex-why, .ex-sample { margin: 8px 0 2px; padding: 9px 12px; border-radius: 10px; background: var(--bg, #F4F0E7); border: 1px solid var(--border, #DDD6C4); color: var(--ink, #15130E); font-size: max(11px, calc(15px * var(--exs, 1))); line-height: 1.6; }
 .ex-why p, .ex-sample p { margin: 2px 0; }
 .ex-why:empty { display: none; }   /* v763：答對又沒有解析的題目不要留一條空框 */
 .ex-why-q { color: var(--ink-3, #6b6455); font-style: italic; }
@@ -3723,30 +3724,30 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
 
 /* v610 只重做答錯的題目 */
 .ex-redo { margin: 12px 0 0; }
-.ex-redo button { border: 1.5px solid var(--ink, #15130E); background: transparent; color: var(--ink, #15130E); border-radius: 999px; padding: 9px 16px; font-weight: 800; font-size: 15px; cursor: pointer; }
+.ex-redo button { border: 1.5px solid var(--ink, #15130E); background: transparent; color: var(--ink, #15130E); border-radius: 999px; padding: 9px 16px; font-weight: 800; font-size: max(11px, calc(15px * var(--exs, 1))); cursor: pointer; }
 
 /* v619 拼字填寫（Suffixes 加字尾／還原…）：兩欄排，手機一欄 */
 .ex-spell { margin: 0; padding-left: 0; list-style: decimal inside; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
-.ex-spell li { font-size: 18px; line-height: 2.1; color: var(--ink, #15130E); }
+.ex-spell li { font-size: max(11px, calc(18px * var(--exs, 1))); line-height: 2.1; color: var(--ink, #15130E); }
 .ex-spell li.ok { color: var(--moss, #4a5a3e); } .ex-spell li.bad { color: var(--accent, #8b3120); }
 .ex-sptxt { margin-right: 10px; }
 .ex-spin { width: 9.5em; max-width: 100%; margin: 0 6px; padding: 2px 6px; font: inherit; border: 0; border-bottom: 2px solid var(--ink-soft, #3a372e); background: transparent; color: inherit; }
 .ex-spin:focus { outline: none; border-bottom-color: var(--accent, #8b3120); background: var(--bg-paper, #fbf8f1); }
-.ex-spfix { margin-left: 6px; font-size: 14px; text-decoration: none; font-weight: 800; }
+.ex-spfix { margin-left: 6px; font-size: max(11px, calc(14px * var(--exs, 1))); text-decoration: none; font-weight: 800; }
 @media (max-width: 620px) { .ex-spell { grid-template-columns: 1fr; } }
 
 /* v620 VCe 自己選字造句：每個長母音一個框 */
 .ex-vw { margin: 0 0 14px; padding: 10px 14px 6px; border: 1.5px solid var(--border, #ddd6c4); border-radius: 12px; background: var(--bg-paper, #fbf8f1); }
-.ex-vw h4 { margin: 0 0 6px; font-size: 17px; color: var(--ink, #15130e); }
+.ex-vw h4 { margin: 0 0 6px; font-size: max(11px, calc(17px * var(--exs, 1))); color: var(--ink, #15130e); }
 
 /* v620 單字表格（Circle all the words…）：一格一格，跟印出來的考卷一樣 */
 .ex-gridp { display: grid; gap: 0; border: 1.5px solid var(--ink-soft, #3a372e); border-radius: 6px; overflow: hidden; }
-.ex-gridp .ex-w { margin: 0; border-radius: 0; border: 0; border-right: 1px solid var(--ink-soft, #3a372e); border-bottom: 1px solid var(--ink-soft, #3a372e); padding: 14px 8px; text-align: center; font-size: 18px; }
+.ex-gridp .ex-w { margin: 0; border-radius: 0; border: 0; border-right: 1px solid var(--ink-soft, #3a372e); border-bottom: 1px solid var(--ink-soft, #3a372e); padding: 14px 8px; text-align: center; font-size: max(11px, calc(18px * var(--exs, 1))); }
 
 /* v622 表格裡被圈起來的字要一眼看得出來：整格填色＋粗框＋粗體＋角落打勾 */
 .ex-gridp .ex-w { position: relative; }
 .ex-gridp .ex-w.on { margin: 0; padding: 14px 8px; border-radius: 0; font-weight: 800; background: #FBE3C2; color: #7A2A14; box-shadow: inset 0 0 0 4px var(--accent, #8B3120); z-index: 1; }
-.ex-gridp .ex-w.on::after { content: '✓'; position: absolute; top: 4px; right: 8px; font-size: 14px; font-weight: 900; color: var(--accent, #8B3120); }
+.ex-gridp .ex-w.on::after { content: '✓'; position: absolute; top: 4px; right: 8px; font-size: max(11px, calc(14px * var(--exs, 1))); font-weight: 900; color: var(--accent, #8B3120); }
 .ex-gridp .ex-w.on.ok { background: #CFEBD7; color: #1D5A2E; box-shadow: inset 0 0 0 4px #2E7D43; }
 .ex-gridp .ex-w.on.ok::after { color: #2E7D43; }
 .ex-gridp .ex-w.on.bad { background: #F8D2CB; color: #8A2616; box-shadow: inset 0 0 0 4px #A8331F; }

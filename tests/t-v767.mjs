@@ -16,6 +16,6 @@ ok('表格／改錯只填空字串不算作答', /const filled = \(x\) => Array\
 ok('⭐⭐ 頁碼列不用白色遮罩（遮罩會蓋掉成績表／標題），改量出答題區上緣空白讓它黏在最上面', !/ex-pagebar[^{]*::before/.test(css) && /--qa-pt/.test(css) && /setProperty\('--qa-pt'/.test(qm));
 console.log('\n【v769 底線／粗體／放大】');
 ok('⭐ 考卷上的底線 <u> 與粗體 ** 在題目、句子、文章都畫得出來', /<u className="ex-ul"/.test(qm) && (qm.match(/examKeyText\(/g) || []).length >= 10);
-ok('整張考卷放大 20%', /@media \(min-width: 700px\) \{ \.ex-paper \{ zoom: 1\.2; \} \}/.test(css));
+ok('整張考卷放大 20%、字縮成 70%（20→14）', /@media \(min-width: 700px\) \{ \.ex-paper \{ zoom: 1\.2; --exs: \.7; \} \}/.test(css) && (css.match(/var\(--exs, 1\)/g) || []).length > 60);
 console.log(fail ? `\n❌ t-v767：${pass} 過 / ${fail} 失敗` : `\n✅ t-v767：${pass} 過 / 0 失敗`);
 process.exit(fail ? 1 : 0);
