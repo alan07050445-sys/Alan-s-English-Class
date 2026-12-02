@@ -4555,3 +4555,10 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
   .ex-foot { gap: 10px; margin-top: 20px; padding-top: 14px; }
   .ex-sec-h { padding-bottom: 4px; margin-bottom: 10px; }
 }
+
+/* v772 先預測、再揭曉 */
+.ex-reveal { margin: 4px 0 14px; padding: 10px 14px; border-radius: 10px; background: #FDF3E2; border: 1px solid #E3C98F; color: #5A3F00; }
+.ex-reveal b { display: block; margin-bottom: 3px; font-size: max(11px, calc(14px * var(--exs, 1))); letter-spacing: .04em; }
+.ex-reveal p { margin: 0; line-height: 1.7; white-space: pre-wrap; }
+.ex-reveal-ask { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px; }
+.ex-reveal-ask span { font-size: max(11px, calc(15px * var(--exs, 1))); color: var(--ink-3); }

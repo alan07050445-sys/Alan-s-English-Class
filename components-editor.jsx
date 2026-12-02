@@ -808,6 +808,22 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
                               placeholder="🤖 給 AI 的批改規則（選填）：例如「只要提到 hot 或 bright 就給滿分」「不用寫完整句子」"
                               onChange={e => patchPart(si, pi, { aiRule: e.target.value })}/>
                           )}
+                          {/* v772 先預測、再揭曉：問答題可以放一段「要答完前幾題才看得到」的文字 */}
+                          {pt.kind === 'short' && (
+                            <div className="exed-share">
+                              <textarea rows={2} value={pt.reveal || ''}
+                                placeholder="（選填）揭曉的文字，例如 What Really Happens: …（學生寫完前面幾題、按「看實際發生了什麼」才看得到）"
+                                onChange={e => patchPart(si, pi, { reveal: e.target.value, revealAfter: pt.revealAfter || 2 })}/>
+                              {!!pt.reveal && (
+                                <label className="exed-chk exed-rub">
+                                  <span>前</span>
+                                  <input className="exed-pts" type="number" min="1" max="10" value={pt.revealAfter || 2}
+                                    onChange={e => patchPart(si, pi, { revealAfter: Math.max(1, +e.target.value || 1) })}/>
+                                  <span>題寫完才揭曉</span>
+                                </label>
+                              )}
+                            </div>
+                          )}
                           <ExamPartBox pt={pt} rows={pt.kind === 'circle' ? 5 : 6}
                             onPatch={patch => patchPart(si, pi, patch)}
                             placeholder={HINT[pt.kind]}/>

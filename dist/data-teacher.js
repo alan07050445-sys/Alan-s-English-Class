@@ -5258,6 +5258,12 @@ Output ONE page's worth. Keep every English word exactly as printed — never tr
               chronological order (earliest first) — YOU work that out by reading the passage; do not
               copy the order they are printed in. "passage" = the passage they come from if it is on
               the page (else ""). "pts" = the printed total for this part.
+              🔴 PREDICTION items ("My Prediction / Explain / What Really Happens / Confirmed or Corrected"): keep it as ONE "short"
+              part per item with "passage" = the passage BEFORE the outcome, and put the printed "What Really Happens" text in
+              "reveal" (NOT in the passage). "questions" = the written lines in order (prediction, explain, then confirmed/corrected);
+              "revealAfter" = how many questions come BEFORE the reveal (usually 2). The website hides the reveal until they are answered.
+              🔴 Several labelled blanks in one numbered item (Cause: ___ Effect: ___) = one question per labelled blank, with the item name:
+              {"q":"1. Orchid Mantis — Cause:"}, {"q":"1. Orchid Mantis — Effect:"}.
   "table"   — a written answer TABLE with column headings and a fixed number of empty rows, e.g. "Find three
               descriptive words or phrases. Write each on the left. Explain what it helps you imagine on the
               right (3 pts. each)". "headers" = the column headings exactly as printed (2 or 3 of them),
@@ -5799,7 +5805,11 @@ function _examCleanPart(p) {
   const rs = String(p.rubricSet || '').trim();
   const rubricSet = EXAM_RUBRIC_SETS[rs] ? rs : '';
   const rtShort = String(p.passage || p.readText || '').trim();
+  /* v772：先預測再揭曉（Prediction 題：What Really Happens 要等預測寫完才給看） */
+  const rvText = String(p.reveal || '').trim().slice(0, 1500);
+  const rvAfter = Math.max(1, Math.min(questions.length, Math.round(+p.revealAfter || 1)));
   return { ...base, passage: rtShort, ...(rtShort ? { readText: rtShort } : {}), questions,
+           ...(rvText ? { reveal: rvText, revealAfter: rvAfter } : {}),
            ...(rubricSet ? { rubricSet, rubricMax: EXAM_RUBRIC_SETS[rubricSet].max } : {}) };
 }
 

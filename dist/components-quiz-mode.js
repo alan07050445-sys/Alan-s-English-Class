@@ -9181,7 +9181,7 @@ function ExamPlayer({
        文章常掛在同一個 Section 前面的選擇題上，所以整個 Section 裡找得到的第一篇都帶上。 */
     var passageOf = pp => {
       var own = pp.part.readText || pp.part.passage;
-      if (own) return String(own).slice(0, 4000);
+      if (own) return (String(own) + (pp.part.reveal ? '\n\nWhat really happens: ' + pp.part.reveal : '')).slice(0, 4000);
       var sec = (item.sections || [])[pp.si] || {};
       var hit = (sec.parts || []).find(x => x.readText || x.passage);
       return hit ? String(hit.readText || hit.passage).slice(0, 4000) : '';
@@ -10178,31 +10178,54 @@ function ExamPlayer({
       className: "ex-draw-err"
     }, "\u26A0 ", drawErr), examMarkBlock(pt, key, [{
       q: pt.prompt || ''
-    }])), pt.kind === 'short' && /*#__PURE__*/React.createElement(React.Fragment, null, readBlock(pt.passage, 'ex-read'), (pt.questions || []).map((q, i) => /*#__PURE__*/React.createElement("div", {
-      className: "ex-sa",
-      key: i
-    }, /*#__PURE__*/React.createElement("p", {
-      className: "ex-qt"
-    }, examKeyText(q.q), q.pts ? /*#__PURE__*/React.createElement("span", {
-      className: "ex-sapts"
-    }, "\uFF08", q.pts, " \u5206\uFF09") : null), /*#__PURE__*/React.createElement("textarea", {
-      rows: q.rows || 4,
-      disabled: sent,
-      value: (Array.isArray(v) ? v[i] : '') || '',
-      placeholder: sent ? '' : '寫在這裡…',
-      onChange: e => {
-        var t = e.target.value;
-        put(key, prev => {
-          var g = Array.isArray(prev) ? prev.slice() : [];
-          g[i] = t;
-          return g;
-        });
-      }
-    }), q.rubric && /*#__PURE__*/React.createElement("div", {
-      className: "ex-rub"
-    }, "\u8A55\u5206\u91CD\u9EDE\uFF1A", q.rubric), sent && (q.keyPoints || q.sample) && /*#__PURE__*/React.createElement("div", {
-      className: "ex-sample"
-    }, q.keyPoints && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, "\u53C3\u8003\u7B54\u6848\u91CD\u9EDE\uFF1A"), q.keyPoints), q.sample && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, "\u7BC4\u4F8B\uFF1A"), q.sample)))), examMarkBlock(pt, key, pt.questions || [])));
+    }])), pt.kind === 'short' && (() => {
+      /* v772「先預測、再揭曉」：reveal＝揭曉的文字（What Really Happens），revealAfter＝前幾題寫完才看得到。
+         揭曉之後前面的預測就鎖住——不然看完答案再回頭改預測，這題就沒有意義了。 */
+      var qs = pt.questions || [];
+      var hasRv = !!String(pt.reveal || '').trim();
+      var after = Math.max(1, Math.min(qs.length, +pt.revealAfter || 1));
+      var rvKey = key + '_rv';
+      var opened = sent || !!ans[rvKey];
+      var ready = qs.slice(0, after).every((_, i) => String((Array.isArray(v) ? v[i] : '') || '').trim());
+      var lock = i => sent || hasRv && !!ans[rvKey] && i < after;
+      var box = (q, i) => /*#__PURE__*/React.createElement("div", {
+        className: "ex-sa",
+        key: i
+      }, /*#__PURE__*/React.createElement("p", {
+        className: "ex-qt"
+      }, examKeyText(q.q), q.pts ? /*#__PURE__*/React.createElement("span", {
+        className: "ex-sapts"
+      }, "\uFF08", q.pts, " \u5206\uFF09") : null), /*#__PURE__*/React.createElement("textarea", {
+        rows: q.rows || 4,
+        disabled: lock(i),
+        value: (Array.isArray(v) ? v[i] : '') || '',
+        placeholder: sent ? '' : '寫在這裡…',
+        onChange: e => {
+          var t = e.target.value;
+          put(key, prev => {
+            var g = Array.isArray(prev) ? prev.slice() : [];
+            g[i] = t;
+            return g;
+          });
+        }
+      }), q.rubric && /*#__PURE__*/React.createElement("div", {
+        className: "ex-rub"
+      }, "\u8A55\u5206\u91CD\u9EDE\uFF1A", q.rubric), sent && (q.keyPoints || q.sample) && /*#__PURE__*/React.createElement("div", {
+        className: "ex-sample"
+      }, q.keyPoints && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, "\u53C3\u8003\u7B54\u6848\u91CD\u9EDE\uFF1A"), q.keyPoints), q.sample && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, "\u7BC4\u4F8B\uFF1A"), q.sample)));
+      return /*#__PURE__*/React.createElement(React.Fragment, null, String(pt.passage || '').trim() !== String(pt.readText || '').trim() && readBlock(pt.passage, 'ex-read'), qs.map((q, i) => hasRv && i >= after && !opened ? null : /*#__PURE__*/React.createElement(React.Fragment, {
+        key: i
+      }, hasRv && i === after && /*#__PURE__*/React.createElement("div", {
+        className: "ex-reveal"
+      }, /*#__PURE__*/React.createElement("b", null, "What Really Happens"), /*#__PURE__*/React.createElement("p", null, examKeyText(String(pt.reveal).replace(/^\s*what really happens\s*:?\s*/i, '')))), box(q, i))), hasRv && !opened && /*#__PURE__*/React.createElement("div", {
+        className: "ex-reveal-ask"
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "ex-pgbtn",
+        disabled: !ready,
+        onClick: () => put(rvKey, () => true)
+      }, "\u770B\u5BE6\u969B\u767C\u751F\u4E86\u4EC0\u9EBC \u2192"), /*#__PURE__*/React.createElement("span", null, ready ? '揭曉之後，上面的預測就不能再改了。' : '先把上面的預測和解釋寫完，才能看實際發生了什麼。')), examMarkBlock(pt, key, pt.questions || []));
+    })());
   };
   return /*#__PURE__*/React.createElement("div", {
     className: "ex-paper",

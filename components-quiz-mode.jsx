@@ -7505,7 +7505,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
        文章常掛在同一個 Section 前面的選擇題上，所以整個 Section 裡找得到的第一篇都帶上。 */
     const passageOf = (pp) => {
       const own = pp.part.readText || pp.part.passage;
-      if (own) return String(own).slice(0, 4000);
+      if (own) return (String(own) + (pp.part.reveal ? '\n\nWhat really happens: ' + pp.part.reveal : '')).slice(0, 4000);
       const sec = (item.sections || [])[pp.si] || {};
       const hit = (sec.parts || []).find(x => x.readText || x.passage);
       return hit ? String(hit.readText || hit.passage).slice(0, 4000) : '';
@@ -8377,29 +8377,55 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
           </>
         )}
 
-        {pt.kind === 'short' && (
-          <>
-            {readBlock(pt.passage, 'ex-read')}
-            {(pt.questions || []).map((q, i) => (
-              <div className="ex-sa" key={i}>
-                <p className="ex-qt">{examKeyText(q.q)}{q.pts ? <span className="ex-sapts">（{q.pts} 分）</span> : null}</p>
-                <textarea rows={q.rows || 4} disabled={sent}
-                  value={(Array.isArray(v) ? v[i] : '') || ''}
-                  placeholder={sent ? '' : '寫在這裡…'}
-                  onChange={e => { const t = e.target.value;
-                    put(key, prev => { const g = Array.isArray(prev) ? prev.slice() : []; g[i] = t; return g; }); }}/>
-                {q.rubric && <div className="ex-rub">評分重點：{q.rubric}</div>}
-                {sent && (q.keyPoints || q.sample) && (
-                  <div className="ex-sample">
-                    {q.keyPoints && <p><b>參考答案重點：</b>{q.keyPoints}</p>}
-                    {q.sample && <p><b>範例：</b>{q.sample}</p>}
-                  </div>
-                )}
-              </div>
-            ))}
+        {pt.kind === 'short' && (() => {
+          /* v772「先預測、再揭曉」：reveal＝揭曉的文字（What Really Happens），revealAfter＝前幾題寫完才看得到。
+             揭曉之後前面的預測就鎖住——不然看完答案再回頭改預測，這題就沒有意義了。 */
+          const qs = pt.questions || [];
+          const hasRv = !!String(pt.reveal || '').trim();
+          const after = Math.max(1, Math.min(qs.length, +pt.revealAfter || 1));
+          const rvKey = key + '_rv';
+          const opened = sent || !!ans[rvKey];
+          const ready = qs.slice(0, after).every((_, i) => String((Array.isArray(v) ? v[i] : '') || '').trim());
+          const lock = (i) => sent || (hasRv && !!ans[rvKey] && i < after);
+          const box = (q, i) => (
+            <div className="ex-sa" key={i}>
+              <p className="ex-qt">{examKeyText(q.q)}{q.pts ? <span className="ex-sapts">（{q.pts} 分）</span> : null}</p>
+              <textarea rows={q.rows || 4} disabled={lock(i)}
+                value={(Array.isArray(v) ? v[i] : '') || ''}
+                placeholder={sent ? '' : '寫在這裡…'}
+                onChange={e => { const t = e.target.value;
+                  put(key, prev => { const g = Array.isArray(prev) ? prev.slice() : []; g[i] = t; return g; }); }}/>
+              {q.rubric && <div className="ex-rub">評分重點：{q.rubric}</div>}
+              {sent && (q.keyPoints || q.sample) && (
+                <div className="ex-sample">
+                  {q.keyPoints && <p><b>參考答案重點：</b>{q.keyPoints}</p>}
+                  {q.sample && <p><b>範例：</b>{q.sample}</p>}
+                </div>
+              )}
+            </div>
+          );
+          return (
+            <>
+              {String(pt.passage || '').trim() !== String(pt.readText || '').trim() && readBlock(pt.passage, 'ex-read')}
+              {qs.map((q, i) => (hasRv && i >= after && !opened) ? null : (
+                <React.Fragment key={i}>
+                  {hasRv && i === after && (
+                    <div className="ex-reveal"><b>What Really Happens</b><p>{examKeyText(String(pt.reveal).replace(/^\s*what really happens\s*:?\s*/i, ''))}</p></div>
+                  )}
+                  {box(q, i)}
+                </React.Fragment>
+              ))}
+              {hasRv && !opened && (
+                <div className="ex-reveal-ask">
+                  <button type="button" className="ex-pgbtn" disabled={!ready}
+                    onClick={() => put(rvKey, () => true)}>看實際發生了什麼 →</button>
+                  <span>{ready ? '揭曉之後，上面的預測就不能再改了。' : '先把上面的預測和解釋寫完，才能看實際發生了什麼。'}</span>
+                </div>
+              )}
             {examMarkBlock(pt, key, pt.questions || [])}
           </>
-        )}
+          );
+        })()}
       </div>
     );
   };

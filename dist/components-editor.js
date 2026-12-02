@@ -1037,7 +1037,28 @@ function EditorModal({
         onChange: e => patchPart(si, pi, {
           aiRule: e.target.value
         })
-      }), /*#__PURE__*/React.createElement(ExamPartBox, {
+      }), pt.kind === 'short' && /*#__PURE__*/React.createElement("div", {
+        className: "exed-share"
+      }, /*#__PURE__*/React.createElement("textarea", {
+        rows: 2,
+        value: pt.reveal || '',
+        placeholder: "\uFF08\u9078\u586B\uFF09\u63ED\u66C9\u7684\u6587\u5B57\uFF0C\u4F8B\u5982 What Really Happens: \u2026\uFF08\u5B78\u751F\u5BEB\u5B8C\u524D\u9762\u5E7E\u984C\u3001\u6309\u300C\u770B\u5BE6\u969B\u767C\u751F\u4E86\u4EC0\u9EBC\u300D\u624D\u770B\u5F97\u5230\uFF09",
+        onChange: e => patchPart(si, pi, {
+          reveal: e.target.value,
+          revealAfter: pt.revealAfter || 2
+        })
+      }), !!pt.reveal && /*#__PURE__*/React.createElement("label", {
+        className: "exed-chk exed-rub"
+      }, /*#__PURE__*/React.createElement("span", null, "\u524D"), /*#__PURE__*/React.createElement("input", {
+        className: "exed-pts",
+        type: "number",
+        min: "1",
+        max: "10",
+        value: pt.revealAfter || 2,
+        onChange: e => patchPart(si, pi, {
+          revealAfter: Math.max(1, +e.target.value || 1)
+        })
+      }), /*#__PURE__*/React.createElement("span", null, "\u984C\u5BEB\u5B8C\u624D\u63ED\u66C9"))), /*#__PURE__*/React.createElement(ExamPartBox, {
         pt: pt,
         rows: pt.kind === 'circle' ? 5 : 6,
         onPatch: patch => patchPart(si, pi, patch),
