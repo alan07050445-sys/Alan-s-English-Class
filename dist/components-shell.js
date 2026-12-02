@@ -336,6 +336,7 @@ function Header({
   onAddWeek,
   onCompose,
   onTrash,
+  onDailyPreview,
   onDeleteWeek,
   onArchiveWeek,
   weekArchived,
@@ -720,7 +721,10 @@ function Header({
   }, "\uD83D\uDCDA \u7D44\u5408\u8907\u7FD2\uFF0F\u6A21\u64EC\u8003"), onTrash && /*#__PURE__*/React.createElement("button", {
     className: "banner-btn",
     onClick: onTrash
-  }, "\uD83D\uDDD1 \u5783\u573E\u6876\uFF08\u6551\u56DE\u522A\u6389\u7684\uFF09"), onExport && /*#__PURE__*/React.createElement("button", {
+  }, "\uD83D\uDDD1 \u5783\u573E\u6876\uFF08\u6551\u56DE\u522A\u6389\u7684\uFF09"), onDailyPreview && /*#__PURE__*/React.createElement("button", {
+    className: "banner-btn",
+    onClick: onDailyPreview
+  }, "\uD83D\uDCC5 \u4ECA\u65E5\u7DF4\u7FD2\u9810\u89BD\uFF08\u6E2C\u8A66\u4E2D\uFF09"), onExport && /*#__PURE__*/React.createElement("button", {
     className: "banner-btn",
     onClick: onExport
   }, "\uD83D\uDCBE \u532F\u51FA\u5099\u4EFD"), onArchiveWeek && /*#__PURE__*/React.createElement("button", {

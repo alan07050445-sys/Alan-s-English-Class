@@ -405,6 +405,7 @@ function App() {
   const [qMoveFor, setQMoveFor] = useAppState(null);          // v591 搬單題：要搬的單元
   const [composeOpen, setComposeOpen] = useAppState(false);    // v591 跨週挑單元（也可能是物件＝聊天室帶著預選開的）
   const [trashOpen, setTrashOpen] = useAppState(false);        // v593 🗑 垃圾桶
+  const [dailyPreviewOpen, setDailyPreviewOpen] = useAppState(false);   // v775 📅 今日練習預覽（老師專用）
   const [trashList, setTrashList] = useAppState(null);          // null＝還沒讀；[]＝空的
   const [qMoveInit, setQMoveInit] = useAppState(null);        // v592 聊天室預選的題目／目的地
   const [askPick, setAskPick] = useAppState(null);              // v592「你是說…？」{ title, options:[], onPick }
@@ -3476,6 +3477,7 @@ function App() {
             onAddWeek={() => setWeekModalOpen(true)}
             onCompose={window.ComposeModal ? () => setComposeOpen(true) : null}   /* v591 */
             onTrash={window.TrashModal ? openTrash : null}   /* v593 */
+            onDailyPreview={window.DailyPreviewModal ? () => setDailyPreviewOpen(true) : null}   /* v775 */
             onTermSetup={(window.isSummerTrack && window.isSummerTrack(grade)) || (window.isGrammarTrack && window.isGrammarTrack(grade)) ? null : () => setTermOpen(true)}
             onQuickSet={() => setQuickSetOpen(true)}
             onAsk={window.AskPanel ? () => setAskOpen(true) : null}   /* 💬 v517 */
@@ -3865,6 +3867,10 @@ function App() {
           {rpEdit && isTeacher && window.ReviewPathEditor && (
             <window.ReviewPathEditor gradeKey={grade} path={reviewPath} weeks={weeks} weekOrder={viewOrder} categories={activeCategories}
               onClose={() => setRpEdit(false)}/>
+          )}
+          {dailyPreviewOpen && window.DailyPreviewModal && isTeacher && (
+            <window.DailyPreviewModal weeks={weeks} weekOrder={viewOrder} weekId={weekId} grade={grade}
+              onClose={() => setDailyPreviewOpen(false)}/>
           )}
           {trashOpen && window.TrashModal && (
             <window.TrashModal

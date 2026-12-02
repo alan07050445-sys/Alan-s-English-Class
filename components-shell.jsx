@@ -173,7 +173,7 @@ function findUnitsIn(weekOrder, weeks, q) {
 function Header({
   week, weekOrder, weekIdx, onPrevWeek, onNextWeek,
   onShowCheckin, checkinDone, checkinStreak,
-  canEdit, editMode, onToggleEdit, onAsk, onAddWeek, onCompose, onTrash, onDeleteWeek, onArchiveWeek, weekArchived, onExport, onEditWeek, onTermSetup, onQuickSet, onGrammarGen, onReadingGen, onGrammarNotes, onWordStudy, onExamScan, onExamDraft, pace, nextF, onPacing, onExamPrep,
+  canEdit, editMode, onToggleEdit, onAsk, onAddWeek, onCompose, onTrash, onDailyPreview, onDeleteWeek, onArchiveWeek, weekArchived, onExport, onEditWeek, onTermSetup, onQuickSet, onGrammarGen, onReadingGen, onGrammarNotes, onWordStudy, onExamScan, onExamDraft, pace, nextF, onPacing, onExamPrep,
   progress,
   // Auth props
   user, onLogin, onLogout, onShowDashboard, onHome,
@@ -490,6 +490,9 @@ function Header({
                 )}
                 {onTrash && (
                   <button className="banner-btn" onClick={onTrash}>🗑 垃圾桶（救回刪掉的）</button>
+                )}
+                {onDailyPreview && (
+                  <button className="banner-btn" onClick={onDailyPreview}>📅 今日練習預覽（測試中）</button>
                 )}
                 {onExport && (
                   <button className="banner-btn" onClick={onExport}>💾 匯出備份</button>

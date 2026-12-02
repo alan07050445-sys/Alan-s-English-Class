@@ -5805,10 +5805,209 @@ function StudentDetail({
     })));
   }));
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   📅 v775 今日練習預覽（版本 B，只有老師看得到）
+   把「今天的練習」會怎麼組出來攤開給老師看：選了哪些知識點、為什麼選、難度、題目與答案。
+   ⚠ 預覽的紀錄只存在這台電腦（localStorage 'alans-daily-v1:u:preview-年級'），
+     不寫雲端、學生看不到、不影響任何學生的進度與星星。
+   用法：「模擬今天作答」＝約 70% 答對，再按「下一天」看明天會複習什麼。 */
+var DPV_REASON = {
+  assignment: '老師作業',
+  mistake: '最近答錯',
+  due: '到期複習',
+  week: '本週內容',
+  confirm: '確認還記得',
+  challenge: '挑戰'
+};
+function DailyPreviewModal({
+  weeks,
+  weekOrder,
+  weekId,
+  grade,
+  onClose
+}) {
+  var DC = window.DailyCore,
+    DP = window.DailyPool,
+    DS = window.DailyStore;
+  var uid = 'preview-' + (grade || 'g');
+  var [daily, setDaily] = useDash(() => DS.loadLocal(uid));
+  var [offset, setOffset] = useDash(0);
+  var [round, setRound] = useDash(1);
+  var today = DC.dayKey(Date.now() + offset * DC.DAY_MS);
+  var save = d => {
+    setDaily(d);
+    DS.saveLocal(uid, d);
+  };
+  var info = useDashM(() => {
+    var pool = DP.buildQuestionPool({
+      weeks,
+      weekOrder,
+      currentWeekId: weekId
+    });
+    var groups = DP.flashcardGroups({
+      weeks,
+      weekOrder,
+      currentWeekId: weekId
+    });
+    return {
+      pool,
+      groups,
+      currentWeek: DP.currentWeekSkills({
+        weeks,
+        weekId
+      }),
+      assignments: DP.homeworkAssignments({
+        weeks,
+        weekOrder,
+        currentWeekId: weekId,
+        qmProg: {}
+      })
+    };
+  }, [weeks, weekOrder, weekId]);
+  var built = useDashM(() => {
+    var flash = DC.selectFlashcardsToLearn({
+      flashcards: info.groups,
+      skillProgress: daily.skills,
+      flashcardProgress: daily.fc,
+      limit: 5
+    });
+    return DS.ensureSession(daily, {
+      seedKey: 'preview',
+      skillProgress: daily.skills,
+      mistakes: [],
+      questionPool: info.pool,
+      currentWeek: info.currentWeek,
+      assignments: info.assignments,
+      today,
+      count: 9,
+      flashcardsToLearn: flash
+    }, round);
+  }, [daily, info, today, round]);
+  useDashE(() => {
+    if (built.created) save(built.daily);
+  }, [built.created, today, round]);
+  var s = built.session;
+  var pq = {};
+  info.pool.forEach(q => {
+    pq[q.questionId] = q;
+  });
+  var prog = DS.normalizeDaily(built.daily).skills;
+  var answered = Object.keys(s.results || {}).length;
+  var simulate = () => {
+    var d = built.daily;
+    (s.items || []).forEach((it, i) => {
+      if (s.results && s.results[it.questionId]) return;
+      var bad = DC.rng('sim|' + today + '|' + it.questionId)() < 0.3;
+      d = DS.answerQuestion(d, {
+        date: today,
+        round,
+        questionId: it.questionId,
+        result: bad ? 'wrong' : 'correct',
+        at: Date.now() + offset * DC.DAY_MS + i * 1000
+      }).daily;
+    });
+    d = DS.completeToday(d, today, round, Date.now() + offset * DC.DAY_MS).daily;
+    save(d);
+  };
+  var tdy = ts => ts ? DC.dayKey(ts) : '—';
+  var skillRows = Object.keys(prog).map(id => DC.normalizeSkill(prog[id], id)).sort((a, b) => a.nextReviewAt - b.nextReviewAt);
+  var byDomain = {};
+  info.pool.forEach(q => {
+    byDomain[q.domain] = (byDomain[q.domain] || 0) + 1;
+  });
+  return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+    className: "modal-backdrop",
+    onClick: onClose
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "modal wide dpv",
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "modal-head"
+  }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDCC5 \u4ECA\u65E5\u7DF4\u7FD2\u9810\u89BD ", /*#__PURE__*/React.createElement("em", null, "\uFF08\u6E2C\u8A66\u4E2D\u30FB\u5B78\u751F\u770B\u4E0D\u5230\uFF09")), /*#__PURE__*/React.createElement("button", {
+    className: "modal-close",
+    onClick: onClose
+  }, /*#__PURE__*/React.createElement(Icon, {
+    name: "close",
+    size: 14
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "modal-body"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "dpv-note"
+  }, "\u9019\u88E1\u53EA\u662F\u9810\u89BD\u300C\u7CFB\u7D71\u6703\u600E\u9EBC\u7D44\u4ECA\u5929\u7684\u7DF4\u7FD2\u300D\u3002\u7D00\u9304\u53EA\u5B58\u5728\u9019\u53F0\u96FB\u8166\uFF0C\u4E0D\u6703\u5BEB\u5230\u96F2\u7AEF\uFF0C\u4E5F\u4E0D\u6703\u5F71\u97FF\u4EFB\u4F55\u5B78\u751F\u3002"), /*#__PURE__*/React.createElement("div", {
+    className: "dpv-stats"
+  }, /*#__PURE__*/React.createElement("span", null, "\u984C\u76EE\u6C60 ", /*#__PURE__*/React.createElement("b", null, info.pool.length), " \u984C\uFF08\u55AE\u5B57 ", byDomain.vocab || 0, "\u30FB\u6587\u6CD5 ", byDomain.grammar || 0, "\u30FB\u5176\u4ED6 ", byDomain.other || 0, "\uFF09"), /*#__PURE__*/React.createElement("span", null, "\u672C\u9031\u77E5\u8B58\u9EDE ", /*#__PURE__*/React.createElement("b", null, info.currentWeek.length)), /*#__PURE__*/React.createElement("span", null, "\u8001\u5E2B\u4F5C\u696D\u6DB5\u84CB ", /*#__PURE__*/React.createElement("b", null, info.assignments.filter(a => !a.completed).length), " \u500B\u77E5\u8B58\u9EDE")), /*#__PURE__*/React.createElement("div", {
+    className: "dpv-ctl"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    onClick: () => {
+      setOffset(o => o - 1);
+      setRound(1);
+    },
+    disabled: offset <= 0
+  }, "\u2190 \u524D\u4E00\u5929"), /*#__PURE__*/React.createElement("b", null, today, offset ? `（第 ${offset + 1} 天）` : '（今天）'), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    onClick: () => {
+      setOffset(o => o + 1);
+      setRound(1);
+    }
+  }, "\u4E0B\u4E00\u5929 \u2192"), /*#__PURE__*/React.createElement("span", {
+    className: "dpv-sp"
+  }), /*#__PURE__*/React.createElement("button", {
+    className: "btn primary",
+    onClick: simulate,
+    disabled: !s.questionIds.length || s.completed && round === 1 && false
+  }, "\u6A21\u64EC\u4F5C\u7B54\uFF08\u7D04 70% \u7B54\u5C0D\uFF09"), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    onClick: () => setRound(r => r + 1)
+  }, "\u518D\u7DF4\u4E00\u8F2A"), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    onClick: () => {
+      if (confirm('清掉預覽用的紀錄，回到「全新學生」？')) {
+        save(DS.emptyDaily());
+        setOffset(0);
+        setRound(1);
+      }
+    }
+  }, "\u6E05\u9664\u9810\u89BD\u7D00\u9304")), !s.questionIds.length && !(s.flashcards || []).length ? /*#__PURE__*/React.createElement("div", {
+    className: "dpv-empty"
+  }, "\u984C\u76EE\u6C60\u662F\u7A7A\u7684\u2014\u2014\u9019\u500B\u5E74\u7D1A\u9084\u6C92\u6709\u55AE\u5B57\u5361\u3001\u586B\u7A7A\u6216\u9078\u64C7\u984C\u55AE\u5143\uFF0C\u5B78\u751F\u6703\u770B\u5230\u539F\u672C\u7684\u7DF4\u7FD2\u6E05\u55AE\u3002") : /*#__PURE__*/React.createElement("div", {
+    className: "dpv-card"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dpv-title"
+  }, "\u4ECA\u5929\u7684\u7DF4\u7FD2"), /*#__PURE__*/React.createElement("div", {
+    className: "dpv-sub"
+  }, "\u7D04 ", s.estimatedMinutes, " \u5206\u9418\u30FB\u5171 ", s.questionIds.length, " \u984C", round > 1 ? `（第 ${round} 輪）` : '', s.completed ? '　✅ 已完成' : answered ? `　已答 ${answered}` : ''), /*#__PURE__*/React.createElement("ol", {
+    className: "dpv-secs"
+  }, (s.sections || []).map((x, i) => /*#__PURE__*/React.createElement("li", {
+    key: i
+  }, x.kind === 'flashcard' ? `${x.title}：看 ${x.count} 個新單字` : `${x.title}：${x.count} 題`))), (s.flashcards || []).map((f, i) => /*#__PURE__*/React.createElement("div", {
+    className: "dpv-fc",
+    key: i
+  }, "\uD83C\uDCCF \u55AE\u5B57\u5361\u300C", f.title || f.flashcardId, "\u300D\u5148\u770B\uFF1A", (f.terms || []).map(t => t.term).join('、')))), (s.items || []).length > 0 && /*#__PURE__*/React.createElement("table", {
+    className: "dpv-tbl"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "#"), /*#__PURE__*/React.createElement("th", null, "\u5C0F\u6BB5"), /*#__PURE__*/React.createElement("th", null, "\u77E5\u8B58\u9EDE"), /*#__PURE__*/React.createElement("th", null, "\u96E3\u5EA6"), /*#__PURE__*/React.createElement("th", null, "\u70BA\u4EC0\u9EBC\u9078"), /*#__PURE__*/React.createElement("th", null, "\u984C\u76EE"), /*#__PURE__*/React.createElement("th", null, "\u7B54\u6848"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, s.items.map((it, i) => {
+    var q = pq[it.questionId] || {};
+    var r = s.results && s.results[it.questionId];
+    return /*#__PURE__*/React.createElement("tr", {
+      key: it.questionId,
+      className: r ? r.result === 'correct' ? 'ok' : 'bad' : ''
+    }, /*#__PURE__*/React.createElement("td", null, i + 1), /*#__PURE__*/React.createElement("td", null, (s.sections.find(x => x.key === it.section) || {}).title || it.section), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("code", null, it.skillId)), /*#__PURE__*/React.createElement("td", null, "L", it.difficultyLevel, it.targetLevel && it.targetLevel !== it.difficultyLevel ? /*#__PURE__*/React.createElement("i", null, "\uFF08\u76EE\u6A19 L", it.targetLevel, "\uFF09") : null), /*#__PURE__*/React.createElement("td", null, DPV_REASON[it.reason] || it.reason), /*#__PURE__*/React.createElement("td", {
+      className: "dpv-q"
+    }, String(q.q || '（題目已被改掉）').slice(0, 80)), /*#__PURE__*/React.createElement("td", null, q.answer || ''), /*#__PURE__*/React.createElement("td", null, r ? r.result === 'correct' ? '✓' : '✗' : ''));
+  }))), skillRows.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("h4", {
+    className: "dpv-h"
+  }, "\u9810\u89BD\u5B78\u751F\u7684\u77E5\u8B58\u9EDE\u7D00\u9304\uFF08", skillRows.length, "\uFF09"), /*#__PURE__*/React.createElement("table", {
+    className: "dpv-tbl"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "\u77E5\u8B58\u9EDE"), /*#__PURE__*/React.createElement("th", null, "\u719F\u7DF4\u5EA6"), /*#__PURE__*/React.createElement("th", null, "\u76EE\u524D\u7B49\u7D1A"), /*#__PURE__*/React.createElement("th", null, "\u9023\u5C0D"), /*#__PURE__*/React.createElement("th", null, "\u5C0D\uFF0F\u932F"), /*#__PURE__*/React.createElement("th", null, "\u4E0B\u6B21\u8907\u7FD2"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, skillRows.map(k => /*#__PURE__*/React.createElement("tr", {
+    key: k.skillId
+  }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("code", null, k.skillId)), /*#__PURE__*/React.createElement("td", null, k.mastery), /*#__PURE__*/React.createElement("td", null, "L", k.currentLevel), /*#__PURE__*/React.createElement("td", null, k.correctStreak), /*#__PURE__*/React.createElement("td", null, k.totalCorrect, "\uFF0F", k.totalWrong), /*#__PURE__*/React.createElement("td", null, tdy(k.nextReviewAt)), /*#__PURE__*/React.createElement("td", null, k.needsSupport ? '需要加強' : ''))))))))), document.body);
+}
 Object.assign(window, {
   TeacherDashboard,
   ExamMarking,
   LessonLog,
   HwRemind,
-  dashCurrentWeekId
+  dashCurrentWeekId,
+  DailyPreviewModal
 }); // 後兩個匯出給對照頁單獨跑

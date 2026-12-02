@@ -5119,3 +5119,23 @@ td.sa-mx-unitcol { display: flex; align-items: center; gap: 8px; border-bottom: 
 .pv-foot .sdetail-grade-btn { min-height: 44px; padding-left: 22px; padding-right: 22px; }
 .pv-saved { margin-top: 6px; font-size: 14px; font-weight: 800; color: #1f7d4f; }
 @media (max-width: 700px) { .pv-title { display: none; } .pv-nav { width: 36px; }}
+
+/* ══ 📅 v775 今日練習預覽（老師專用） ══ */
+.dpv-note { margin: 0 0 10px; font-size: 13px; color: var(--ink-3, #6b6455); }
+.dpv-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: 13.5px; }
+.dpv-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.dpv-sp { flex: 1; }
+.dpv-card { padding: 12px 14px; margin-bottom: 12px; border: 1.5px solid var(--ink, #15130E); border-radius: 10px; background: #fff; }
+.dpv-title { font-weight: 800; font-size: 18px; }
+.dpv-sub { margin: 2px 0 8px; color: var(--ink-3, #6b6455); }
+.dpv-secs { margin: 0; padding-left: 20px; }
+.dpv-fc { margin-top: 6px; font-size: 13px; color: #1E6FA8; }
+.dpv-empty { padding: 14px; border-radius: 10px; background: #FDF3E2; color: #7A5200; font-weight: 700; }
+.dpv-tbl { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 12.5px; }
+.dpv-tbl th, .dpv-tbl td { padding: 5px 7px; border-bottom: 1px solid var(--border, #DDD6C4); text-align: left; vertical-align: top; }
+.dpv-tbl th { font-size: 11.5px; color: var(--ink-3, #6b6455); }
+.dpv-tbl tr.ok td { background: #F0FAF3; } .dpv-tbl tr.bad td { background: #FDF0EE; }
+.dpv-tbl .dpv-q { max-width: 260px; }
+.dpv-tbl code { font-size: 11.5px; }
+.dpv-tbl i { font-style: normal; color: var(--ink-3); }
+.dpv-h { margin: 14px 0 4px; font-size: 14px; }

@@ -4529,4 +4529,135 @@ function StudentDetail({ student, allItems, weeks, weekOrder, selWeekId, onBack 
   );
 }
 
-Object.assign(window, { TeacherDashboard, ExamMarking, LessonLog, HwRemind, dashCurrentWeekId });   // 後兩個匯出給對照頁單獨跑
+
+/* ══════════════════════════════════════════════════════════════════════════
+   📅 v775 今日練習預覽（版本 B，只有老師看得到）
+   把「今天的練習」會怎麼組出來攤開給老師看：選了哪些知識點、為什麼選、難度、題目與答案。
+   ⚠ 預覽的紀錄只存在這台電腦（localStorage 'alans-daily-v1:u:preview-年級'），
+     不寫雲端、學生看不到、不影響任何學生的進度與星星。
+   用法：「模擬今天作答」＝約 70% 答對，再按「下一天」看明天會複習什麼。 */
+const DPV_REASON = { assignment: '老師作業', mistake: '最近答錯', due: '到期複習', week: '本週內容', confirm: '確認還記得', challenge: '挑戰' };
+function DailyPreviewModal({ weeks, weekOrder, weekId, grade, onClose }) {
+  const DC = window.DailyCore, DP = window.DailyPool, DS = window.DailyStore;
+  const uid = 'preview-' + (grade || 'g');
+  const [daily, setDaily] = useDash(() => DS.loadLocal(uid));
+  const [offset, setOffset] = useDash(0);
+  const [round, setRound] = useDash(1);
+  const today = DC.dayKey(Date.now() + offset * DC.DAY_MS);
+  const save = (d) => { setDaily(d); DS.saveLocal(uid, d); };
+
+  const info = useDashM(() => {
+    const pool = DP.buildQuestionPool({ weeks, weekOrder, currentWeekId: weekId });
+    const groups = DP.flashcardGroups({ weeks, weekOrder, currentWeekId: weekId });
+    return { pool, groups,
+      currentWeek: DP.currentWeekSkills({ weeks, weekId }),
+      assignments: DP.homeworkAssignments({ weeks, weekOrder, currentWeekId: weekId, qmProg: {} }) };
+  }, [weeks, weekOrder, weekId]);
+
+  const built = useDashM(() => {
+    const flash = DC.selectFlashcardsToLearn({ flashcards: info.groups, skillProgress: daily.skills, flashcardProgress: daily.fc, limit: 5 });
+    return DS.ensureSession(daily, { seedKey: 'preview', skillProgress: daily.skills, mistakes: [], questionPool: info.pool,
+      currentWeek: info.currentWeek, assignments: info.assignments, today, count: 9, flashcardsToLearn: flash }, round);
+  }, [daily, info, today, round]);
+  useDashE(() => { if (built.created) save(built.daily); }, [built.created, today, round]);
+
+  const s = built.session;
+  const pq = {}; info.pool.forEach(q => { pq[q.questionId] = q; });
+  const prog = DS.normalizeDaily(built.daily).skills;
+  const answered = Object.keys(s.results || {}).length;
+
+  const simulate = () => {
+    let d = built.daily;
+    (s.items || []).forEach((it, i) => {
+      if (s.results && s.results[it.questionId]) return;
+      const bad = DC.rng('sim|' + today + '|' + it.questionId)() < 0.3;
+      d = DS.answerQuestion(d, { date: today, round, questionId: it.questionId, result: bad ? 'wrong' : 'correct', at: Date.now() + offset * DC.DAY_MS + i * 1000 }).daily;
+    });
+    d = DS.completeToday(d, today, round, Date.now() + offset * DC.DAY_MS).daily;
+    save(d);
+  };
+  const tdy = (ts) => ts ? DC.dayKey(ts) : '—';
+  const skillRows = Object.keys(prog).map(id => DC.normalizeSkill(prog[id], id)).sort((a, b) => a.nextReviewAt - b.nextReviewAt);
+  const byDomain = {}; info.pool.forEach(q => { byDomain[q.domain] = (byDomain[q.domain] || 0) + 1; });
+
+  return ReactDOM.createPortal(
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal wide dpv" onClick={e => e.stopPropagation()}>
+        <div className="modal-head"><h3>📅 今日練習預覽 <em>（測試中・學生看不到）</em></h3>
+          <button className="modal-close" onClick={onClose}><Icon name="close" size={14}/></button></div>
+        <div className="modal-body">
+          <p className="dpv-note">這裡只是預覽「系統會怎麼組今天的練習」。紀錄只存在這台電腦，不會寫到雲端，也不會影響任何學生。</p>
+          <div className="dpv-stats">
+            <span>題目池 <b>{info.pool.length}</b> 題（單字 {byDomain.vocab || 0}・文法 {byDomain.grammar || 0}・其他 {byDomain.other || 0}）</span>
+            <span>本週知識點 <b>{info.currentWeek.length}</b></span>
+            <span>老師作業涵蓋 <b>{info.assignments.filter(a => !a.completed).length}</b> 個知識點</span>
+          </div>
+          <div className="dpv-ctl">
+            <button className="btn ghost" onClick={() => { setOffset(o => o - 1); setRound(1); }} disabled={offset <= 0}>← 前一天</button>
+            <b>{today}{offset ? `（第 ${offset + 1} 天）` : '（今天）'}</b>
+            <button className="btn ghost" onClick={() => { setOffset(o => o + 1); setRound(1); }}>下一天 →</button>
+            <span className="dpv-sp"/>
+            <button className="btn primary" onClick={simulate} disabled={!s.questionIds.length || (s.completed && round === 1 && false)}>模擬作答（約 70% 答對）</button>
+            <button className="btn ghost" onClick={() => setRound(r => r + 1)}>再練一輪</button>
+            <button className="btn ghost" onClick={() => { if (confirm('清掉預覽用的紀錄，回到「全新學生」？')) { save(DS.emptyDaily()); setOffset(0); setRound(1); } }}>清除預覽紀錄</button>
+          </div>
+
+          {!s.questionIds.length && !(s.flashcards || []).length
+            ? <div className="dpv-empty">題目池是空的——這個年級還沒有單字卡、填空或選擇題單元，學生會看到原本的練習清單。</div>
+            : (
+              <div className="dpv-card">
+                <div className="dpv-title">今天的練習</div>
+                <div className="dpv-sub">約 {s.estimatedMinutes} 分鐘・共 {s.questionIds.length} 題{round > 1 ? `（第 ${round} 輪）` : ''}{s.completed ? '　✅ 已完成' : answered ? `　已答 ${answered}` : ''}</div>
+                <ol className="dpv-secs">
+                  {(s.sections || []).map((x, i) => (
+                    <li key={i}>{x.kind === 'flashcard' ? `${x.title}：看 ${x.count} 個新單字` : `${x.title}：${x.count} 題`}</li>
+                  ))}
+                </ol>
+                {(s.flashcards || []).map((f, i) => (
+                  <div className="dpv-fc" key={i}>🃏 單字卡「{f.title || f.flashcardId}」先看：{(f.terms || []).map(t => t.term).join('、')}</div>
+                ))}
+              </div>
+            )}
+
+          {(s.items || []).length > 0 && (
+            <table className="dpv-tbl">
+              <thead><tr><th>#</th><th>小段</th><th>知識點</th><th>難度</th><th>為什麼選</th><th>題目</th><th>答案</th><th></th></tr></thead>
+              <tbody>
+                {s.items.map((it, i) => {
+                  const q = pq[it.questionId] || {}; const r = s.results && s.results[it.questionId];
+                  return (
+                    <tr key={it.questionId} className={r ? (r.result === 'correct' ? 'ok' : 'bad') : ''}>
+                      <td>{i + 1}</td><td>{(s.sections.find(x => x.key === it.section) || {}).title || it.section}</td>
+                      <td><code>{it.skillId}</code></td>
+                      <td>L{it.difficultyLevel}{it.targetLevel && it.targetLevel !== it.difficultyLevel ? <i>（目標 L{it.targetLevel}）</i> : null}</td>
+                      <td>{DPV_REASON[it.reason] || it.reason}</td>
+                      <td className="dpv-q">{String(q.q || '（題目已被改掉）').slice(0, 80)}</td>
+                      <td>{q.answer || ''}</td>
+                      <td>{r ? (r.result === 'correct' ? '✓' : '✗') : ''}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+
+          {skillRows.length > 0 && (
+            <>
+              <h4 className="dpv-h">預覽學生的知識點紀錄（{skillRows.length}）</h4>
+              <table className="dpv-tbl">
+                <thead><tr><th>知識點</th><th>熟練度</th><th>目前等級</th><th>連對</th><th>對／錯</th><th>下次複習</th><th></th></tr></thead>
+                <tbody>
+                  {skillRows.map(k => (
+                    <tr key={k.skillId}><td><code>{k.skillId}</code></td><td>{k.mastery}</td><td>L{k.currentLevel}</td><td>{k.correctStreak}</td>
+                      <td>{k.totalCorrect}／{k.totalWrong}</td><td>{tdy(k.nextReviewAt)}</td><td>{k.needsSupport ? '需要加強' : ''}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      </div>
+    </div>, document.body);
+}
+
+Object.assign(window, { TeacherDashboard, ExamMarking, LessonLog, HwRemind, dashCurrentWeekId, DailyPreviewModal });   // 後兩個匯出給對照頁單獨跑
