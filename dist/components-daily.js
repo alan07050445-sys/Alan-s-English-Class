@@ -479,7 +479,7 @@ function DailyLobby({
       flashcards: info.groups,
       skillProgress: sk,
       flashcardProgress: d.fc,
-      limit: 5
+      limit: 8
     }) : [];
     /* 🆕 前幾天看過單字卡、還沒考過的字：排進今天（新單字保證），不重看單字卡 */
     var pendingNew = [];
