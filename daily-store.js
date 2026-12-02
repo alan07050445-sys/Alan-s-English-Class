@@ -17,7 +17,8 @@
 })(typeof self !== 'undefined' ? self : this, function (D) {
   'use strict';
 
-  const KEEP_SESSION_DAYS = 14;
+  const KEEP_SESSION_DAYS = 45;   // 摘要留 45 天
+  const FULL_SESSION_DAYS = 7;    // 完整題目與答案只留最近 7 天（避免重複出題要看這些），更舊的壓成一行摘要
   const int0 = (v) => Math.max(0, Math.floor(Number(v) || 0));
   const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
 
@@ -82,11 +83,19 @@
     });
     return out;
   }
-  /* 太舊的 session 丟掉（只留最近 N 天）；知識點只壓縮、不刪 */
-  function pruneDaily(daily, { now, keepDays, maxFull } = {}) {
+  /* 容量控制：最近 7 天留完整 session；更舊的壓成摘要（日期／輪次／完成／答對數）；超過 45 天才丟掉。
+     知識點只壓縮、不刪。⚠ 文件大小永遠有上限，不會一直堆題目與答案 */
+  function summarizeOld(c) {
+    const r = c.r || {}; const ids = Object.keys(r);
+    return { d: c.d, rd: c.rd || 1, done: c.done ? 1 : 0, doneAt: c.doneAt || 0, n: Array.isArray(c.i) ? c.i.length : int0(c.n), c: ids.filter(id => r[id].r).length || int0(c.c), sum: 1 };
+  }
+  function pruneDaily(daily, { now, keepDays, fullDays, maxFull } = {}) {
     const d = normalizeDaily(daily); const t = int0(now) || Date.now(); const keep = int0(keepDays) || KEEP_SESSION_DAYS;
-    const cut = D.dayKey(t - keep * D.DAY_MS);
-    const sessions = {}; Object.keys(d.sessions).forEach(k => { if (k.slice(0, 10) >= cut) sessions[k] = d.sessions[k]; });
+    const cut = D.dayKey(t - keep * D.DAY_MS), fullCut = D.dayKey(t - (int0(fullDays) || FULL_SESSION_DAYS) * D.DAY_MS);
+    const sessions = {}; Object.keys(d.sessions).forEach(k => {
+      const day = k.slice(0, 10); if (day < cut) return;
+      sessions[k] = (day >= fullCut || d.sessions[k].sum) ? d.sessions[k] : summarizeOld(d.sessions[k]);
+    });
     return { v: 1, skills: D.compactSkillProgress(d.skills, { now: t, maxFull }), sessions, fc: d.fc };
   }
 
@@ -157,11 +166,17 @@
   /* db＝firestore 實例、FieldValue＝firebase.firestore.FieldValue（測試時傳假的）。沒有變動就不寫。 */
   async function saveCloud({ db, FieldValue, uid, cloud, local }) {
     const { patch, changes } = diffForCloud(cloud, local); if (!changes || !uid) return { written: 0 };
-    const clean = (o) => { const r = {}; Object.keys(o).forEach(k => { r[k] = o[k] && o[k].__delete ? FieldValue.delete() : o[k]; }); return r; };
+    const clean = (o) => { const r = {}; Object.keys(o).forEach(k => {
+      const v = o[k];
+      if (v && v.__delete) r[k] = FieldValue.delete();
+      /* ⚠ set(merge) 會把巢狀欄位「合併」：摘要要把雲端舊的完整題目／答案欄位明確刪掉，不然文件還是一樣大 */
+      else if (v && v.sum === 1) { r[k] = { ...v }; ['i', 'r', 'sec', 'fl', 'sd', 'm'].forEach(f => { r[k][f] = FieldValue.delete(); }); }
+      else r[k] = v;
+    }); return r; };
     await db.collection('progress').doc(uid).set({ daily: { v: 1, skills: patch.skills, sessions: clean(patch.sessions), fc: patch.fc } }, { merge: true });
     return { written: changes };
   }
 
-  return { KEEP_SESSION_DAYS, emptyDaily, normalizeDaily, compactSession, expandSession, sessionKey, mergeDaily, pruneDaily, recentQuestionIds,
+  return { KEEP_SESSION_DAYS, FULL_SESSION_DAYS, emptyDaily, normalizeDaily, compactSession, expandSession, sessionKey, mergeDaily, pruneDaily, recentQuestionIds,
     getSession, putSession, ensureSession, answerQuestion, completeToday, recordFlashcardView, localKey, loadLocal, saveLocal, diffForCloud, saveCloud };
 });

@@ -35,7 +35,7 @@ ok('星星明細有一行南瓜獎勵', W.computeTreatStars(good, 'u1').entries[
 console.log('\n【接線】');
 ok('領取只寫「時間」，不寫獎品數字', /const upd = \{ \[`treat\.\$\{key\}`\]: Date\.now\(\) \}/.test(data));
 ok('已領過不會蓋掉第一次的時間', /if \(had\) return false/.test(data));
-ok('雲端讀回的第四個參數是 treat', /d\.treat \|\| null\);/.test(data));
+ok('雲端讀回的第四個參數是 treat', /d\.treat \|\| null, d\.daily \|\| null\);/.test(data));
 ok('header 星星、星星面板、老師後台三處都加了', /computeTreatStars\(myTreat, user\.uid\)/.test(app) && /computeTreatStars\(treat, user/.test(shell) && /computeTreatStars\(st\.treat, st\.uid\)/.test(dash));
 ok('老師後台順便補上訂正錯題的星星（以前少算）', /computeFixedStars\(st\.fixed\)/.test(dash) && /fixed: d\.fixed \|\| null/.test(data));
 ok('雲端沒回來（undefined）不跳南瓜', /treat === undefined/.test(shell));

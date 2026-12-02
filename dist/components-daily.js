@@ -1,0 +1,543 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   v776 每日自動複習 版本 C：大廳「開始今天的練習」＋今日 Session 作答畫面
+   ──────────────────────────────────────────────────────────────────────────
+   • 只有「老師」或「開了每日練習旗標的帳號」才會載入這支檔案（index.html 的 loadDailyBundle）。
+     一般學生完全不會下載、也看不到任何變化。
+   • 題目怎麼選、怎麼記，全部在 daily-core.js／daily-pool.js／daily-store.js（有測試）；這裡只管畫面。
+   • 老師的紀錄只存本機（老師沒有學生進度，不要寫雲端）；學生存本機＋progress/{uid}.daily。
+   • 完成「今天的第 1 輪」才點亮簽到（寫進原本的 checkin.dates，只會寫一次）；再練一輪照樣更新熟練度，但不領獎。
+   ══════════════════════════════════════════════════════════════════════════ */
+var {
+  useState: useDl,
+  useEffect: useDlE,
+  useMemo: useDlM,
+  useRef: useDlR
+} = React;
+var DL_REASON = {
+  assignment: '老師作業',
+  mistake: '錯題複習',
+  due: '到期複習',
+  week: '本週內容',
+  confirm: '確認還記得',
+  challenge: '挑戰題'
+};
+
+/* 單字卡先看／作答中補看：把「單字卡」的某一組卡片放進全螢幕視窗 */
+function DlFlashcardView({
+  item,
+  onCardView,
+  onDone,
+  doneLabel,
+  onClose,
+  allViewed
+}) {
+  var FP = window.FlashcardPlayer;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "dl-fc"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dl-fc-bar"
+  }, /*#__PURE__*/React.createElement("b", null, "\uD83C\uDCCF ", item.title || '單字卡'), doneLabel && /*#__PURE__*/React.createElement("button", {
+    className: "dl-btn primary dl-fc-go",
+    disabled: !allViewed,
+    onClick: onDone
+  }, allViewed ? doneLabel : '每一張都看過就能開始'), onClose && /*#__PURE__*/React.createElement("button", {
+    className: "dl-x",
+    onClick: onClose,
+    "aria-label": "\u95DC\u9589"
+  }, "\u770B\u5B8C\u4E86\uFF0C\u56DE\u53BB\u7B54\u984C")), /*#__PURE__*/React.createElement("div", {
+    className: "dl-fc-body"
+  }, FP ? /*#__PURE__*/React.createElement(FP, {
+    item: item,
+    onCardView: onCardView,
+    onComplete: onDone
+  }) : /*#__PURE__*/React.createElement("div", {
+    className: "dl-empty"
+  }, "\u55AE\u5B57\u5361\u8F09\u5165\u4E2D\u2026")));
+}
+function DailyPlayer({
+  session,
+  pool,
+  groups,
+  weeks,
+  daily,
+  onUpdate,
+  onClose,
+  onFinish,
+  live,
+  checkinState,
+  isTeacher,
+  round
+}) {
+  var DC = window.DailyCore,
+    DP = window.DailyPool,
+    DS = window.DailyStore;
+  var qById = useDlM(() => {
+    var m = {};
+    (pool || []).forEach(q => {
+      m[q.questionId] = q;
+    });
+    return m;
+  }, [pool]);
+  var items = session.items || [];
+  var answeredIds = session.results || {};
+  var firstOpen = items.findIndex(it => !answeredIds[it.questionId]);
+  var flash = session.flashcards || [];
+  var fcViewedAll = f => {
+    var v = new Set(((daily.fc || {})[f.flashcardId] || {}).viewedTerms || []);
+    return (f.terms || []).every(t => v.has(t.term));
+  };
+  var needFlash = flash.length > 0 && firstOpen === 0 && flash.some(f => !fcViewedAll(f)) && Object.keys(answeredIds).length === 0;
+  var [phase, setPhase] = useDl(() => needFlash ? 'flash' : firstOpen < 0 ? 'done' : 'quiz');
+  var [picked, setPicked] = useDl(null); // 這一題剛作答的結果 { result, given }
+  var [typed, setTyped] = useDl('');
+  var [rescued, setRescued] = useDl({}); // questionId → 先複習過單字卡
+  var [rescue, setRescue] = useDl(null); // 作答中開著的單字卡
+  var [finishInfo, setFinishInfo] = useDl(null);
+  /* ⚠ 位置自己記：答完一題後 results 就更新了，如果直接用「第一個沒答的」，回饋還沒看就跳到下一題 */
+  var [idx, setIdx] = useDl(firstOpen < 0 ? items.length : firstOpen);
+  var cur = items[idx];
+  var q = cur ? qById[cur.questionId] : null;
+  var itemOfGroup = (g, onlyTerms) => {
+    var w = weeks && weeks[g.weekId];
+    var list = w && w.items && w.items[g.catId] || [];
+    var it = list.find(x => x && x.id === g.id);
+    if (!it) return null;
+    var cards = onlyTerms ? (it.cards || []).filter(c => onlyTerms.has(String(c.term || '').trim())) : it.cards || [];
+    return {
+      ...it,
+      cards
+    };
+  };
+  var groupOf = id => (groups || []).find(g => g.id === id);
+  var onCardView = f => card => {
+    var term = String(card.term || '').trim();
+    if (!term) return;
+    var g = groupOf(f.flashcardId);
+    onUpdate(d => DS.recordFlashcardView(d, {
+      flashcardId: f.flashcardId,
+      viewedTerms: [term],
+      allTerms: g ? g.terms.map(t => t.term) : f.terms.map(t => t.term),
+      at: Date.now()
+    }));
+  };
+  var submit = given => {
+    if (!q || !cur || picked) return;
+    var ok = DP.checkAnswer(q, given);
+    var used = !!rescued[cur.questionId];
+    setPicked({
+      result: ok ? 'correct' : 'wrong',
+      given
+    });
+    onUpdate(d => DS.answerQuestion(d, {
+      date: session.date,
+      round: session.round || 1,
+      questionId: cur.questionId,
+      result: ok ? 'correct' : 'wrong',
+      usedHint: used,
+      reviewedBeforeAnswer: used,
+      attemptCount: 1,
+      studentAnswer: q.typed ? String(given) : undefined,
+      at: Date.now()
+    }).daily);
+  };
+  var next = () => {
+    setPicked(null);
+    setTyped('');
+    if (idx + 1 >= items.length) finish();else setIdx(idx + 1);
+  };
+  var finish = () => {
+    onUpdate(d => DS.completeToday(d, session.date, session.round || 1, Date.now()).daily);
+    setPhase('done');
+    if (onFinish) onFinish(session).then(setFinishInfo).catch(() => {});
+  };
+  // 重新整理後回來：全都答完了但還沒按完成
+  useDlE(() => {
+    if (phase === 'quiz' && firstOpen < 0 && !picked) finish();else if (phase === 'done' && onFinish) onFinish(session).then(setFinishInfo).catch(() => {}); // 之前完成了但星星沒寫成功（離線）→ 再試一次，重複也只會點亮一次
+  }, []);
+  if (phase === 'flash') {
+    var f = flash.find(x => !fcViewedAll(x)) || flash[0];
+    var _g = groupOf(f.flashcardId);
+    var item = _g && itemOfGroup(_g, new Set((f.terms || []).map(t => t.term)));
+    var all = flash.every(fcViewedAll);
+    return /*#__PURE__*/React.createElement("div", {
+      className: "dl-ov"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dl-panel dl-panel-fc"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dl-top"
+    }, /*#__PURE__*/React.createElement("span", null, "\u5148\u770B\u4E00\u4E0B\u4ECA\u5929\u7684\u65B0\u55AE\u5B57"), /*#__PURE__*/React.createElement("button", {
+      className: "dl-x",
+      onClick: onClose
+    }, "\u96E2\u958B")), item ? /*#__PURE__*/React.createElement(DlFlashcardView, {
+      item: item,
+      onCardView: onCardView(f),
+      allViewed: all,
+      doneLabel: "\u6211\u770B\u5B8C\u4E86\uFF0C\u958B\u59CB\u7DF4\u7FD2 \u2192",
+      onDone: () => setPhase(firstOpen < 0 ? 'done' : 'quiz')
+    }) : /*#__PURE__*/React.createElement("div", {
+      className: "dl-empty"
+    }, "\u627E\u4E0D\u5230\u9019\u7D44\u55AE\u5B57\u5361\uFF0C\u76F4\u63A5\u958B\u59CB\u7DF4\u7FD2\u3002", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("button", {
+      className: "dl-btn primary",
+      onClick: () => setPhase('quiz')
+    }, "\u958B\u59CB\u7DF4\u7FD2"))));
+  }
+  if (phase === 'done') {
+    var sum = DC.summarizeSession({
+      session: DS.getSession(daily, session.date, session.round || 1) || session,
+      skillProgress: daily.skills,
+      today: session.date
+    });
+    return /*#__PURE__*/React.createElement("div", {
+      className: "dl-ov"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dl-panel dl-done"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dl-big"
+    }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("h2", null, (session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！'), /*#__PURE__*/React.createElement("div", {
+      className: "dl-score"
+    }, /*#__PURE__*/React.createElement("b", null, sum.correct), " / ", sum.total, " \u984C\u7B54\u5C0D"), (session.round || 1) === 1 && !isTeacher && /*#__PURE__*/React.createElement("div", {
+      className: "dl-reward"
+    }, finishInfo && finishInfo.lit ? '⭐ 今天已點亮，簽到星星已經幫你記下來了！' : finishInfo && finishInfo.alreadyLit ? '✅ 今天已經點亮了' : '正在記錄…'), (session.round || 1) === 1 && isTeacher && /*#__PURE__*/React.createElement("div", {
+      className: "dl-reward dl-note"
+    }, "\uFF08\u8001\u5E2B\u9810\u89BD\uFF1A\u4E0D\u6703\u9EDE\u4EAE\u7C3D\u5230\u3001\u4E5F\u4E0D\u5BEB\u96F2\u7AEF\uFF09"), (session.round || 1) > 1 && /*#__PURE__*/React.createElement("div", {
+      className: "dl-reward dl-note"
+    }, "\u9019\u4E00\u8F2A\u662F\u984D\u5916\u7DF4\u7FD2\uFF0C\u4E0D\u6703\u518D\u9818\u661F\u661F\uFF1B\u4F60\u7684\u719F\u7DF4\u5EA6\u7167\u6A23\u66F4\u65B0\u3002"), sum.tomorrowReviewCount > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "dl-tmr"
+    }, "\u660E\u5929\u6703\u518D\u8907\u7FD2 ", sum.tomorrowReviewCount, " \u500B\u9084\u4E0D\u592A\u719F\u7684\u5B57\u3002"), /*#__PURE__*/React.createElement("div", {
+      className: "dl-acts"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "dl-btn primary",
+      onClick: () => onClose('again')
+    }, "\u518D\u7DF4\u4E00\u8F2A\uFF08\u4E0D\u6703\u518D\u9818\u661F\u661F\uFF09"), /*#__PURE__*/React.createElement("button", {
+      className: "dl-btn",
+      onClick: () => onClose()
+    }, "\u56DE\u5927\u5EF3"))));
+  }
+  if (!cur || !q) {
+    // 這一題的內容找不到（單元被老師刪了）：當作答錯跳過太不公平，直接略過不計
+    return /*#__PURE__*/React.createElement("div", {
+      className: "dl-ov"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dl-panel"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dl-empty"
+    }, "\u9019\u4E00\u984C\u7684\u5167\u5BB9\u5DF2\u7D93\u4E0D\u5728\u4E86\u3002", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("button", {
+      className: "dl-btn primary",
+      onClick: () => {
+        onUpdate(d => DS.answerQuestion(d, {
+          date: session.date,
+          round: session.round || 1,
+          questionId: cur ? cur.questionId : '',
+          result: 'correct',
+          usedHint: true,
+          at: Date.now()
+        }).daily);
+      }
+    }, "\u7565\u904E\u9019\u984C"))));
+  }
+  var g = (groups || []).find(x => x.terms.some(t => t.skillId === cur.skillId));
+  var canRescue = cur.domain === 'vocab' && !!g && !picked;
+  var total = items.length;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "dl-ov"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dl-panel"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dl-top"
+  }, /*#__PURE__*/React.createElement("span", null, (session.round || 1) > 1 ? `再練一輪・` : '', "\u7B2C ", /*#__PURE__*/React.createElement("b", null, idx + 1), " / ", total, " \u984C"), /*#__PURE__*/React.createElement("span", {
+    className: "dl-tag"
+  }, DL_REASON[cur.reason] || '練習'), /*#__PURE__*/React.createElement("button", {
+    className: "dl-x",
+    onClick: onClose
+  }, "\u96E2\u958B\uFF08\u9032\u5EA6\u6703\u5B58\uFF09")), /*#__PURE__*/React.createElement("div", {
+    className: "dl-bar"
+  }, /*#__PURE__*/React.createElement("i", {
+    style: {
+      width: Math.round(idx / Math.max(1, total) * 100) + '%'
+    }
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "dl-q"
+  }, q.hint && /*#__PURE__*/React.createElement("div", {
+    className: "dl-hint"
+  }, q.hint), /*#__PURE__*/React.createElement("div", {
+    className: "dl-qtext"
+  }, q.q), !q.typed ? /*#__PURE__*/React.createElement("div", {
+    className: "dl-opts"
+  }, q.options.map((o, i) => {
+    var state = !picked ? '' : i === q.correct ? ' good' : picked.given === i ? ' bad' : '';
+    return /*#__PURE__*/React.createElement("button", {
+      key: i,
+      className: 'dl-opt' + state,
+      disabled: !!picked,
+      onClick: () => submit(i)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "dl-no"
+    }, i + 1), o);
+  })) : /*#__PURE__*/React.createElement("div", {
+    className: "dl-type"
+  }, /*#__PURE__*/React.createElement("input", {
+    className: "dl-input",
+    autoFocus: true,
+    value: typed,
+    disabled: !!picked,
+    placeholder: "\u8F38\u5165\u7B54\u6848",
+    autoCapitalize: "off",
+    autoCorrect: "off",
+    spellCheck: "false",
+    onChange: e => setTyped(e.target.value),
+    onKeyDown: e => {
+      if (e.key === 'Enter' && typed.trim() && !picked) submit(typed);else if (e.key === 'Enter' && picked) next();
+    }
+  }), !picked && /*#__PURE__*/React.createElement("button", {
+    className: "dl-btn primary",
+    disabled: !typed.trim(),
+    onClick: () => submit(typed)
+  }, "\u78BA\u8A8D")), picked && /*#__PURE__*/React.createElement("div", {
+    className: 'dl-fb ' + (picked.result === 'correct' ? 'good' : 'bad')
+  }, picked.result === 'correct' ? '✅ 答對了！' : /*#__PURE__*/React.createElement(React.Fragment, null, "\u274C \u6B63\u78BA\u7B54\u6848\uFF1A", /*#__PURE__*/React.createElement("b", null, q.typed ? q.answer : q.options[q.correct])), q.explain && /*#__PURE__*/React.createElement("div", {
+    className: "dl-exp"
+  }, q.explain), rescued[cur.questionId] && /*#__PURE__*/React.createElement("div", {
+    className: "dl-exp"
+  }, "\uFF08\u9019\u984C\u5148\u770B\u904E\u55AE\u5B57\u5361\uFF0C\u6240\u4EE5\u4E0D\u7B97\u300C\u5B8C\u5168\u9760\u81EA\u5DF1\u300D\uFF0C\u719F\u7DF4\u5EA6\u4E0D\u6703\u76F4\u63A5\u5347\u7D1A\u3002\uFF09")), /*#__PURE__*/React.createElement("div", {
+    className: "dl-foot"
+  }, canRescue && /*#__PURE__*/React.createElement("button", {
+    className: "dl-btn ghost",
+    onClick: () => setRescue(g)
+  }, "\uD83C\uDCCF \u5148\u8907\u7FD2\u55AE\u5B57\u5361"), /*#__PURE__*/React.createElement("span", {
+    className: "dl-sp"
+  }), picked && /*#__PURE__*/React.createElement("button", {
+    className: "dl-btn primary",
+    autoFocus: !q.typed,
+    onClick: next
+  }, idx + 1 >= total ? '完成 ✓' : '下一題 →'))), rescue && (() => {
+    var it = itemOfGroup(rescue);
+    return it ? /*#__PURE__*/React.createElement("div", {
+      className: "dl-ov dl-ov2"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "dl-panel dl-panel-fc"
+    }, /*#__PURE__*/React.createElement(DlFlashcardView, {
+      item: it,
+      onCardView: onCardView({
+        flashcardId: rescue.id,
+        terms: rescue.terms
+      }),
+      onClose: () => {
+        setRescued(r => ({
+          ...r,
+          [cur.questionId]: true
+        }));
+        setRescue(null);
+      }
+    }))) : null;
+  })()));
+}
+function DailyLobby({
+  user,
+  isTeacher,
+  weeks,
+  weekOrder,
+  weekId,
+  grade,
+  qmProg,
+  progressItems,
+  cloudDaily,
+  checkin,
+  ready,
+  children
+}) {
+  var DC = window.DailyCore,
+    DP = window.DailyPool,
+    DS = window.DailyStore;
+  var uid = user && user.uid || 'anon';
+  var live = !isTeacher;
+  var [daily, setDaily] = useDl(() => DS.loadLocal(uid));
+  var dailyRef = useDlR(daily);
+  var cloudRef = useDlR(DS.emptyDaily());
+  var timer = useDlR(0);
+  var [open, setOpen] = useDl(false);
+  var [showAll, setShowAll] = useDl(false);
+  var [round, setRound] = useDl(1);
+  var today = useDlM(() => DC.dayKey(Date.now()), []);
+  var flush = () => {
+    if (!live || !window.firebase || !user) return;
+    var local = dailyRef.current;
+    DS.saveCloud({
+      db: window.firebase.firestore(),
+      FieldValue: window.firebase.firestore.FieldValue,
+      uid,
+      cloud: cloudRef.current,
+      local
+    }).then(r => {
+      if (r && r.written) cloudRef.current = local;
+    }).catch(e => console.warn('daily save', e));
+  };
+  var update = fn => {
+    var next = DS.pruneDaily(fn(dailyRef.current), {
+      now: Date.now()
+    });
+    dailyRef.current = next;
+    setDaily(next);
+    DS.saveLocal(uid, next);
+    if (live) {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, 800);
+    }
+  };
+  useDlE(() => () => {
+    clearTimeout(timer.current);
+    flush();
+  }, []);
+  // 雲端第一次送來（或之後有別台裝置的更新）→ 跟本機合併（誰比較新用誰的）
+  useDlE(() => {
+    if (cloudDaily === undefined) return;
+    cloudRef.current = DS.normalizeDaily(cloudDaily);
+    var m = DS.mergeDaily(dailyRef.current, cloudDaily);
+    dailyRef.current = m;
+    setDaily(m);
+    DS.saveLocal(uid, m);
+  }, [cloudDaily]);
+  var active = !!(ready && (isTeacher || cloudDaily !== undefined));
+  var info = useDlM(() => {
+    if (!ready) return null;
+    var pool = DP.buildQuestionPool({
+      weeks,
+      weekOrder,
+      currentWeekId: weekId
+    });
+    return {
+      pool,
+      groups: DP.flashcardGroups({
+        weeks,
+        weekOrder,
+        currentWeekId: weekId
+      }),
+      currentWeek: DP.currentWeekSkills({
+        weeks,
+        weekId
+      })
+    };
+  }, [ready, weeks, weekOrder, weekId]);
+  var built = useDlM(() => {
+    if (!active || !info || !info.pool.length) return null;
+    var assignments = DP.homeworkAssignments({
+      weeks,
+      weekOrder,
+      currentWeekId: weekId,
+      qmProg: qmProg || {}
+    });
+    var mistakes = DP.mistakeSkills({
+      progressItems: progressItems || {},
+      pool: info.pool
+    });
+    var flash = round === 1 ? DC.selectFlashcardsToLearn({
+      flashcards: info.groups,
+      skillProgress: daily.skills,
+      flashcardProgress: daily.fc,
+      limit: 5
+    }) : [];
+    return DS.ensureSession(daily, {
+      seedKey: uid,
+      skillProgress: daily.skills,
+      mistakes,
+      questionPool: info.pool,
+      currentWeek: info.currentWeek,
+      assignments,
+      today,
+      count: 9,
+      flashcardsToLearn: flash
+    }, round);
+  }, [active, info, daily, qmProg, progressItems, round, today]);
+  useDlE(() => {
+    if (built && built.created) update(() => built.daily);
+  }, [built && built.created, round, today]);
+
+  /* 完成第 1 輪 → 點亮簽到（同一天只會寫一次；老師預覽不寫）。回傳給完成畫面顯示 */
+  var onFinish = async session => {
+    if ((session.round || 1) > 1 || !live || !user) return {
+      lit: false,
+      alreadyLit: false
+    };
+    var ev = DC.evaluateDailyCompletion({
+      session: {
+        ...session,
+        completed: true
+      },
+      checkinDates: checkin && checkin.dates,
+      today
+    });
+    if (!ev.light) return {
+      lit: false,
+      alreadyLit: ev.alreadyLit
+    };
+    await window.checkInToday(user.uid, user.displayName || '', user.email || '');
+    return {
+      lit: true,
+      alreadyLit: false
+    };
+  };
+  var nextRound = () => {
+    var r = 1;
+    for (;;) {
+      var x = DS.getSession(dailyRef.current, today, r);
+      if (x && x.completed) r++;else return r;
+    }
+  };
+  var s = built && built.session;
+  if (!built || !s || !s.questionIds.length && !(s.flashcards || []).length) return /*#__PURE__*/React.createElement(React.Fragment, null, children);
+  var sess = DS.getSession(daily, today, round) || s;
+  var ans = Object.keys(sess.results || {}).length;
+  var r1 = DS.getSession(daily, today, 1);
+  var finished = !!sess.completed;
+  var todayDone = !!(r1 && r1.completed);
+  var sections = (s.sections || []).map(x => x.kind === 'flashcard' ? `看 ${x.count} 個新單字` : `${x.title} ${x.count} 題`).join('・');
+  return /*#__PURE__*/React.createElement("div", {
+    className: "dl-lobby"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: 'dl-card' + (todayDone ? ' done' : '')
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dl-card-main"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dl-card-t"
+  }, todayDone && round === 1 ? '✅ 今天的練習完成了' : '📅 今天的練習', isTeacher && /*#__PURE__*/React.createElement("em", null, "\uFF08\u8001\u5E2B\u9810\u89BD\u30FB\u53EA\u5B58\u9019\u53F0\u96FB\u8166\uFF09")), /*#__PURE__*/React.createElement("div", {
+    className: "dl-card-s"
+  }, "\u7D04 ", s.estimatedMinutes, " \u5206\u9418\u30FB\u5171 ", s.questionIds.length, " \u984C", round > 1 ? `（第 ${round} 輪）` : '', sections ? `　${sections}` : '')), /*#__PURE__*/React.createElement("button", {
+    className: "dl-start",
+    onClick: () => setOpen(true)
+  }, finished ? round > 1 ? '看結果' : '看今天的結果' : ans ? `繼續今天的練習（${ans}/${s.questionIds.length}）` : '開始今天的練習'), todayDone && /*#__PURE__*/React.createElement("button", {
+    className: "dl-more",
+    onClick: () => {
+      setRound(nextRound());
+      setOpen(true);
+    }
+  }, "\u518D\u7DF4\u4E00\u8F2A")), /*#__PURE__*/React.createElement("button", {
+    className: "dl-toggle",
+    onClick: () => setShowAll(v => !v)
+  }, showAll ? '收起 ▴' : '查看全部老師指定任務 ▾'), showAll && /*#__PURE__*/React.createElement("div", {
+    className: "dl-all"
+  }, children), open && ReactDOM.createPortal(
+  /*#__PURE__*/
+  /* ⚠ 放到 body：大廳裡的層疊順序比頂端列低，不搬出去頂端列會蓋在作答畫面上 */
+  React.createElement(DailyPlayer, {
+    key: 'r' + round,
+    session: sess,
+    pool: info.pool,
+    groups: info.groups,
+    weeks: weeks,
+    daily: daily,
+    onUpdate: update,
+    isTeacher: isTeacher,
+    live: live,
+    onFinish: onFinish,
+    onClose: act => {
+      setOpen(false);
+      if (act === 'again') {
+        setRound(nextRound());
+        setTimeout(() => setOpen(true), 60);
+      }
+    }
+  }), document.body));
+}
+Object.assign(window, {
+  DailyLobby,
+  DailyPlayer
+});

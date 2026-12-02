@@ -449,6 +449,7 @@ function App() {
   // v362: 每日簽到
   const [myCheckin, setMyCheckin] = useAppState(null);
   const [myFixed, setMyFixed] = useAppState(null);   // v465：訂正錯題的紀錄（星星要用）
+  const [myDaily, setMyDaily] = useAppState(undefined);   // v776：每日練習（undefined＝雲端還沒回來，這時候不組今天的練習）
   const [myTreat, setMyTreat] = useAppState(undefined);   // v612：Trick or Treat 領取紀錄（undefined＝雲端還沒回來，先不要跳南瓜）
   const [checkinOpen, setCheckinOpen] = useAppState(false);
 
@@ -571,6 +572,22 @@ function App() {
   }, [revealReady]);
 
   const isTeacher = window.isAdminUser(user);
+  /* v776 每日練習（版本 C）：先只開給老師；學生要測試時在網址加 ?daily=1（會記住），?daily=0 關掉。
+     沒開的人完全不會下載每日練習的檔案。 */
+  const dailyOn = (() => {
+    try {
+      const m = /[?&]daily=([01])/.exec(location.search);
+      if (m) { if (m[1] === '1') localStorage.setItem('alans-daily-on', '1'); else localStorage.removeItem('alans-daily-on'); }
+      return !!user && (isTeacher || localStorage.getItem('alans-daily-on') === '1');
+    } catch (e) { return false; }
+  })();
+  const [dailyReady, setDailyReady] = useAppState(!!window.DailyLobby);
+  useAppEffect(() => {
+    if (!dailyOn || dailyReady || !window.loadDailyBundle) return;
+    let dead = false;
+    window.loadDailyBundle().then(() => { if (!dead) setDailyReady(true); }).catch(e => console.warn('daily bundle', e));
+    return () => { dead = true; };
+  }, [dailyOn, dailyReady]);
   /* ⚡ v594：確定是老師才去載老師那一包（editor＋後台）。載好之後 setTbReady 讓畫面重畫，
      出題按鈕與視窗才會出現。失敗最多重試 3 次（網路不穩時不要讓老師永遠沒有按鈕）。 */
   const [tbReady, setTbReady] = useAppState(() => !!window.EditorModal);
@@ -712,10 +729,12 @@ function App() {
     setMyProgressItems({});
     setMyCheckin(null);
     setMyTreat(undefined);
+    setMyDaily(undefined);
     if (!user) return;
-    const unsub = window.subscribeMyProgress(user.uid, (firestoreItems, checkin, fixed, treat) => {
+    const unsub = window.subscribeMyProgress(user.uid, (firestoreItems, checkin, fixed, treat, daily) => {
       setMyFixed(fixed);   // v465
       setMyTreat(treat || null);   // v612
+      setMyDaily(daily || null);   // v776
       setMyCheckin(checkin || null);   // v362
       // Convert Firestore format { itemId: {done, score?, time?} } → app format { itemId: timestamp }
       const appProgress = {};
@@ -3678,29 +3697,38 @@ function App() {
               ) : isSummerLib ? (
                 /* v317 (#6): Alan 要求移除「📌 題庫模式」說明卡（不必要）。 */
                 null
-              ) : (!isTeacher && viewOrder.length === 0) ? null : (
+              ) : (!isTeacher && viewOrder.length === 0) ? null : (() => {
+                const tasksEl = (
                 <window.TodayTasks
-                  syncing={!cloudSeen}
-                  week={week}
-                  allItems={allItems}
-                  qmProg={qmProgress}
-                  weekId={weekId}
-                  categories={activeCategories}
-                  onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
-                  /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */
-                  weeks={weeks}
-                  weekOrder={viewOrder}
-                  onOpenPastTask={(wid, cat, itemId) => {
-                    const idx = viewOrder.indexOf(wid);
-                    if (idx >= 0 && idx !== weekIdx) {
-                      returnWeekRef.current = weekIdx;   // 記住原本這一週，補完就回來
-                      setWeekIdx(idx);
-                    }
-                    setCatView({ ...cat, itemId });
-                    scrollPageToTop();
-                  }}
-                />
-              )}
+                    syncing={!cloudSeen}
+                    week={week}
+                    allItems={allItems}
+                    qmProg={qmProgress}
+                    weekId={weekId}
+                    categories={activeCategories}
+                    onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
+                    /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */
+                    weeks={weeks}
+                    weekOrder={viewOrder}
+                    onOpenPastTask={(wid, cat, itemId) => {
+                      const idx = viewOrder.indexOf(wid);
+                      if (idx >= 0 && idx !== weekIdx) {
+                        returnWeekRef.current = weekIdx;   // 記住原本這一週，補完就回來
+                        setWeekIdx(idx);
+                      }
+                      setCatView({ ...cat, itemId });
+                      scrollPageToTop();
+                    }}
+                  />
+                );
+                /* v776 每日練習：有開的人，大廳最上面是「開始今天的練習」，原本的任務清單收在它下面（沒開／還沒載入就是原樣） */
+                return (dailyOn && dailyReady && window.DailyLobby) ? (
+                  <window.DailyLobby user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={viewOrder} weekId={weekId} grade={grade}
+                    qmProg={qmProgress} progressItems={myProgressItems} cloudDaily={myDaily} checkin={myCheckin} ready={cloudSeen}>
+                    {tasksEl}
+                  </window.DailyLobby>
+                ) : tasksEl;
+              })()}
               {/* v319: Alan 選「先移除加強複習功能」——大廳不放複習區、header 也拿掉 📕（見 components-shell）。
                   錯題資料照常收集、MistakesPanel/ReviewFlashcardModal 元件都留著＝之後想加回很快。
                   星號複習改由單字卡的「⭐ 星號單字」分頁（v318）提供。 */}

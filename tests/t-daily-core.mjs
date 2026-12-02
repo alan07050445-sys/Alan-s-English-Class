@@ -88,14 +88,58 @@ ok('⭐ 同一個知識點只出現一次，歸給最高優先的那一類（錯
 ok('今天以前到期的才算到期；明天到期的不算', (() => {
   const prog = { vocab_a: sk('vocab_a', { nextReviewAt: T0 + 3 * 3600000 }), vocab_b: sk('vocab_b', { nextReviewAt: T0 + DAY + 3600000, mastery: 10 }) };
   return eq(D.selectDailySkills({ skillProgress: prog, today: TODAY, limit: 5 }).map(x => x.skillId), ['vocab_a']); })());
-ok('⭐ 比例約 40%（作業／本週）、30%（錯題到期）、20%（確認）、10%（挑戰）', (() => {
+const mixProg = () => {
   const prog = {};
   for (let i = 0; i < 5; i++) prog['vocab_c' + i] = sk('vocab_c' + i, { mastery: 75, lastAnsweredAt: T0 - (20 - i) * DAY, nextReviewAt: T0 + 5 * DAY });
   for (let i = 0; i < 3; i++) prog['vocab_h' + i] = sk('vocab_h' + i, { mastery: 92, correctStreak: 4, lastAnsweredAt: T0 - (3 - i) * DAY, nextReviewAt: T0 + 9 * DAY });
+  return prog;
+};
+const byOf = (r) => (k) => r.filter(x => x.reason === k).length;
+ok('⭐ 9 題比例：作業／本週 4、錯題與到期 3、確認 1、挑戰 1（作業、錯題、確認、挑戰同時存在）', (() => {
   const ms = Array.from({ length: 5 }, (_, i) => ({ skillId: 'vocab_m' + i, domain: 'vocab', at: i }));
-  const r = D.selectDailySkills({ skillProgress: prog, mistakes: ms, currentWeek: week(6), today: TODAY, limit: 10 });
-  const by = k => r.filter(x => x.reason === k).length;
-  return r.length === 10 && by('week') === 4 && by('mistake') === 3 && by('confirm') + by('challenge') === 3 && by('challenge') === 1; })());
+  const r = D.selectDailySkills({ skillProgress: mixProg(), mistakes: ms, assignments: Array.from({ length: 30 }, (_, i) => ({ skillId: 'vocab_a' + i, domain: 'vocab' })), currentWeek: week(6), today: TODAY, limit: 9 });
+  const by = byOf(r);
+  return r.length === 9 && by('assignment') === 4 && by('mistake') === 3 && by('confirm') === 1 && by('challenge') === 1; })());
+ok('⭐⭐ 326 個未完成作業 ＋ 10 個到期複習：9 題裡仍有到期複習（作業不能占滿）', (() => {
+  const prog = {}; for (let i = 0; i < 10; i++) prog['vocab_d' + i] = sk('vocab_d' + i, { mastery: 50, nextReviewAt: T0 - DAY, lastAnsweredAt: T0 - 3 * DAY });
+  const asg = Array.from({ length: 326 }, (_, i) => ({ skillId: 'vocab_a' + i, domain: 'vocab' }));
+  const r = D.selectDailySkills({ assignments: asg, skillProgress: prog, today: TODAY, limit: 9 });
+  const by = byOf(r); return r.length === 9 && by('due') >= 3 && by('assignment') <= 6; })());
+ok('⭐⭐ 錯題／到期的字「同時也是老師作業」，仍算複習名額，不被作業搶走', (() => {
+  const prog = {}; for (let i = 0; i < 5; i++) prog['vocab_a' + i] = sk('vocab_a' + i, { mastery: 40, nextReviewAt: T0 - DAY });
+  const asg = Array.from({ length: 50 }, (_, i) => ({ skillId: 'vocab_a' + i, domain: 'vocab' }));
+  const r = D.selectDailySkills({ assignments: asg, skillProgress: prog, today: TODAY, limit: 9 });
+  return byOf(r)('due') >= 3; })());
+ok('只有作業、沒有別的：作業補滿 9 題（某類為空，其他類補滿）', D.selectDailySkills({ assignments: Array.from({ length: 30 }, (_, i) => ({ skillId: 'vocab_a' + i })), today: TODAY, limit: 9 }).length === 9);
+ok('沒有作業：錯題／到期／確認補滿空出來的名額', (() => {
+  const ms = Array.from({ length: 9 }, (_, i) => ({ skillId: 'vocab_m' + i, domain: 'vocab', at: i }));
+  return D.selectDailySkills({ mistakes: ms, today: TODAY, limit: 9 }).length === 9; })());
+ok('⭐ 挑戰比例 0：名額讓給確認或複習', (() => {
+  const r = D.selectDailySkills({ skillProgress: mixProg(), today: TODAY, limit: 9, quotas: { main: 0.45, review: 0.33, confirm: 0.11, challenge: 0 } });
+  const by = byOf(r); return by('challenge') === 0 && by('confirm') >= 2; })());
+ok('⭐ 作業裡已經熟了、還沒到複習日的字：不佔作業名額，改走「確認」', (() => {
+  const prog = { vocab_done: sk('vocab_done', { mastery: 88, lastAnsweredAt: T0 - DAY, nextReviewAt: T0 + 6 * DAY }) };
+  const r = D.selectDailySkills({ assignments: [{ skillId: 'vocab_done' }, { skillId: 'vocab_todo' }], skillProgress: prog, today: TODAY, limit: 9 });
+  return r.find(x => x.skillId === 'vocab_done').reason !== 'assignment' && r.find(x => x.skillId === 'vocab_todo').reason === 'assignment'; })());
+ok('⭐ 沒練過的新單字從這個領域目前的程度開始（程度好的學生不從最簡單的開始）', (() => {
+  const att = (n) => Array.from({ length: n }, (_, i) => ({ result: 'correct', difficultyLevel: 2, usedHint: false, at: T0 - (n - i) * 1000 }));
+  const prog = { vocab_x: sk('vocab_x', { mastery: 70, nextReviewAt: T0 + 9 * DAY, recentResults: att(6) }) };
+  const r = D.selectDailySkills({ currentWeek: [{ skillId: 'vocab_new', domain: 'vocab' }, { skillId: 'grammar_new', domain: 'grammar' }], skillProgress: prog, today: TODAY, limit: 9 });
+  return r.find(x => x.skillId === 'vocab_new').level === 3 && r.find(x => x.skillId === 'grammar_new').level === 2; })());
+ok('⭐⭐ 隔天會輪替：做過的作業排後面，不會一直抽到同樣的前 4 個', (() => {
+  const asg = Array.from({ length: 40 }, (_, i) => ({ skillId: 'vocab_a' + i, domain: 'vocab', dueDate: '2026-12-20' }));
+  let prog = {}; const seen = new Set(); let day = TODAY;
+  for (let d = 0; d < 5; d++) {
+    const r = D.selectDailySkills({ assignments: asg, skillProgress: prog, today: day, limit: 9 });
+    const ids = r.map(x => x.skillId); ids.forEach(id => seen.add(id));
+    ids.forEach(id => { prog[id] = D.calculateSkillUpdate({ previousProgress: prog[id], skillId: id, result: 'correct', answeredAt: day + 12 * 3600000, difficultyLevel: 2 }); });
+    day += DAY;
+  }
+  return seen.size >= 30; })());
+ok('同一份作業裡：弱的、很久沒出現的先排；已熟練的排後面', (() => {
+  const prog = { vocab_strong: sk('vocab_strong', { mastery: 90, lastAnsweredAt: T0 - DAY, nextReviewAt: T0 + 9 * DAY }), vocab_weak: sk('vocab_weak', { mastery: 30, lastAnsweredAt: T0 - 2 * DAY, nextReviewAt: T0 + 9 * DAY }) };
+  const r = D.selectDailySkills({ assignments: [{ skillId: 'vocab_strong' }, { skillId: 'vocab_weak' }, { skillId: 'vocab_new' }], skillProgress: prog, today: TODAY, limit: 3, quotas: { main: 1, review: 0, confirm: 0, challenge: 0 } });
+  return r[r.length - 1].skillId === 'vocab_strong'; })());
 ok('⭐ 某一類不夠 → 由其他類補滿；全部都不夠就有多少給多少', (() => {
   const full = D.selectDailySkills({ currentWeek: week(12), today: TODAY, limit: 9 });
   const few = D.selectDailySkills({ currentWeek: week(3), today: TODAY, limit: 9 });

@@ -36,6 +36,7 @@ const FILES = [
   'components-shell.jsx', 'components-quiz.jsx', 'components-flashcard.jsx',
   'components-editor.jsx', 'components-quiz-mode.jsx', 'components-dashboard.jsx',
   'components-mistakes.jsx', 'app.jsx', 'components-fx.jsx',
+  'components-daily.jsx',   // v776：不在 index.html 的固定清單裡，由 loadDailyBundle 在需要時才載
 ];
 const OPTS = { presets: ['react'], plugins: ['transform-block-scoping'], sourceMaps: false, compact: false };
 

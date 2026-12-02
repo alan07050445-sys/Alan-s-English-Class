@@ -1209,7 +1209,8 @@ function FcImageZoom({
 function FlashcardPlayer({
   item,
   onComplete,
-  onModeDone
+  onModeDone,
+  onCardView
 }) {
   var cards = item.cards || [];
   var [mode, setMode] = useFC("card");
@@ -1307,6 +1308,13 @@ function FlashcardPlayer({
   var [correctIds, setCorrectIds] = useFC(new Set());
   var [learnChoice, setLearnChoice] = useFC(null); // chosen card id
   var [learnChoices, setLearnChoices] = useFC([]);
+  /* v776：每日練習要知道「哪些單字卡已經看過」——卡片模式顯示到哪一張、學習模式輪到哪一張，就回報一次。
+     沒傳 onCardView 就完全不做事（原本的單字卡行為不變）。 */
+  React.useEffect(() => {
+    if (!onCardView) return;
+    var c = mode === 'card' ? pool()[cardIdx] : mode === 'learn' && learnQueue[0] ? learnQueue[0].card : null;
+    if (c) onCardView(c);
+  }, [mode, cardIdx, learnQueue.length ? learnQueue[0].card.id : '']);
 
   // Test mode
   var [testSetup, setTestSetup] = useFC(true);

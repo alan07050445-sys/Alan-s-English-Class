@@ -901,7 +901,7 @@ function FcImageZoom({ src, alt, onClose }) {
   ), document.body);
 }
 
-function FlashcardPlayer({ item, onComplete, onModeDone }) {
+function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
   const cards = item.cards || [];
   const [mode, setMode] = useFC("card");
 
@@ -994,6 +994,13 @@ function FlashcardPlayer({ item, onComplete, onModeDone }) {
   const [correctIds, setCorrectIds] = useFC(new Set());
   const [learnChoice, setLearnChoice] = useFC(null); // chosen card id
   const [learnChoices, setLearnChoices] = useFC([]);
+  /* v776：每日練習要知道「哪些單字卡已經看過」——卡片模式顯示到哪一張、學習模式輪到哪一張，就回報一次。
+     沒傳 onCardView 就完全不做事（原本的單字卡行為不變）。 */
+  React.useEffect(() => {
+    if (!onCardView) return;
+    const c = mode === 'card' ? pool()[cardIdx] : (mode === 'learn' && learnQueue[0] ? learnQueue[0].card : null);
+    if (c) onCardView(c);
+  }, [mode, cardIdx, learnQueue.length ? learnQueue[0].card.id : '']);
 
   // Test mode
   const [testSetup, setTestSetup] = useFC(true);

@@ -37,7 +37,7 @@ ok('⭐ 網頁上不再載 @babel/standalone（約 2.8MB，而且會佔住主執
 ok('⭐ 沒有任何 <script type="text/babel"> 了', !/text\/babel/.test(noC));
 /* v594：老師專用的兩包（editor／dashboard）改成確認是老師才載，所以不在 <script> 標籤裡，
    而是在 loadTeacherBundle() 裡——順序仍是 editor → dashboard（跟以前一樣）。 */
-const TEACHER = ['components-editor.jsx', 'components-dashboard.jsx'];
+const TEACHER = ['components-editor.jsx', 'components-dashboard.jsx', 'components-daily.jsx'];   // v776：每日練習也是用到才載（loadDailyBundle），不在 script 標籤也不預先快取
 ok('⭐ 九個檔都從 dist 載（學生那七個是普通 script；老師那兩個由 loadTeacherBundle 載）',
    FILES.every(f => noC.includes('dist/' + f.replace(/\.jsx$/, '.js'))));
 ok('⭐⭐ 學生那七個的載入順序跟以前一模一樣（共用同一個全域範圍，順序＝全域變數建立順序）', (() => {

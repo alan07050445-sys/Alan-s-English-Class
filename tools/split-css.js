@@ -25,7 +25,7 @@ const CSS_FILES = ['styles.css', 'styles-part2.css', 'styles-quiz.css', 'styles-
   'styles-mistakes.css', 'styles-home.css', 'styles-theme.css', 'styles-fx.css', 'styles-tune.css'];
 /* 「學生那邊」的程式：只要這些裡面出現過的 class，就一律當學生會用到 */
 const STUDENT_SRC = ['components-shell.jsx', 'components-quiz.jsx', 'components-flashcard.jsx', 'components-quiz-mode.jsx', 'components-mistakes.jsx',
-  'app.jsx', 'components-fx.jsx', 'dist/data-core.js', 'data-g1.js', 'data-g2.js', 'data-g4.js', 'data-g5.js', 'data-g6.js', 'data-summer.js',
+  'app.jsx', 'components-fx.jsx', 'components-daily.jsx', 'dist/data-core.js', 'data-g1.js', 'data-g2.js', 'data-g4.js', 'data-g5.js', 'data-g6.js', 'data-summer.js',
   'data-grammar.js', 'index.html'];
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

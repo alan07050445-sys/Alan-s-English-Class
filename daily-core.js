@@ -25,7 +25,8 @@
   const MIN_LEVEL = 1, MAX_LEVEL = 5, DEFAULT_LEVEL = 2, V1_MAX_LEVEL = 4;
   const RECENT_MAX = 8;          // recentResults 最多留幾筆
   const WINDOW_MIN = 5;          // 同一難度至少做幾題才調整難度
-  const DEFAULT_QUOTAS = { main: 0.4, review: 0.3, confirm: 0.2, challenge: 0.1 };
+  /* 9 題 ＝ 作業／本週 4 ＋ 錯題與到期 3 ＋ 確認 1 ＋ 挑戰 1（其他題數照比例，用最大餘數分配） */
+  const DEFAULT_QUOTAS = { main: 0.45, review: 0.33, confirm: 0.11, challenge: 0.11 };
   const SECTION_ORDER = ['vocab', 'grammar', 'other', 'mistake'];
   const LONG_GAP_DAYS = 60;      // 熟練的內容超過這麼久沒碰 → 低頻確認候選
 
@@ -229,19 +230,37 @@
     const prog = skillProgress || {};
     const P = (id) => normalizeSkill(prog[id], id);
     const claimed = new Set();
+    /* 這個領域整體的程度：從 L2 起，看「同一難度」最近的表現，一路往上（或往下）推。
+       只用在「從沒練過的新知識點」——程度好的學生，新單字不必從最簡單的開始；練過的知識點仍照它自己的等級。 */
+    const domLv = {};
+    const domainLevel = (domain) => {
+      if (!domain) return DEFAULT_LEVEL;
+      if (domLv[domain] != null) return domLv[domain];
+      const att = pooledAttempts(prog, domain, 30); let l = DEFAULT_LEVEL;
+      for (let i = 0; i < V1_MAX_LEVEL; i++) { const r = calculateNextDifficulty({ currentLevel: l, recentAttempts: att }); if (r.action === 'up' && r.level <= V1_MAX_LEVEL) l = r.level; else { if (r.action === 'down') l = r.level; break; } }
+      return (domLv[domain] = l);
+    };
     const mk = (id, domain, reason, need) => {
       const s = P(id); const known = !!prog[id];
-      let level = s.currentLevel;
+      let level = known ? s.currentLevel : domainLevel(domain || domainOfSkill(id));
       if (need === 'reinforcement' && s.needsSupport) level = Math.max(MIN_LEVEL, level - 1);
       if (need === 'challenge') level = Math.min(MAX_LEVEL, level + 1);
       return { skillId: id, domain: domain || s.domain || domainOfSkill(id), reason, need: known ? need : (need === 'assignment' || need === 'week' ? need : 'new'), level, mastery: s.mastery };
     };
     const take = (arr, bucket) => { const out = []; arr.forEach(c => { if (c && c.skillId && !claimed.has(c.skillId)) { claimed.add(c.skillId); out.push({ ...c, _b: bucket }); } }); return out; };
 
-    /* 先照優先順序把每個知識點分到「最高優先」的那一類 */
+    /* 先把每個知識點分到一類。⚠ 錯題／到期要先認領：一個字就算同時是老師作業，只要答錯或到期，就算「複習」的名額，
+       不然作業很多的學生，錯題與間隔複習永遠排不進來。老師作業拿的是「固定比例」，不是全部。 */
+    /* 老師作業很多時不能每天都抽到同樣的前幾個：先看截止日，再把「還沒熟」的排前面，
+       同樣狀況下「最久沒出現」的先出——所以每天會自然輪替 */
     const asg = (assignments || []).filter(a => a && a.skillId && !a.completed)
-      .slice().sort((a, b) => (a.dueDate ? 0 : 1) - (b.dueDate ? 0 : 1) || String(a.dueDate || '').localeCompare(String(b.dueDate || '')))
-      .map(a => mk(a.skillId, a.domain, 'assignment', 'assignment'));
+      .map(a => ({ a, s: P(a.skillId), known: !!prog[a.skillId] }))
+      /* 這個字已經熟了、而且還沒到複習日：不再佔「作業」的名額（留給還沒練熟的），讓它走「確認／挑戰」 */
+      .filter(x => !(x.known && x.s.mastery >= 70 && !x.s.needsSupport && x.s.nextReviewAt > endToday))
+      .sort((x, y) => (x.a.dueDate ? 0 : 1) - (y.a.dueDate ? 0 : 1) || String(x.a.dueDate || '').localeCompare(String(y.a.dueDate || ''))
+        || ((x.known && x.s.mastery >= 70) ? 1 : 0) - ((y.known && y.s.mastery >= 70) ? 1 : 0)
+        || x.s.lastAnsweredAt - y.s.lastAnsweredAt || x.s.mastery - y.s.mastery)
+      .map(x => mk(x.a.skillId, x.a.domain, 'assignment', 'assignment'));
     const mis = (mistakes || []).filter(m => m && m.skillId)
       .slice().sort((a, b) => int0(b.at) - int0(a.at)).map(m => mk(m.skillId, m.domain, 'mistake', 'reinforcement'));
     /* 熟練、沒有需要加強、而且很久沒碰（>60 天）：不是「從沒學過」，也不該佔掉錯題／到期的名額——
@@ -260,8 +279,8 @@
       .filter(s => s.mastery >= 85 && s.correctStreak >= 3 && s.currentLevel < MAX_LEVEL && !longGap(s))   // 很久沒碰的先確認還記不記得，不直接升級挑戰
       .sort((a, b) => b.mastery - a.mastery).map(s => mk(s.skillId, s.domain, 'challenge', 'challenge'));
 
-    /* ⚠ take 的順序就是優先順序（先 take 的先認領）：作業 > 錯題 > 到期 > 本週 > 確認 > 挑戰 */
-    const tAsg = take(asg, 'main'), tMis = take(mis, 'review'), tDue = take(due, 'review'), tWk = take(wk, 'main');
+    /* ⚠ take 的順序（先 take 的先認領）：錯題 > 到期 > 作業 > 本週 > 確認 > 挑戰；名額再按比例保留 */
+    const tMis = take(mis, 'review'), tDue = take(due, 'review'), tAsg = take(asg, 'main'), tWk = take(wk, 'main');
     /* 挑戰題的候選一定也是「確認」的候選（都是熟練的字）——挑戰要先認領，不然會被確認吃光。
        挑戰比例是 0 的時候（第一版可以關掉）不認領，這些字就留給確認。 */
     const chQuota = quotas && quotas.challenge != null ? +quotas.challenge : DEFAULT_QUOTAS.challenge;
@@ -369,7 +388,10 @@
     const date = toDayKey(today == null ? Date.now() : today);
     const rd = Math.max(1, int0(round) || 1);
     const seed = String(seedKey || '') + '|' + date + (rd > 1 ? '|r' + rd : '');
-    const skills = selectDailySkills({ assignments, skillProgress, mistakes, currentWeek, today: date, limit: n + 4, quotas });
+    const sel = (limit) => selectDailySkills({ assignments, skillProgress, mistakes, currentWeek, today: date, limit, quotas });
+    const primary = sel(n); const have = new Set(primary.map(x => x.skillId));
+    /* 備用：某些知識點湊不到題目時才往後補（不影響前 n 個的比例） */
+    const skills = primary.concat(sel(n + 4).filter(x => !have.has(x.skillId)));
     const picked = selectQuestionsForSkills({ selectedSkills: skills, questionPool, recentQuestionIds, limit: n, seed });
     const sectionOf = (it) => it.reason === 'mistake' ? 'mistake' : (it.domain === 'vocab' ? 'vocab' : (it.domain === 'grammar' ? 'grammar' : 'other'));
     const items = picked.map((it, i) => ({ ...it, section: sectionOf(it), _i: i }))

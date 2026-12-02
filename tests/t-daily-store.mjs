@@ -57,14 +57,21 @@ ok('單字卡：看過的字取聯集、時間取較晚', (() => { const x = S.m
 ok('合併與順序無關', eq(S.mergeDaily({ skills: { vocab_a: skillA } }, { skills: { vocab_a: skillB } }).skills, S.mergeDaily({ skills: { vocab_a: skillB } }, { skills: { vocab_a: skillA } }).skills));
 ok('⭐ 舊資料（沒有 daily、欄位缺）都有安全預設', eq(S.normalizeDaily(null), S.emptyDaily()) && eq(S.normalizeDaily({ skills: 5 }).skills, {}) && S.mergeDaily(undefined, undefined).v === 1);
 
-console.log('\n【清理：session 只留 14 天、熟練摘要永遠不刪】');
+console.log('\n【清理：完整 session 留 7 天、摘要留 45 天、熟練摘要永遠不刪】');
 const old = { v: 1, skills: { vocab_old: { skillId: 'vocab_old', mastery: 95, currentLevel: 4, totalCorrect: 20, totalWrong: 1, lastAnsweredAt: T0 - 300 * DAY, nextReviewAt: T0 - 290 * DAY, recentResults: [{ result: 'correct', difficultyLevel: 4, usedHint: false, at: 1 }] } },
-  sessions: { [day(-20)]: { i: [] }, [day(-3)]: { i: [] }, [day(-3) + '#2']: { i: [] } }, fc: {} };
+  sessions: { [day(-60)]: { i: [] }, [day(-20)]: { d: day(-20), done: 1, i: [{ q: 'x' }, { q: 'y' }], r: { x: { r: 1 }, y: { r: 0 } } }, [day(-3)]: { i: [] }, [day(-3) + '#2']: { i: [] } }, fc: {} };
 const pr = S.pruneDaily(old, { now: T0 });
-ok('⭐ 太舊的 session 清掉（含再練一輪的 key）、近的留著', Object.keys(pr.sessions).sort().join() === [day(-3), day(-3) + '#2'].join());
+ok('⭐ 超過 45 天的清掉、近 7 天的完整留著（含再練一輪的 key）', Object.keys(pr.sessions).sort().join() === [day(-20), day(-3), day(-3) + '#2'].sort().join());
+ok('⭐⭐ 8～45 天前的 session 壓成摘要（完成／題數／答對數），不留題目與答案', (() => { const x = pr.sessions[day(-20)]; return x.sum === 1 && x.done === 1 && x.n === 2 && x.c === 1 && !('i' in x) && !('r' in x); })());
+ok('摘要再清理一次不變、也不會被當成可作答的 session', eq(S.pruneDaily(pr, { now: T0 }).sessions[day(-20)], pr.sessions[day(-20)]) && S.getSession(pr, day(-20), 1) === null);
+ok('⭐ 90 天、每天 2 輪的紀錄，清理後文件大小有上限', (() => { const sess = {}; for (let i = 0; i < 90; i++) { sess[day(-i)] = { d: day(-i), done: 1, i: Array.from({ length: 9 }, (_, j) => ({ q: 'q' + j, s: 'vocab_x' })), r: {} }; sess[day(-i) + '#2'] = sess[day(-i)]; } return Object.keys(S.pruneDaily({ sessions: sess }, { now: T0 }).sessions).length <= 2 * 46; })());
 ok('⭐ 很久沒碰的熟練知識點還在，只剩精簡摘要（不是被當成沒學過）', pr.skills.vocab_old.mastery === 95 && pr.skills.vocab_old.totalCorrect === 20 && !('recentResults' in pr.skills.vocab_old));
 
 console.log('\n【本機與雲端】');
+ok('⭐ 摘要送雲端時，舊的題目／答案欄位要明確刪掉（merge 不會自己刪）', await (async () => {
+  const sent = []; const db = { collection: () => ({ doc: () => ({ set: async (d) => { sent.push(d); } }) }) }; const FV = { delete: () => '<DEL>' };
+  await S.saveCloud({ db, FieldValue: FV, uid: 'u', cloud: { sessions: { k: { d: 'k', i: [{ q: 1 }], r: {} } } }, local: { sessions: { k: { d: 'k', rd: 1, done: 1, n: 1, c: 1, sum: 1 } } } });
+  const k = sent[0].daily.sessions.k; return k.i === '<DEL>' && k.r === '<DEL>' && k.sum === 1 && k.c === 1; })());
 const mem = () => { const o = {}; return { getItem: k => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = v; }, _o: o }; };
 const ls = mem();
 ok('⭐ 本機存／讀（按學生分開），壞掉的內容讀回空的', S.saveLocal('u1', e1.daily, ls) && eq(S.loadLocal('u1', ls), S.normalizeDaily(e1.daily)) && eq(S.loadLocal('u2', ls), S.emptyDaily()) && (ls.setItem(S.localKey('u3'), '{壞掉'), eq(S.loadLocal('u3', ls), S.emptyDaily())));

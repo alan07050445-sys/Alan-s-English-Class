@@ -968,7 +968,7 @@ function subscribeMyProgress(uid, callback) {
   return _db.collection('progress').doc(uid).onSnapshot(snap => {
     const d = snap.exists ? (snap.data() || {}) : {};
     // v362: 第二個＝每日簽到；v465: 第三個＝訂正錯題的紀錄（星星要用）
-    callback(d.items || {}, d.checkin || null, d.fixed || null, d.treat || null);   // v612：第四個＝Trick or Treat 的領取紀錄
+    callback(d.items || {}, d.checkin || null, d.fixed || null, d.treat || null, d.daily || null);   // v612：第四個＝Trick or Treat 的領取紀錄；v776：第五個＝每日練習（daily）
   });
 }
 
