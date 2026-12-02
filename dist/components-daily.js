@@ -343,6 +343,7 @@ function DailyLobby({
   cloudDaily,
   checkin,
   ready,
+  lockActive,
   children
 }) {
   var DC = window.DailyCore,
@@ -475,6 +476,35 @@ function DailyLobby({
       alreadyLit: false
     };
   };
+  var hasToday = !!(built && built.session && (built.session.questionIds.length || (built.session.flashcards || []).length));
+  useDlE(() => {
+    window.dispatchEvent(new CustomEvent('alans-daily-avail', {
+      detail: live && hasToday
+    }));
+    return () => window.dispatchEvent(new CustomEvent('alans-daily-avail', {
+      detail: false
+    }));
+  }, [hasToday, live]);
+  useDlE(() => {
+    var h = () => setOpen(true);
+    window.addEventListener('alans-daily-open', h);
+    return () => window.removeEventListener('alans-daily-open', h);
+  }, []);
+  /* 完成一整份老師指定的任務（今天）也算——只在簽到已改成「完成才點亮」時才幫忙點亮，之前照舊 */
+  var hwToday = useDlM(() => Object.keys(qmProg || {}).some(k => {
+    var v = qmProg[k];
+    return v && v.done && v.ts && DC.dayKey(v.ts) === today;
+  }), [qmProg, today]);
+  useDlE(() => {
+    if (!lockActive || !live || !user || !hwToday) return;
+    var ev = DC.evaluateDailyCompletion({
+      session: null,
+      checkinDates: checkin && checkin.dates,
+      today,
+      homeworkDoneToday: true
+    });
+    if (ev.light && window.checkInToday) window.checkInToday(user.uid, user.displayName || '', user.email || '').catch(() => {});
+  }, [lockActive, hwToday, checkin]);
   var nextRound = () => {
     var r = 1;
     for (;;) {

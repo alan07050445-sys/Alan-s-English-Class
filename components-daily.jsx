@@ -173,7 +173,7 @@ function DailyPlayer({ session, pool, groups, weeks, daily, onUpdate, onClose, o
   );
 }
 
-function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, progressItems, cloudDaily, checkin, ready, children }) {
+function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, progressItems, cloudDaily, checkin, ready, lockActive, children }) {
   const DC = window.DailyCore, DP = window.DailyPool, DS = window.DailyStore;
   const uid = (user && user.uid) || 'anon';
   const live = !isTeacher;
@@ -230,6 +230,16 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
     return { lit: true, alreadyLit: false };
   };
 
+  const hasToday = !!(built && built.session && (built.session.questionIds.length || (built.session.flashcards || []).length));
+  useDlE(() => { window.dispatchEvent(new CustomEvent('alans-daily-avail', { detail: live && hasToday })); return () => window.dispatchEvent(new CustomEvent('alans-daily-avail', { detail: false })); }, [hasToday, live]);
+  useDlE(() => { const h = () => setOpen(true); window.addEventListener('alans-daily-open', h); return () => window.removeEventListener('alans-daily-open', h); }, []);
+  /* 完成一整份老師指定的任務（今天）也算——只在簽到已改成「完成才點亮」時才幫忙點亮，之前照舊 */
+  const hwToday = useDlM(() => Object.keys(qmProg || {}).some(k => { const v = qmProg[k]; return v && v.done && v.ts && DC.dayKey(v.ts) === today; }), [qmProg, today]);
+  useDlE(() => {
+    if (!lockActive || !live || !user || !hwToday) return;
+    const ev = DC.evaluateDailyCompletion({ session: null, checkinDates: checkin && checkin.dates, today, homeworkDoneToday: true });
+    if (ev.light && window.checkInToday) window.checkInToday(user.uid, user.displayName || '', user.email || '').catch(() => {});
+  }, [lockActive, hwToday, checkin]);
   const nextRound = () => { let r = 1; for (;;) { const x = DS.getSession(dailyRef.current, today, r); if (x && x.completed) r++; else return r; } };
   const s = built && built.session;
   if (!built || !s || (!s.questionIds.length && !(s.flashcards || []).length)) return <>{children}</>;

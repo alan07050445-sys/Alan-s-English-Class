@@ -863,6 +863,23 @@ function App() {
       dead = true;
     };
   }, [dailyOn, dailyReady]);
+  /* v777 簽到切換：改版日（含）之後，「按一下就簽到」改成「完成今天的練習才點亮」。
+     ⚠ 只有「開了每日練習、而且大廳真的有今天的練習可做」才會鎖——沒有練習可做的學生不能被鎖在簽到外面。
+     改版日：程式裡的 window.DAILY_CUTOVER（正式開放時才設）；測試用 localStorage 'alans-daily-cutover'。沒設＝完全不鎖。 */
+  var [dailyAvail, setDailyAvail] = useAppState(false);
+  useAppEffect(() => {
+    var h = e => setDailyAvail(!!(e && e.detail));
+    window.addEventListener('alans-daily-avail', h);
+    return () => window.removeEventListener('alans-daily-avail', h);
+  }, []);
+  var dailyCutover = (() => {
+    try {
+      return localStorage.getItem('alans-daily-cutover') || window.DAILY_CUTOVER || null;
+    } catch (e) {
+      return window.DAILY_CUTOVER || null;
+    }
+  })();
+  var dailyLock = !!(dailyOn && dailyReady && dailyAvail && dailyCutover && window.DailyCore && !window.DailyCore.isManualCheckinAllowed(window.DailyCore.dayKey(Date.now()), dailyCutover));
   /* ⚡ v594：確定是老師才去載老師那一包（editor＋後台）。載好之後 setTbReady 讓畫面重畫，
      出題按鈕與視窗才會出現。失敗最多重試 3 次（網路不穩時不要讓老師永遠沒有按鈕）。 */
   var [tbReady, setTbReady] = useAppState(() => !!window.EditorModal);
@@ -1291,6 +1308,7 @@ function App() {
     if (!user || viewLanding || !entered) return;
     if (window.isAdminUser && window.isAdminUser(user)) return; // 老師不用簽到
     if (!window.computeCheckin) return;
+    if (dailyLock) return; // v777：鎖住時不跳簽到，大廳有「開始今天的練習」
     var info = window.computeCheckin(myCheckin);
     if (info.signedToday) return;
     var key = 'alan-checkin-popped:' + user.uid;
@@ -1306,7 +1324,7 @@ function App() {
       setCheckinOpen(true);
     }, 900); // 讓頁面先畫出來再跳
     return () => clearTimeout(t);
-  }, [user?.uid, viewLanding, entered, myCheckin]);
+  }, [user?.uid, viewLanding, entered, myCheckin, dailyLock]);
 
   // v355: 所有課程內容的存檔都走這裡——雲端還沒回來就不准寫，寫失敗要讓老師看得到。
   //       （以前是直接呼叫 window.saveWeeks，失敗只會靜靜地變成 unhandled rejection。）
@@ -5127,7 +5145,8 @@ function App() {
       progressItems: myProgressItems,
       cloudDaily: myDaily,
       checkin: myCheckin,
-      ready: cloudSeen
+      ready: cloudSeen,
+      lockActive: dailyLock
     }, tasksEl) : tasksEl;
   })(), !isTeacher && viewOrder.length === 0 ?
   /*#__PURE__*/
@@ -5754,6 +5773,7 @@ function App() {
   }), checkinOpen && window.CheckinPanel && /*#__PURE__*/React.createElement(window.CheckinPanel, {
     user: user,
     checkin: myCheckin,
+    dailyLock: dailyLock,
     onClose: () => setCheckinOpen(false)
   }), growthOpen && /*#__PURE__*/React.createElement(window.GrowthReport, {
     weeks: weeks,

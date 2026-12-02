@@ -1,0 +1,20 @@
+// v777（每日練習 版本 D）簽到切換：改版日之後「完成今天的練習才點亮」；沒設改版日／沒有練習可做＝完全照舊
+import fs from 'fs';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const D = require('../daily-core.js');
+const rd = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const app = rd('app.jsx'), shell = rd('components-shell.jsx'), daily = rd('components-daily.jsx');
+let pass = 0, fail = 0;
+const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++; console.log('  ❌', m); } };
+ok('⭐ 沒設改版日 → 舊簽到完全照舊（isManualCheckinAllowed 回 true）', D.isManualCheckinAllowed('2026-12-02', null) === true);
+ok('⭐ 改版日（含）之後不能手動簽到；之前的日子照舊', D.isManualCheckinAllowed('2026-12-09', '2026-12-10') === true && D.isManualCheckinAllowed('2026-12-10', '2026-12-10') === false && D.isManualCheckinAllowed('2026-12-11', '2026-12-10') === false);
+ok('⭐⭐ 只有「開了每日練習＋今天真的有練習可做＋設了改版日」才鎖', /dailyOn && dailyReady && dailyAvail && dailyCutover/.test(app));
+ok('改版日沒設就不鎖（程式常數或測試用 localStorage）', /alans-daily-cutover/.test(app) && /window\.DAILY_CUTOVER/.test(app));
+ok('鎖住時不再自動跳出簽到視窗', /if \(dailyLock\) return;/.test(app));
+ok('⭐ 簽到視窗鎖住時：顯示指定的訊息，按鈕改成「去做今天的練習」', /完成今天的練習，就能點亮今天並領取星星。/.test(shell) && /去做今天的練習/.test(shell) && /alans-daily-open/.test(shell));
+ok('大廳會回報「今天有沒有練習可做」，並聽得懂「去做練習」', /alans-daily-avail/.test(daily) && /alans-daily-open/.test(daily));
+ok('⭐ 完成一整份老師指定任務也算（只在鎖住時幫忙點亮；點亮同一天只會一次）', /homeworkDoneToday: true/.test(daily) && /lockActive/.test(daily) && D.evaluateDailyCompletion({ session: null, checkinDates: { '2026-12-02': true }, today: '2026-12-02', homeworkDoneToday: true }).light === false && D.evaluateDailyCompletion({ session: null, checkinDates: {}, today: '2026-12-02', homeworkDoneToday: true }).light === true);
+ok('舊的簽到紀錄完全不動（沒有任何刪除／改寫 checkin 的程式）', !/checkin\.dates.*delete|FieldValue\.delete\(\).*checkin/.test(daily + shell));
+console.log(fail ? `\n❌ t-v777：${pass} 過 / ${fail} 失敗` : `\n✅ t-v777：${pass} 過 / 0 失敗`);
+process.exit(fail ? 1 : 0);

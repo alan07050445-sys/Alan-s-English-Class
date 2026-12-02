@@ -1916,3 +1916,4 @@
 .dl-fc-body { flex: 1; min-height: 0; padding: 0 12px; overflow: auto; }
 .dl-fc-go { min-height: 44px; padding: 0 16px; font-size: 15px; }
 @media (max-width: 600px) { .dl-qtext { font-size: 23px; } .dl-start { width: 100%; } }
+.ci-lock { color: #FFE9A8; font-size: 14px; font-weight: 700; }

@@ -2463,7 +2463,8 @@ function CheckinPanel({
   user,
   checkin,
   onClose,
-  onDone
+  onDone,
+  dailyLock
 }) {
   var [busy, setBusy] = React.useState(false);
   var [err, setErr] = React.useState(null);
@@ -2493,6 +2494,11 @@ function CheckinPanel({
   var milestoneAt = n => (MILES.find(m => m[0] === n) || [])[1] || 0;
   var doCheckIn = async () => {
     if (!user || info.signedToday || busy) return;
+    if (dailyLock) {
+      onClose();
+      window.dispatchEvent(new CustomEvent('alans-daily-open'));
+      return;
+    } // v777：改成完成今天的練習才點亮
     setBusy(true);
     setErr(null);
     try {
@@ -2582,7 +2588,9 @@ function CheckinPanel({
     className: 'ci-btn' + (info.signedToday ? ' done' : ''),
     onClick: doCheckIn,
     disabled: info.signedToday || busy || !user
-  }, info.signedToday ? '✓ 今天已簽到' : busy ? '簽到中…' : `簽到領 ${window.CHECKIN_DAILY || 5}⭐`)), err && /*#__PURE__*/React.createElement("div", {
+  }, info.signedToday ? '✓ 今天已簽到' : dailyLock ? '去做今天的練習' : busy ? '簽到中…' : `簽到領 ${window.CHECKIN_DAILY || 5}⭐`)), dailyLock && !info.signedToday && /*#__PURE__*/React.createElement("div", {
+    className: "ci-err ci-lock"
+  }, "\u5B8C\u6210\u4ECA\u5929\u7684\u7DF4\u7FD2\uFF0C\u5C31\u80FD\u9EDE\u4EAE\u4ECA\u5929\u4E26\u9818\u53D6\u661F\u661F\u3002"), err && /*#__PURE__*/React.createElement("div", {
     className: "ci-err"
   }, err), burst > 0 && /*#__PURE__*/React.createElement("div", {
     className: "ci-burst",

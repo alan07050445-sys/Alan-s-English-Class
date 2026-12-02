@@ -1699,7 +1699,7 @@ const SHOP_ITEMS = [
 /* ── v362: 每日簽到 ───────────────────────────────────────
    Alan 指定的規則：每天 +5；一輪 28 天內累積 7/14/21/28 天各再 +10/20/30/40；
    整輪一天不漏再 +50 全勤獎。視覺沿用站上的暖色卡片風（不是參考圖那種鮮黃色）。 */
-function CheckinPanel({ user, checkin, onClose, onDone }) {
+function CheckinPanel({ user, checkin, onClose, onDone, dailyLock }) {
   const [busy, setBusy] = React.useState(false);
   const [err, setErr]   = React.useState(null);
   const [burst, setBurst] = React.useState(0);
@@ -1717,6 +1717,7 @@ function CheckinPanel({ user, checkin, onClose, onDone }) {
 
   const doCheckIn = async () => {
     if (!user || info.signedToday || busy) return;
+    if (dailyLock) { onClose(); window.dispatchEvent(new CustomEvent('alans-daily-open')); return; }   // v777：改成完成今天的練習才點亮
     setBusy(true); setErr(null);
     try {
       await window.checkInToday(user.uid, user.displayName || '', user.email || '');
@@ -1783,9 +1784,10 @@ function CheckinPanel({ user, checkin, onClose, onDone }) {
             <span className="ci-foot-hint">整輪 28 天一天都沒漏，再加 50⭐ 全勤獎 🏅</span>
           </div>
           <button className={'ci-btn' + (info.signedToday ? ' done' : '')} onClick={doCheckIn} disabled={info.signedToday || busy || !user}>
-            {info.signedToday ? '✓ 今天已簽到' : (busy ? '簽到中…' : `簽到領 ${window.CHECKIN_DAILY || 5}⭐`)}
+            {info.signedToday ? '✓ 今天已簽到' : (dailyLock ? '去做今天的練習' : (busy ? '簽到中…' : `簽到領 ${window.CHECKIN_DAILY || 5}⭐`))}
           </button>
         </div>
+        {dailyLock && !info.signedToday && <div className="ci-err ci-lock">完成今天的練習，就能點亮今天並領取星星。</div>}
         {err && <div className="ci-err">{err}</div>}
         {burst > 0 && <div className="ci-burst" key={burst}>+{window.CHECKIN_DAILY || 5}⭐</div>}
       </div>
