@@ -3845,7 +3845,8 @@
 /* v767 翻頁：頁碼列（貼在紙的上緣）、上一頁／下一頁 */
 .ex-pagebar { position: sticky; top: calc(-1 * var(--qa-pt, 0px)); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -4px 16px; padding: 8px 4px; background: #fff; border-bottom: 1px solid var(--border);
 }
-@media (min-width: 700px) { .ex-pagebar { top: calc(-1 * var(--qa-pt, 0px) / 1.2); } }   /* zoom 1.2 之後長度會被放大，量到的空白要除回去 */
+@media (min-width: 700px) { .ex-pagebar { top: calc(-1 * var(--qa-pt, 0px) / 1.2); } }
+  /* zoom 1.2 之後長度會被放大，量到的空白要除回去 */
 .ex-pg { position: relative; min-width: 44px; height: 44px; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; color: var(--ink); font: 800 16px var(--sans); cursor: pointer; }
 .ex-pg.done { border-color: var(--ok); color: var(--ok); }
 .ex-pg.done::after { content: '✓'; position: absolute; top: -7px; right: -5px; width: 18px; height: 18px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
@@ -4539,3 +4540,18 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
 /* v761：原本固定 110px 一格，整句（My friend plays soccer.）被擠成一個字一行 → 照自己的寬度排 */
 .ws-col-body.wrap { display: flex; flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
 .ws-col-body.wrap > * { flex: 1 0 auto; min-width: 100px; max-width: 100%; }
+
+/* v771 字縮成 70% 之後，標題、頁碼、上一頁／下一頁也要跟著縮，不然頭重腳輕。
+   ⚠ 紙還有 zoom 1.2：36px 的按鈕實際是 43px，觸控夠大。 */
+@media (min-width: 700px) {
+  .ex-head { padding: 13px 18px; margin-bottom: 14px; gap: 12px; }
+  .ex-score { padding: 6px 12px; }
+  .ex-pagebar { gap: 5px; padding: 6px 4px; margin-bottom: 12px; }
+  .ex-pg { min-width: 36px; height: 36px; padding: 0 6px; border-radius: 9px; font-size: 14px; }
+  .ex-pg.done::after { width: 15px; height: 15px; font-size: 10px; line-height: 15px; top: -6px; right: -4px; }
+  .ex-pg-n { font-size: 12.5px; }
+  .ex-pgbtn { min-height: 36px; padding: 0 16px; border-radius: 9px; font-size: 14px; }
+  .ex-submit { padding: 9px 24px; border-radius: 9px; font-size: 15px; }
+  .ex-foot { gap: 10px; margin-top: 20px; padding-top: 14px; }
+  .ex-sec-h { padding-bottom: 4px; margin-bottom: 10px; }
+}
