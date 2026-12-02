@@ -578,6 +578,8 @@ function App() {
     try {
       const m = /[?&]daily=([01])/.exec(location.search);
       if (m) { if (m[1] === '1') localStorage.setItem('alans-daily-on', '1'); else localStorage.removeItem('alans-daily-on'); }
+      const t = /[?&]dailytest=([01])/.exec(location.search);   // 測試用：?dailytest=1 會多出「重置今天的練習」按鈕
+      if (t) { if (t[1] === '1') localStorage.setItem('alans-daily-test', '1'); else localStorage.removeItem('alans-daily-test'); }
       return !!user && (isTeacher || localStorage.getItem('alans-daily-on') === '1');
     } catch (e) { return false; }
   })();

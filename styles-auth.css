@@ -7104,3 +7104,5 @@ td.sa-mx-unitcol { display: flex; align-items: center; gap: 8px; border-bottom: 
 @media (max-width: 600px) { .dl-qtext { font-size: 23px; } .dl-start { width: 100%; } }
 .ci-lock { color: #FFE9A8; font-size: 14px; font-weight: 700; }
 .dl-mix { display: block; margin: 8px 0 0; padding: 10px 16px; min-height: 44px; border: 2px solid #15130E; border-radius: 12px; background: #E8F0FF; color: #15130E; font-size: 15px; font-weight: 800; cursor: pointer; }
+.dl-test { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13px; font-weight: 700; color: #3A372E; }
+.dl-test .dl-toggle { display: inline-block; margin: 0; padding: 4px 12px; min-height: 36px; text-decoration: none; }

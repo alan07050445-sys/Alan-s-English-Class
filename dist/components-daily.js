@@ -389,6 +389,79 @@ function DailyLobby({
     clearTimeout(timer.current);
     flush();
   }, []);
+  /* 🧪 測試用：重置今天的練習。deep＝連這一週的單字卡進度、熟練度也清掉（可以重新看到整組單字卡）。
+     不動簽到、星星、別週的紀錄。雲端欄位直接刪掉（一般的同步不會刪 skills／fc，所以這裡自己寫）。 */
+  var testMode = isTeacher || (() => {
+    try {
+      return localStorage.getItem('alans-daily-test') === '1';
+    } catch (e) {
+      return false;
+    }
+  })();
+  var [resetting, setResetting] = useDl(false);
+  var resetToday = async deep => {
+    if (resetting || !info) return;
+    if (!window.confirm(deep ? '重置今天的練習，並清掉這一週的單字卡看過紀錄與熟練度？（簽到與星星不會動）' : '重置今天的練習？題目會重新出一份（簽到與星星不會動）')) return;
+    setResetting(true);
+    try {
+      clearTimeout(timer.current);
+      var d = DS.normalizeDaily(dailyRef.current);
+      var sessions = {};
+      var dropS = [];
+      Object.keys(d.sessions).forEach(k => {
+        if (k.slice(0, 10) === today) dropS.push(k);else sessions[k] = d.sessions[k];
+      });
+      var skills = {
+        ...d.skills
+      };
+      var fc = {
+        ...d.fc
+      };
+      var dropK = [];
+      var dropF = [];
+      if (deep) {
+        info.ids.forEach(id => {
+          if (skills[id]) {
+            delete skills[id];
+            dropK.push(id);
+          }
+        });
+        info.groups.forEach(g => {
+          if (fc[g.id]) {
+            delete fc[g.id];
+            dropF.push(g.id);
+          }
+        });
+      }
+      if (live && window.firebase && user) {
+        var F = window.firebase.firestore;
+        var FV = F.FieldValue;
+        var FP = F.FieldPath;
+        var args = [];
+        dropS.forEach(k => args.push(new FP('daily', 'sessions', k), FV.delete()));
+        dropK.forEach(k => args.push(new FP('daily', 'skills', k), FV.delete()));
+        dropF.forEach(k => args.push(new FP('daily', 'fc', k), FV.delete()));
+        if (args.length) await F().collection('progress').doc(uid).update(...args);
+      }
+      var next = {
+        ...d,
+        sessions,
+        skills,
+        fc
+      };
+      dailyRef.current = next;
+      cloudRef.current = next;
+      setDaily(next);
+      DS.saveLocal(uid, next);
+      setOpen(false);
+      setMixOpen(false);
+      setRound(1);
+    } catch (e) {
+      console.warn('daily reset', e);
+      window.alert('重置失敗：' + (e && e.message ? e.message : e));
+    }
+    setResetting(false);
+  };
   // 雲端第一次送來（或之後有別台裝置的更新）→ 跟本機合併（誰比較新用誰的）
   useDlE(() => {
     if (cloudDaily === undefined) return;
@@ -628,7 +701,17 @@ function DailyLobby({
       setRound(nextRound());
       setOpen(true);
     }
-  }, "\u518D\u7DF4\u4E00\u8F2A")), mixIds.length > 0 && /*#__PURE__*/React.createElement("button", {
+  }, "\u518D\u7DF4\u4E00\u8F2A")), testMode && /*#__PURE__*/React.createElement("div", {
+    className: "dl-test"
+  }, "\uD83E\uDDEA \u6E2C\u8A66\uFF1A", /*#__PURE__*/React.createElement("button", {
+    className: "dl-toggle",
+    disabled: resetting,
+    onClick: () => resetToday(false)
+  }, "\u91CD\u7F6E\u4ECA\u5929\u7684\u7DF4\u7FD2"), "\u30FB", /*#__PURE__*/React.createElement("button", {
+    className: "dl-toggle",
+    disabled: resetting,
+    onClick: () => resetToday(true)
+  }, "\u91CD\u7F6E\u4ECA\u5929\uFF0B\u672C\u9031\u55AE\u5B57\u5361\u9032\u5EA6")), mixIds.length > 0 && /*#__PURE__*/React.createElement("button", {
     className: "dl-mix",
     onClick: () => {
       setMixOpen(true);

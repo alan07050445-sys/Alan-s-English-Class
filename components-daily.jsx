@@ -199,6 +199,37 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
     if (live) { clearTimeout(timer.current); timer.current = setTimeout(flush, 800); }
   };
   useDlE(() => () => { clearTimeout(timer.current); flush(); }, []);
+  /* 🧪 測試用：重置今天的練習。deep＝連這一週的單字卡進度、熟練度也清掉（可以重新看到整組單字卡）。
+     不動簽到、星星、別週的紀錄。雲端欄位直接刪掉（一般的同步不會刪 skills／fc，所以這裡自己寫）。 */
+  const testMode = isTeacher || (() => { try { return localStorage.getItem('alans-daily-test') === '1'; } catch (e) { return false; } })();
+  const [resetting, setResetting] = useDl(false);
+  const resetToday = async (deep) => {
+    if (resetting || !info) return;
+    if (!window.confirm(deep ? '重置今天的練習，並清掉這一週的單字卡看過紀錄與熟練度？（簽到與星星不會動）' : '重置今天的練習？題目會重新出一份（簽到與星星不會動）')) return;
+    setResetting(true);
+    try {
+      clearTimeout(timer.current);
+      const d = DS.normalizeDaily(dailyRef.current);
+      const sessions = {}; const dropS = [];
+      Object.keys(d.sessions).forEach(k => { if (k.slice(0, 10) === today) dropS.push(k); else sessions[k] = d.sessions[k]; });
+      const skills = { ...d.skills }; const fc = { ...d.fc }; const dropK = []; const dropF = [];
+      if (deep) {
+        info.ids.forEach(id => { if (skills[id]) { delete skills[id]; dropK.push(id); } });
+        info.groups.forEach(g => { if (fc[g.id]) { delete fc[g.id]; dropF.push(g.id); } });
+      }
+      if (live && window.firebase && user) {
+        const F = window.firebase.firestore; const FV = F.FieldValue; const FP = F.FieldPath; const args = [];
+        dropS.forEach(k => args.push(new FP('daily', 'sessions', k), FV.delete()));
+        dropK.forEach(k => args.push(new FP('daily', 'skills', k), FV.delete()));
+        dropF.forEach(k => args.push(new FP('daily', 'fc', k), FV.delete()));
+        if (args.length) await F().collection('progress').doc(uid).update(...args);
+      }
+      const next = { ...d, sessions, skills, fc };
+      dailyRef.current = next; cloudRef.current = next; setDaily(next); DS.saveLocal(uid, next);
+      setOpen(false); setMixOpen(false); setRound(1);
+    } catch (e) { console.warn('daily reset', e); window.alert('重置失敗：' + (e && e.message ? e.message : e)); }
+    setResetting(false);
+  };
   // 雲端第一次送來（或之後有別台裝置的更新）→ 跟本機合併（誰比較新用誰的）
   useDlE(() => {
     if (cloudDaily === undefined) return;
@@ -293,6 +324,7 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
         </button>
         {todayDone && <button className="dl-more" onClick={() => { setMixOpen(false); setRound(nextRound()); setOpen(true); }}>再練一輪</button>}
       </div>
+      {testMode && <div className="dl-test">🧪 測試：<button className="dl-toggle" disabled={resetting} onClick={() => resetToday(false)}>重置今天的練習</button>・<button className="dl-toggle" disabled={resetting} onClick={() => resetToday(true)}>重置今天＋本週單字卡進度</button></div>}
       {mixIds.length > 0 && <button className="dl-mix" onClick={() => { setMixOpen(true); setOpen(true); }}>🔁 綜合複習：之前幾週有 {mixIds.length} 個字該複習了</button>}
       <button className="dl-toggle" onClick={() => setShowAll(v => !v)}>{showAll ? '收起 ▴' : '查看全部老師指定任務 ▾'}</button>
       {showAll && <div className="dl-all">{children}</div>}
