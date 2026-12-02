@@ -223,7 +223,7 @@
      diag.html 會把它列出來。偵測「頁面不是正常離開就被重新載入」＝Safari 把分頁砍掉（多半是記憶體）。 */
   (function () {
     try {
-      var K = 'alan-crashlog', V = '778', ss = window.sessionStorage, ls = window.localStorage;
+      var K = 'alan-crashlog', V = '779', ss = window.sessionStorage, ls = window.localStorage;
       var log = []; try { log = JSON.parse(ls.getItem(K) || '[]'); } catch (e) {}
       var push = function (k, m) { log.push({ t: new Date().toISOString().slice(5, 19), v: V, k: k, m: String(m || '').slice(0, 220) }); log = log.slice(-30); try { ls.setItem(K, JSON.stringify(log)); } catch (e) {} };
       var where = function () { var e = document.querySelector('.page, .login-screen, .gate, .app-farewell'); return (e && e.className || 'none').toString().slice(0, 60) + ' | ' + (document.body.dataset.screen || ''); };
