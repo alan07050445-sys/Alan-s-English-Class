@@ -3842,8 +3842,8 @@
 /* v767 翻頁：頁碼列（貼在紙的上緣）、上一頁／下一頁 */
 .ex-pagebar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -4px 16px; padding: 8px 4px; background: #fff; border-bottom: 1px solid var(--border);
 }
-/* 答題區上緣有留給「單元列表」鈕的空白，黏住時字不要從那條縫露出來 */
-.ex-pagebar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 64px; background: #fff; }
+/* 答題區上緣有留給「單元列表」鈕的空白，黏住時字不要從那條縫露出來。⚠ 只有翻頁作答時才加——交卷後頁碼列在成績表下面，這塊白色會把成績表的下半截蓋掉（v767 踩到） */
+.ex-pagebar.paging::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 64px; background: #fff; }
 .ex-pg { position: relative; min-width: 44px; height: 44px; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; color: var(--ink); font: 800 16px var(--sans); cursor: pointer; }
 .ex-pg.done { border-color: var(--ok); color: var(--ok); }
 .ex-pg.done::after { content: '✓'; position: absolute; top: -7px; right: -5px; width: 18px; height: 18px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }

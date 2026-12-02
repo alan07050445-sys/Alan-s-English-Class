@@ -8442,7 +8442,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
 
       {/* v767 頁碼列：翻頁時點頁碼跳頁（✓＝這一頁都寫了）；交卷後整份攤開，頁碼改成跳到那一區 */}
       {visIdx.length > 1 && (
-        <nav className="ex-pagebar" aria-label="頁碼">
+        <nav className={'ex-pagebar' + (paged ? ' paging' : '')} aria-label="頁碼">
           {visIdx.map((si, k) => {
             const done = !sent && secUnfilled(si) === 0;
             const sc = sent && res ? res.bySection[si] : null;

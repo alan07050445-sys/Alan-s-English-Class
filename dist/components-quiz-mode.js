@@ -10220,7 +10220,7 @@ function ExamPlayer({
     type: "button",
     onClick: restartFresh
   }, "\u5F9E\u982D\u958B\u59CB")), visIdx.length > 1 && /*#__PURE__*/React.createElement("nav", {
-    className: "ex-pagebar",
+    className: 'ex-pagebar' + (paged ? ' paging' : ''),
     "aria-label": "\u9801\u78BC"
   }, visIdx.map((si, k) => {
     var done = !sent && secUnfilled(si) === 0;
