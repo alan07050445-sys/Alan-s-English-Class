@@ -9397,7 +9397,52 @@ function ExamPlayer({
      第一次出現照常顯示；之後遇到「同一篇」改成收起來的「📖 再看一次文章」。
      ⚠ 這個 Set 每次 render 重建、而且是照出現順序判斷——只動畫面，資料（每一題各自帶的文章，AI 批改要用）完全不動。 */
   var seenReads = new Set();
-  var readBlock = (text, cls) => {
+  /* v773 照片排在文章旁邊：pics＝[{img,cap,para,side}]。para＝第幾段（0＝整篇）、side＝圖在文字的右／左。
+     文章的每一行（編號 "2." 開頭的那一段）各自一列；有圖的那一段變成「文字＋圖」兩欄，圖就在它講的那段旁邊。 */
+  var picFig = (pc, i) => /*#__PURE__*/React.createElement("figure", {
+    className: "ex-pfig",
+    key: i
+  }, /*#__PURE__*/React.createElement("img", {
+    src: pc.img,
+    alt: pc.cap || '',
+    loading: "lazy"
+  }), pc.cap && /*#__PURE__*/React.createElement("figcaption", null, pc.cap));
+  var picsBody = (t, pics) => {
+    var lines = t.split('\n').filter(l => l.trim());
+    var numOf = l => {
+      var m = /^\s*(\d{1,2})[.)]\s/.exec(l);
+      return m ? +m[1] : 0;
+    };
+    var nums = new Set(lines.map(numOf).filter(Boolean));
+    var beside = pics.filter(pc => pc.para && nums.has(+pc.para));
+    var whole = pics.filter(pc => !(pc.para && nums.has(+pc.para)));
+    var rows = lines.map((l, i) => {
+      var mine = beside.filter(pc => +pc.para === numOf(l));
+      if (!mine.length) return /*#__PURE__*/React.createElement("div", {
+        className: "ex-para",
+        key: i
+      }, examKeyText(l));
+      var left = mine[0].side === 'left';
+      return /*#__PURE__*/React.createElement("div", {
+        className: 'ex-para has-pic' + (left ? ' left' : ''),
+        key: i
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "ex-para-t"
+      }, examKeyText(l)), /*#__PURE__*/React.createElement("div", {
+        className: "ex-para-p"
+      }, mine.map(picFig)));
+    });
+    if (!whole.length) return rows;
+    var left = whole[0].side === 'left';
+    return /*#__PURE__*/React.createElement("div", {
+      className: 'ex-whole' + (left ? ' left' : '')
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "ex-whole-t"
+    }, rows), /*#__PURE__*/React.createElement("div", {
+      className: "ex-whole-p"
+    }, whole.map(picFig)));
+  };
+  var readBlock = (text, cls, pics) => {
     var t = String(text || '').trim();
     if (!t) return null;
     var k = t.length + ':' + t.slice(0, 120);
@@ -9409,7 +9454,9 @@ function ExamPlayer({
       }, examKeyText(t)));
     }
     seenReads.add(k);
-    return /*#__PURE__*/React.createElement("div", {
+    return pics && pics.length ? /*#__PURE__*/React.createElement("div", {
+      className: (cls || 'ex-read') + ' ex-read-pics'
+    }, picsBody(t, pics)) : /*#__PURE__*/React.createElement("div", {
       className: cls || 'ex-read'
     }, examKeyText(text));
   };
@@ -9452,7 +9499,7 @@ function ExamPlayer({
       src: pt.img,
       alt: "",
       loading: "lazy"
-    }), pt.imgCap && /*#__PURE__*/React.createElement("figcaption", null, pt.imgCap)), readBlock(pt.readText, 'ex-read'), pt.kind === 'order' && (() => {
+    }), pt.imgCap && /*#__PURE__*/React.createElement("figcaption", null, pt.imgCap)), readBlock(pt.readText, 'ex-read', pt.pics), pt.kind === 'order' && (() => {
       var evs = pt.events || [];
       var nums = Array.isArray(v) ? v : [];
       var shown = window.examOrderShuffle ? window.examOrderShuffle(evs) : evs.map((_, i) => i);

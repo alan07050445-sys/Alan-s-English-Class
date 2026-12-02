@@ -7676,7 +7676,38 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
      第一次出現照常顯示；之後遇到「同一篇」改成收起來的「📖 再看一次文章」。
      ⚠ 這個 Set 每次 render 重建、而且是照出現順序判斷——只動畫面，資料（每一題各自帶的文章，AI 批改要用）完全不動。 */
   const seenReads = new Set();
-  const readBlock = (text, cls) => {
+  /* v773 照片排在文章旁邊：pics＝[{img,cap,para,side}]。para＝第幾段（0＝整篇）、side＝圖在文字的右／左。
+     文章的每一行（編號 "2." 開頭的那一段）各自一列；有圖的那一段變成「文字＋圖」兩欄，圖就在它講的那段旁邊。 */
+  const picFig = (pc, i) => (
+    <figure className="ex-pfig" key={i}><img src={pc.img} alt={pc.cap || ''} loading="lazy"/>{pc.cap && <figcaption>{pc.cap}</figcaption>}</figure>
+  );
+  const picsBody = (t, pics) => {
+    const lines = t.split('\n').filter(l => l.trim());
+    const numOf = (l) => { const m = /^\s*(\d{1,2})[.)]\s/.exec(l); return m ? +m[1] : 0; };
+    const nums = new Set(lines.map(numOf).filter(Boolean));
+    const beside = pics.filter(pc => pc.para && nums.has(+pc.para));
+    const whole = pics.filter(pc => !(pc.para && nums.has(+pc.para)));
+    const rows = lines.map((l, i) => {
+      const mine = beside.filter(pc => +pc.para === numOf(l));
+      if (!mine.length) return <div className="ex-para" key={i}>{examKeyText(l)}</div>;
+      const left = mine[0].side === 'left';
+      return (
+        <div className={'ex-para has-pic' + (left ? ' left' : '')} key={i}>
+          <div className="ex-para-t">{examKeyText(l)}</div>
+          <div className="ex-para-p">{mine.map(picFig)}</div>
+        </div>
+      );
+    });
+    if (!whole.length) return rows;
+    const left = whole[0].side === 'left';
+    return (
+      <div className={'ex-whole' + (left ? ' left' : '')}>
+        <div className="ex-whole-t">{rows}</div>
+        <div className="ex-whole-p">{whole.map(picFig)}</div>
+      </div>
+    );
+  };
+  const readBlock = (text, cls, pics) => {
     const t = String(text || '').trim();
     if (!t) return null;
     const k = t.length + ':' + t.slice(0, 120);
@@ -7689,7 +7720,9 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
       );
     }
     seenReads.add(k);
-    return <div className={cls || 'ex-read'}>{examKeyText(text)}</div>;
+    return (pics && pics.length)
+      ? <div className={(cls || 'ex-read') + ' ex-read-pics'}>{picsBody(t, pics)}</div>
+      : <div className={cls || 'ex-read'}>{examKeyText(text)}</div>;
   };
   const renderPart = (pt, key, pr) => {
     const n = window.examPartN ? window.examPartN(pt) : 0;
@@ -7722,7 +7755,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
         {pt.instruction && <p className="ex-inst">{pt.instruction}</p>}
         {/* v557：這一大題的共用圖片與文章（選擇題、排順序、摘要都會用到，圈選等本來就有自己的 passage） */}
         {pt.img && <figure className="ex-fig"><img src={pt.img} alt="" loading="lazy"/>{pt.imgCap && <figcaption>{pt.imgCap}</figcaption>}</figure>}
-        {readBlock(pt.readText, 'ex-read')}
+        {readBlock(pt.readText, 'ex-read', pt.pics)}
 
         {/* ── v557 🔢 事件排順序：在每個句子前面填 1~N ── */}
         {pt.kind === 'order' && (() => {

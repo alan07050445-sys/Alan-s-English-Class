@@ -3577,13 +3577,6 @@ function examDraftSave(progressKey, item, { ans, mood } = {}) {
 }
 function examDraftClear(progressKey) { try { localStorage.removeItem(_examDraftKey(progressKey)); } catch (e) {} }
 Object.assign(window, { examDraftSig, examDraftHas, examDraftLoad, examDraftSave, examDraftClear, EXAM_DRAFT_TTL });
-/* v765：模型常把頁首頁尾（姓名日期欄、頁碼、Student Version）列進「跳過」——那些不是題目，
-   列出來只會讓老師以為少讀了六大題。中文訊息是程式自己寫的，一律保留。 */
-function _examIsPageNoise(x) {
-  const t = String(x || '').trim();
-  return t.length < 90 && !/[一-鿿]/.test(t)
-    && /footer|page number|^(the )?(name\b|date\b|header\b|page\b|watermark|decoration)|student version|^\d{1,3}$|\|\s*(tr|teacher|mr|ms|mrs)\b/i.test(t);
-}
 
 
 

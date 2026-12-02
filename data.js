@@ -8909,6 +8909,13 @@ passage) or on that part:
   box = the picture's rectangle as FRACTIONS of the WHOLE image you are looking at: [0,0] is its top-left corner,
   [1,1] its bottom-right. Draw it TIGHT around the picture only (not the caption, not the passage text).
   If there is no such picture, leave "figure" out. Never describe the picture, only locate it.
+  🔴 SEVERAL pictures (e.g. one photo per animal in a column beside the passage) → use "figures":[{...},{...}], ONE entry per
+  separate photo (never one box around a whole column of photos), each with its own "caption" (the label printed under it, e.g.
+  "Orchid Mantis" — leave the caption strip OUT of the box) and:
+     "para": the number of the passage paragraph the photo sits beside (the photo next to paragraph 2 → 2); 0 if it is not beside a
+              particular paragraph (above/beside the whole passage or a question);
+     "side": "right" or "left" = which side of the text the photo is printed on. ALWAYS give it, for every figure
+              (a photo printed at the LEFT edge of the text block → "left"; at the right edge → "right").
 
 If a part is still something else, do NOT guess — put a short description in "skipped".
 
@@ -8943,7 +8950,15 @@ function _examFigureOf(f) {
   if (b.some(x => !isFinite(x))) return null;
   const w = b[2] - b[0], h = b[3] - b[1];
   if (w < 0.08 || h < 0.05 || w * h < 0.02 || w * h > 0.85) return null;
-  return { box: b, caption: String(f.caption || '').trim().slice(0, 160) };
+  /* v773：para＝這張圖在文章第幾段旁邊（0＝整篇／題目旁）、side＝圖在文字的右邊還是左邊 */
+  return { box: b, caption: String(f.caption || '').trim().slice(0, 160),
+           para: Math.max(0, Math.min(99, Math.round(+f.para || 0))), side: f.side === 'left' ? 'left' : 'right' };
+}
+/* v773：一個 Section／大題可以有好幾張圖（每隻動物一張照片）。figures[]＋舊的單張 figure 都收。 */
+function _examFiguresOf(x) {
+  if (!x) return [];
+  return [].concat(Array.isArray(x.figures) ? x.figures : [], x.figure ? [x.figure] : [])
+    .map(_examFigureOf).filter(Boolean).slice(0, 8);
 }
 /* 🔴 v605（Alan 給的 Unseen Reading 考卷：文章＋選擇題＋問答題＋最後一頁「Answer Key」）
    解答頁：選擇題的字母、問答題的參考答案與「其他可接受的證據」。清洗成 { mc:[{n,idx}], written:[{n,sample,others[]}], note }。
@@ -9176,7 +9191,7 @@ function _examReadOne(content) {
         pct: +((sc && sc.pct) || 0) || 0,
         /* v560：只有文章、沒有題目的那一頁（「Read the selection. Then complete Part 1 and 2」） */
         passage: String((sc && sc.passage) || '').trim(),
-        figure: _examFigureOf(sc && sc.figure),
+        ...(() => { const f = _examFiguresOf(sc); return { figure: f[0] || null, figs: f }; })(),
         parts: (Array.isArray(sc && sc.parts) ? sc.parts : []).map(pt => {
           /* v585：「Read the text below…」這一大題的題目在下一頁——只有標題與文章，沒有題目。
              不能讓清洗把標題本身當成一題（那會多出一個假題目，而且分數會重複算）。 */
@@ -9269,7 +9284,7 @@ function _examCleanPart(p) {
   const base = { kind: p.kind, title: String(p.title || '').trim(),
                  instruction: String(p.instruction || '').trim(), pts: +p.pts || 0,
                  ...(String(p.aiRule || '').trim() ? { aiRule: String(p.aiRule).trim().slice(0, 600) } : {}),
-                 ...(_examFigureOf(p.figure) ? { figure: _examFigureOf(p.figure) } : {}) };
+                 ...(() => { const f = _examFiguresOf(p); return f.length ? { figure: f[0], figs: f } : {}; })() };
   if (p.kind === 'circle') {
     const check = String(p.check || '').trim().toLowerCase();
     if (check === 'marked') {                              // v763：答案直接標在文章裡（*quickly*）
@@ -9458,7 +9473,13 @@ function _examRefineBox(el, box) {
   cx.imageSmoothingEnabled = false;
   cx.drawImage(el, x0 * W, y0 * H, sw, sh, 0, 0, cw, ch);
   const px = cx.getImageData(0, 0, cw, ch).data;
-  const inkAt = (x, y) => { const i = (y * cw + x) * 4; return px[i] < 232 || px[i + 1] < 232 || px[i + 2] < 232; };
+  /* v773：淺灰色（照片下面那條灰底說明）也算「紙」，不然說明條被當成照片的一部分裁進來 */
+  const inkAt = (x, y) => {
+    const i = (y * cw + x) * 4, r = px[i], g = px[i + 1], b = px[i + 2];
+    if (r >= 232 && g >= 232 && b >= 232) return false;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    return !(mn > 170 && mx - mn < 14);
+  };
   /* 橫的：每一列有多少比例不是白紙 */
   const rowD = new Array(ch).fill(0);
   for (let y = 0; y < ch; y++) { let n = 0; for (let x = 0; x < cw; x++) if (inkAt(x, y)) n++; rowD[y] = n / cw; }
@@ -9547,8 +9568,8 @@ async function aiReadExamSheet({ images = [], onProgress } = {}) {
   got.forEach((g, i) => {
     if (!g.v) return;
     g.v.sections.forEach(sc => {
-      sc.pg = i; if (sc.figure) sc.figure.pg = i;
-      sc.parts.forEach(p => { p.pg = i; if (p.figure) p.figure.pg = i; });
+      sc.pg = i; (sc.figs || []).forEach(f => { f.pg = i; });
+      sc.parts.forEach(p => { p.pg = i; (p.figs || []).forEach(f => { f.pg = i; }); });
     });
   });
   const ok = got.filter(g => g.v && g.v.sections.length);
@@ -9575,8 +9596,8 @@ async function aiReadExamSheet({ images = [], onProgress } = {}) {
       const key = num ? 'section' + num[1] : sc.name.toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, '');
       /* v582：沒有名字的段落（續頁開頭沒有 Section 標題）＝接在前一個 Section 後面 */
       const hit = key ? secs.find(x => x.key === key) : (secs.length ? secs[secs.length - 1] : null);
-      if (hit) { hit.parts.push(...sc.parts); if (!hit.pct) hit.pct = sc.pct; if (sc.passage && !hit.passage) hit.passage = sc.passage; if (sc.figure && !hit.figure) hit.figure = sc.figure; return; }
-      secs.push({ key, name: sc.name, pct: sc.pct, passage: sc.passage || '', figure: sc.figure || null, parts: sc.parts.slice() });
+      if (hit) { hit.parts.push(...sc.parts); if (!hit.pct) hit.pct = sc.pct; if (sc.passage && !hit.passage) hit.passage = sc.passage; if ((sc.figs || []).length) { hit.figs = (hit.figs || []).concat(sc.figs); hit.figure = hit.figure || sc.figure; } return; }
+      secs.push({ key, name: sc.name, pct: sc.pct, passage: sc.passage || '', figure: sc.figure || null, figs: (sc.figs || []).slice(), parts: sc.parts.slice() });
     });
   });
   /* 模型把一個 Part 拆成好幾個（一題一個）時，連續的同型大題併回去。
@@ -9626,7 +9647,7 @@ async function aiReadExamSheet({ images = [], onProgress } = {}) {
       if ((pt.questions || []).length) { delete pt._cont; return true; }
       const rt = String(pt.readText || pt.passage || '').trim();
       if (rt && !sc.passage) sc.passage = rt;
-      if (pt.figure && !sc.figure) sc.figure = pt.figure;
+      if ((pt.figs || []).length) { sc.figs = (sc.figs || []).concat(pt.figs); sc.figure = sc.figure || pt.figure; }
       return false;
     });
   });
@@ -9735,24 +9756,30 @@ async function aiReadExamSheet({ images = [], onProgress } = {}) {
   }
   /* v571 🖼 插圖：從那一張把 AI 指的那塊裁出來、上傳、掛在那篇文章（或那一大題）上。
      ⚠ 上傳失敗不能讓整份考卷讀不出來——記一句，讓老師自己在編輯單元補圖。 */
+  /* v773：一個地方可以有好幾張圖。只有一張、又沒指定在哪一段旁邊 → 還是放在大題上方（img）；
+     其他的做成 pics（每張記「在第幾段旁邊」「在文字哪一邊」），畫面上照那個位置排。 */
   secs.forEach(sc => {
-    if (sc.figure) {
+    if ((sc.figs || []).length) {
       const t = sc._figTarget || sc.parts.find(p => NEEDS_READ[p.kind]) || sc.parts[0];
-      if (t && !t._fig) t._fig = sc.figure;
+      if (t) t._figs = (t._figs || []).concat(sc.figs);
     }
-    sc.parts.forEach(p => { if (p.figure && !p._fig) p._fig = p.figure; });
+    sc.parts.forEach(p => { if ((p.figs || []).length && !p._figs) p._figs = p.figs.slice(); });
   });
   for (const sc of secs) {
     for (const p of sc.parts) {
-      if (!p._fig) continue;
-      try {
-        const src = imgs[p._fig.pg];
-        const blob = await _examCropFigure(src, p._fig.box);
-        const url = await uploadFlashcardImage(blob);
-        p.img = url;
-        if (p._fig.caption) p.imgCap = p._fig.caption;
-      } catch (e) {
-        skipped.push('讀到一張插圖' + (p._fig.caption ? '（' + p._fig.caption.slice(0, 40) + '）' : '') + '，但裁切或上傳失敗，請在編輯單元自己加圖');
+      if (!(p._figs || []).length) continue;
+      /* 一張圖、沒指定段落、而且這一題沒有文章可以並排 → 放在大題上方；有文章就排在文章旁邊（左右照卷子） */
+      const only = p._figs.length === 1 && !p._figs[0].para && !String(p.readText || p.passage || '').trim();
+      for (const fg of p._figs) {
+        try {
+          const src = imgs[fg.pg];
+          const blob = await _examCropFigure(src, fg.box);
+          const url = await uploadFlashcardImage(blob);
+          if (only) { p.img = url; if (fg.caption) p.imgCap = fg.caption; }
+          else (p.pics = p.pics || []).push({ img: url, cap: fg.caption || '', para: fg.para || 0, side: fg.side || 'right' });
+        } catch (e) {
+          skipped.push('讀到一張插圖' + (fg.caption ? '（' + fg.caption.slice(0, 40) + '）' : '') + '，但裁切或上傳失敗，請在編輯單元自己加圖');
+        }
       }
     }
   }
@@ -9769,8 +9796,8 @@ async function aiReadExamSheet({ images = [], onProgress } = {}) {
   const title = (ok.map(g => g.v.title).find(Boolean) || '模擬考卷').trim();
   const item = {
     type: 'exam', title, examMood: true,
-    sections: secs.map(({ key, passage, figure, _figTarget, pg, ...rest }) => ({
-      ...rest, parts: rest.parts.map(({ figure: _f, _fig, pg: _pg, ...pt }) => pt),
+    sections: secs.map(({ key, passage, figure, figs, _figTarget, pg, ...rest }) => ({
+      ...rest, parts: rest.parts.map(({ figure: _f, figs: _fs, _figs, _fig, pg: _pg, ...pt }) => pt),
     })),
   };
   /* ⭐ 不另外寫驗證——丟進 v515 老師手打考卷用的同一組檢查。 */

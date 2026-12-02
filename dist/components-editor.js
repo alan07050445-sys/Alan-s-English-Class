@@ -1030,7 +1030,84 @@ function EditorModal({
           img: '',
           imgCap: ''
         })
-      }, "\u2715"))), (pt.kind === 'short' || pt.kind === 'essay' || pt.kind === 'table' || pt.kind === 'genq') && /*#__PURE__*/React.createElement("input", {
+      }, "\u2715")), /*#__PURE__*/React.createElement("div", {
+        className: "exed-pics"
+      }, (pt.pics || []).map((pc, k) => {
+        var setPic = patch => patchPart(si, pi, {
+          pics: (pt.pics || []).map((x, j) => j === k ? {
+            ...x,
+            ...patch
+          } : x)
+        });
+        return /*#__PURE__*/React.createElement("div", {
+          className: "exed-pic",
+          key: k
+        }, /*#__PURE__*/React.createElement("img", {
+          src: pc.img,
+          alt: ""
+        }), /*#__PURE__*/React.createElement("input", {
+          className: "exed-cap",
+          value: pc.cap || '',
+          placeholder: "\u7167\u7247\u8AAA\u660E\uFF08\u4F8B\u5982 Orchid Mantis\uFF09",
+          onChange: e => setPic({
+            cap: e.target.value
+          })
+        }), /*#__PURE__*/React.createElement("label", {
+          className: "exed-chk exed-rub"
+        }, /*#__PURE__*/React.createElement("span", null, "\u7B2C"), /*#__PURE__*/React.createElement("input", {
+          className: "exed-pts",
+          type: "number",
+          min: "0",
+          max: "99",
+          value: pc.para || 0,
+          onChange: e => setPic({
+            para: Math.max(0, +e.target.value || 0)
+          })
+        }), /*#__PURE__*/React.createElement("span", null, "\u6BB5\u65C1\u908A\uFF080\uFF1D\u6574\u7BC7\uFF09")), /*#__PURE__*/React.createElement("select", {
+          value: pc.side || 'right',
+          onChange: e => setPic({
+            side: e.target.value
+          })
+        }, /*#__PURE__*/React.createElement("option", {
+          value: "right"
+        }, "\u5716\u5728\u6587\u5B57\u53F3\u908A"), /*#__PURE__*/React.createElement("option", {
+          value: "left"
+        }, "\u5716\u5728\u6587\u5B57\u5DE6\u908A")), /*#__PURE__*/React.createElement("button", {
+          className: "exed-x",
+          title: "\u62FF\u6389\u9019\u5F35\u7167\u7247",
+          onClick: () => patchPart(si, pi, {
+            pics: (pt.pics || []).filter((_, j) => j !== k)
+          })
+        }, "\u2715"));
+      }), /*#__PURE__*/React.createElement("label", {
+        className: "btn ghost"
+      }, "\uFF0B \u52A0\u7167\u7247\uFF08\u6392\u5728\u6587\u7AE0\u65C1\u908A\uFF09", /*#__PURE__*/React.createElement("input", {
+        type: "file",
+        accept: "image/*",
+        multiple: true,
+        style: {
+          display: 'none'
+        },
+        onChange: async e => {
+          var fs = [...(e.target.files || [])];
+          e.target.value = '';
+          if (!fs.length || !window.uploadFlashcardImage) return;
+          try {
+            var added = [];
+            for (var f of fs) added.push({
+              img: await window.uploadFlashcardImage(f),
+              cap: '',
+              para: 0,
+              side: 'right'
+            });
+            patchPart(si, pi, {
+              pics: (pt.pics || []).concat(added)
+            });
+          } catch (err) {
+            alert('圖片上傳失敗，再試一次');
+          }
+        }
+      })))), (pt.kind === 'short' || pt.kind === 'essay' || pt.kind === 'table' || pt.kind === 'genq') && /*#__PURE__*/React.createElement("input", {
         className: "exed-airule",
         value: pt.aiRule || '',
         placeholder: "\uD83E\uDD16 \u7D66 AI \u7684\u6279\u6539\u898F\u5247\uFF08\u9078\u586B\uFF09\uFF1A\u4F8B\u5982\u300C\u53EA\u8981\u63D0\u5230 hot \u6216 bright \u5C31\u7D66\u6EFF\u5206\u300D\u300C\u4E0D\u7528\u5BEB\u5B8C\u6574\u53E5\u5B50\u300D",

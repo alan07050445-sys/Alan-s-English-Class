@@ -114,6 +114,8 @@
   "_examCropFigure",
   "_examDraftItem",
   "_examFigureOf",
+  "_examFiguresOf",
+  "_examIsPageNoise",
   "_examReadOne",
   "_examRefineBox",
   "_examSolveMC",

@@ -4562,3 +4562,26 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
 .ex-reveal p { margin: 0; line-height: 1.7; white-space: pre-wrap; }
 .ex-reveal-ask { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px; }
 .ex-reveal-ask span { font-size: max(11px, calc(15px * var(--exs, 1))); color: var(--ink-3); }
+
+/* v773 照片排在文章旁邊（每隻動物的照片在它那一段的右邊） */
+.ex-read-pics { white-space: normal; }
+.ex-para { margin: 0 0 6px; white-space: pre-wrap; }
+.ex-para.has-pic { display: grid; grid-template-columns: minmax(0, 1fr) 30%; gap: 14px; align-items: start; }
+.ex-para.has-pic.left { grid-template-columns: 30% minmax(0, 1fr); }
+.ex-para.has-pic.left .ex-para-p { order: -1; }
+.ex-whole { display: grid; grid-template-columns: minmax(0, 1fr) 30%; gap: 14px; align-items: start; }
+.ex-whole.left { grid-template-columns: 30% minmax(0, 1fr); }
+.ex-whole.left .ex-whole-p { order: -1; }
+.ex-pfig { margin: 0 0 8px; text-align: center; }
+.ex-pfig img { display: block; width: 100%; max-height: 190px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.ex-pfig figcaption { margin-top: 3px; font-size: max(11px, calc(13px * var(--exs, 1))); font-weight: 700; color: var(--ink-3); }
+@media (max-width: 620px) {
+  .ex-para.has-pic, .ex-para.has-pic.left, .ex-whole, .ex-whole.left { grid-template-columns: 1fr; }
+  .ex-para.has-pic .ex-para-p, .ex-whole-p { max-width: 220px; }
+}
+
+/* v773 編輯：文章旁邊的照片列表 */
+.exed-pics { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.exed-pic { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px; border: 1px solid var(--border, #DDD6C4); border-radius: 8px; }
+.exed-pic img { height: 48px; width: 64px; object-fit: cover; border-radius: 6px; }
+.exed-pic .exed-cap { flex: 1 1 160px; }

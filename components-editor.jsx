@@ -799,6 +799,37 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
                                   onChange={e => patchPart(si, pi, { imgCap: e.target.value })}/>}
                                 {pt.img && <button className="exed-x" title="拿掉圖片" onClick={() => patchPart(si, pi, { img: '', imgCap: '' })}>✕</button>}
                               </div>
+                              {/* v773 照片排在文章旁邊：每張記「在第幾段旁邊」（0＝整篇旁邊）與在文字的哪一邊 */}
+                              <div className="exed-pics">
+                                {(pt.pics || []).map((pc, k) => {
+                                  const setPic = (patch) => patchPart(si, pi, { pics: (pt.pics || []).map((x, j) => j === k ? { ...x, ...patch } : x) });
+                                  return (
+                                    <div className="exed-pic" key={k}>
+                                      <img src={pc.img} alt=""/>
+                                      <input className="exed-cap" value={pc.cap || ''} placeholder="照片說明（例如 Orchid Mantis）" onChange={e => setPic({ cap: e.target.value })}/>
+                                      <label className="exed-chk exed-rub"><span>第</span>
+                                        <input className="exed-pts" type="number" min="0" max="99" value={pc.para || 0} onChange={e => setPic({ para: Math.max(0, +e.target.value || 0) })}/>
+                                        <span>段旁邊（0＝整篇）</span></label>
+                                      <select value={pc.side || 'right'} onChange={e => setPic({ side: e.target.value })}>
+                                        <option value="right">圖在文字右邊</option><option value="left">圖在文字左邊</option>
+                                      </select>
+                                      <button className="exed-x" title="拿掉這張照片" onClick={() => patchPart(si, pi, { pics: (pt.pics || []).filter((_, j) => j !== k) })}>✕</button>
+                                    </div>
+                                  );
+                                })}
+                                <label className="btn ghost">＋ 加照片（排在文章旁邊）
+                                  <input type="file" accept="image/*" multiple style={{ display: 'none' }}
+                                    onChange={async e => {
+                                      const fs = [...(e.target.files || [])]; e.target.value = '';
+                                      if (!fs.length || !window.uploadFlashcardImage) return;
+                                      try {
+                                        const added = [];
+                                        for (const f of fs) added.push({ img: await window.uploadFlashcardImage(f), cap: '', para: 0, side: 'right' });
+                                        patchPart(si, pi, { pics: (pt.pics || []).concat(added) });
+                                      } catch (err) { alert('圖片上傳失敗，再試一次'); }
+                                    }}/>
+                                </label>
+                              </div>
                             </div>
                           )}
                           {/* v581（Alan：「幫我確認如何制定批改規則」）：這一大題自己的批改規則，直接寫給 AI 看。

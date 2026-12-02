@@ -22,9 +22,9 @@ ok('提示詞要 AI 回「圖在整頁的哪個位置」，不要描述圖', /"f
 ok('框夾回 0~1，太小或幾乎整頁都不收', /w \* h > 0\.85\) return null/.test(data) && /w < 0\.08 \|\| h < 0\.05/.test(data));
 ok('AI 的框只是搜尋範圍：往外多看再用像素找真正邊緣', /function _examRefineBox/.test(data) && /const ex = 0\.08/.test(data));
 ok('縮小分析要關平滑（不然文字行被糊成灰、被當成圖）', /imageSmoothingEnabled = false/.test(data));
-ok('圖底下的說明文字不裁進圖（它另外存成 imgCap）', /rowD\[band\[1\]\] < med \* 0\.82/.test(data) && /p\.imgCap = p\._fig\.caption/.test(data));
+ok('圖底下的說明文字不裁進圖（它另外存成 imgCap）', /rowD\[band\[1\]\] < med \* 0\.82/.test(data) && /p\.imgCap = fg\.caption/.test(data));
 ok('上傳失敗不會讓整份考卷讀不出來，並提醒手動補圖', /裁切或上傳失敗，請在編輯單元自己加圖/.test(data));
-ok('插圖掛在「那篇文章」所在的那一大題', /sc\._figTarget = tgt/.test(data) && /t\._fig = sc\.figure/.test(data));
+ok('插圖掛在「那篇文章」所在的那一大題', /sc\._figTarget = tgt/.test(data) && /t\._figs = \(t\._figs \|\| \[\]\)\.concat\(sc\.figs\)/.test(data));
 console.log('\n【表格填寫、畫圖】');
 vm.runInContext(g('const EXAM_RUBRIC = [', 'const AI_RUBRIC_SYS') + '\nthis.pts = examRubricPoints; this.of = examRubricOf;', sb);
 const T = sb.of({ rubricSet: 'table' });
