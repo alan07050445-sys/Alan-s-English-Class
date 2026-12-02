@@ -383,7 +383,39 @@
   const SECTION_TITLE = { vocab: '單字複習', vocabTest: '單字測驗', grammar: '文法練習', other: '今日練習', mistake: '個人錯題', flashcard: '新單字卡' };
   const estimateMinutes = (nQuestions, nFlashTerms) => Math.max(1, Math.round(nQuestions * 0.9 + (nFlashTerms ? Math.max(1, nFlashTerms / 5) : 0)));
 
-  function buildDailySession({ weekId, seedKey, assignments, skillProgress, mistakes, questionPool, currentWeek, today, recentQuestionIds, count, quotas, flashcardsToLearn, round }) {
+  /* 🆕 新單字保證：今天先看過單字卡（或前幾天看過還沒考的）新字，當天的題目裡至少要有 min（預設 3）個。
+   * 不增加總題數——換掉「確認／挑戰／本週／作業」裡最不重要的題；錯題與到期複習不動；還沒考到的字留給明天（pendingNew）。 */
+  function newWordCandidates(flashcardsToLearn, pendingNew) {
+    const out = []; const seen = new Set();
+    const add = (id) => { if (id && !seen.has(id)) { seen.add(id); out.push(id); } };
+    (flashcardsToLearn || []).forEach(f => ((f && f.terms) || []).forEach(t => add(t && t.skillId)));
+    (pendingNew || []).forEach(add);
+    return out;
+  }
+  const NEW_SWAP_ORDER = ['challenge', 'confirm', 'week', 'assignment'];   // 先換掉哪一類
+  function guaranteeNewWords({ picked, newSkillIds, questionPool, recentQuestionIds, seed, min }) {
+    const ids = newSkillIds || []; if (!ids.length) return picked;
+    const want = Math.max(0, min == null ? 3 : int0(min));
+    const have = (pool => ids.filter(id => pool.some(q => q && q.skillId === id)))(questionPool || []);   // 題庫裡有題的才算
+    const need = Math.min(want, have.length);
+    let out = picked.slice(); const inSet = new Set(have);
+    let count = out.filter(it => inSet.has(it.skillId)).length;
+    for (const id of have) {
+      if (count >= need) break;
+      if (out.some(it => it.skillId === id)) continue;
+      const usedQ = new Set(out.map(it => it.questionId));
+      const add = selectQuestionsForSkills({ selectedSkills: [{ skillId: id, level: MIN_LEVEL, domain: domainOfSkill(id), reason: 'week', need: 'new' }],
+        questionPool: (questionPool || []).filter(q => !usedQ.has(q.questionId)), recentQuestionIds, limit: 1, seed: seed + '|new' })[0];
+      if (!add) continue;
+      let at = -1;
+      for (const r of NEW_SWAP_ORDER) { for (let i = out.length - 1; i >= 0; i--) { if (out[i].reason === r && !inSet.has(out[i].skillId)) { at = i; break; } } if (at >= 0) break; }
+      if (at >= 0) out[at] = add; else if (out.length < (picked.length || 1)) out.push(add); else continue;
+      count++;
+    }
+    return out;
+  }
+
+  function buildDailySession({ weekId, seedKey, assignments, skillProgress, mistakes, questionPool, currentWeek, today, recentQuestionIds, count, quotas, flashcardsToLearn, pendingNew, minNew, round }) {
     const n = Math.max(1, int0(count) || 9);
     const date = toDayKey(today == null ? Date.now() : today);
     const rd = Math.max(1, int0(round) || 1);
@@ -392,7 +424,8 @@
     const primary = sel(n); const have = new Set(primary.map(x => x.skillId));
     /* 備用：某些知識點湊不到題目時才往後補（不影響前 n 個的比例） */
     const skills = primary.concat(sel(n + 4).filter(x => !have.has(x.skillId)));
-    const picked = selectQuestionsForSkills({ selectedSkills: skills, questionPool, recentQuestionIds, limit: n, seed });
+    const picked0 = selectQuestionsForSkills({ selectedSkills: skills, questionPool, recentQuestionIds, limit: n, seed });
+    const picked = guaranteeNewWords({ picked: picked0, newSkillIds: newWordCandidates(flashcardsToLearn, pendingNew), questionPool, recentQuestionIds, seed, min: minNew });
     const sectionOf = (it) => it.reason === 'mistake' ? 'mistake' : (it.domain === 'vocab' ? 'vocab' : (it.domain === 'grammar' ? 'grammar' : 'other'));
     const items = picked.map((it, i) => ({ ...it, section: sectionOf(it), _i: i }))
       .sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section) || a._i - b._i)

@@ -231,7 +231,9 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
     const mistakes = DP.mistakeSkills({ progressItems: progressItems || {}, pool: info.pool });
     const sk = pick(d.skills, id => info.ids.has(id));   // 只拿這一週的知識點來排（其他週的熟練紀錄照樣留著，只是今天不排）
     const flash = round === 1 ? DC.selectFlashcardsToLearn({ flashcards: info.groups, skillProgress: sk, flashcardProgress: d.fc, limit: 5 }) : [];
-    return DS.ensureSession(d, { weekId, seedKey: uid, skillProgress: sk, mistakes, questionPool: info.pool, currentWeek: info.currentWeek, assignments, today, count: 9, flashcardsToLearn: flash }, round);
+    /* 🆕 前幾天看過單字卡、還沒考過的字：排進今天（新單字保證），不重看單字卡 */
+    const pendingNew = []; info.groups.forEach(g => { const vt = new Set(((d.fc || {})[g.id] || {}).viewedTerms || []); (g.terms || []).forEach(t => { if (t.skillId && vt.has(t.term) && !sk[t.skillId]) pendingNew.push(t.skillId); }); });
+    return DS.ensureSession(d, { weekId, seedKey: uid, skillProgress: sk, mistakes, questionPool: info.pool, currentWeek: info.currentWeek, assignments, today, count: 9, flashcardsToLearn: flash, pendingNew: round === 1 ? pendingNew : [] }, round);
   }, [active, info, daily, qmProg, progressItems, round, today, weekId]);
   useDlE(() => { if (built && built.created) update(() => built.daily); }, [built && built.created, round, today, weekId]);
 

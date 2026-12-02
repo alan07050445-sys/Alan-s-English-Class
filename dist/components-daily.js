@@ -481,6 +481,14 @@ function DailyLobby({
       flashcardProgress: d.fc,
       limit: 5
     }) : [];
+    /* 🆕 前幾天看過單字卡、還沒考過的字：排進今天（新單字保證），不重看單字卡 */
+    var pendingNew = [];
+    info.groups.forEach(g => {
+      var vt = new Set(((d.fc || {})[g.id] || {}).viewedTerms || []);
+      (g.terms || []).forEach(t => {
+        if (t.skillId && vt.has(t.term) && !sk[t.skillId]) pendingNew.push(t.skillId);
+      });
+    });
     return DS.ensureSession(d, {
       weekId,
       seedKey: uid,
@@ -491,7 +499,8 @@ function DailyLobby({
       assignments,
       today,
       count: 9,
-      flashcardsToLearn: flash
+      flashcardsToLearn: flash,
+      pendingNew: round === 1 ? pendingNew : []
     }, round);
   }, [active, info, daily, qmProg, progressItems, round, today, weekId]);
   useDlE(() => {
