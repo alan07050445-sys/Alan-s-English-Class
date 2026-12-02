@@ -5159,6 +5159,11 @@ const EXAM_READ_SYS = `You convert a photo of a printed English exam paper (Kang
 🔴 NEVER output the student's name, class or score. Leave them out entirely.
 
 Output ONE page's worth. Keep every English word exactly as printed — never translate, never rewrite.
+🔴 KEEP THE PRINTED FORMATTING inside every text field you output (question "q", sentence "text", "passage", options):
+   · UNDERLINED words  → wrap in <u>…</u>   e.g. "What does <u>rare</u> mean?"  /  "The <u>rare</u> bird lives on an island."
+   · BOLD words        → wrap in **…**       e.g. "The eagle flew **high** above the forest."
+   Do this every time the paper underlines or bolds a word (vocabulary-in-context questions underline the word being asked about;
+   "write Adj or Adv for each bold word" bolds the target). Never drop the underline/bold, never add it where the paper has none.
 
 "parts" may ONLY use these kinds.
 🔴 NEVER SKIP A QUESTION. Papers come in many shapes and the kinds below are building blocks, not a closed list of
@@ -5726,7 +5731,11 @@ function _examCleanPart(p) {
          那樣孩子照文章找永遠找不到，而且老師看答案也看不出哪裡怪。 */
     const low = passage.toLowerCase();
     /* v763：「錯字→改好的字」要在文章裡找得到的是前面那個錯字 */
-    const ok = answers.filter(a => low.indexOf((examFixPair(a) || [a])[0].toLowerCase()) >= 0);
+    let ok = answers.filter(a => low.indexOf((examFixPair(a) || [a])[0].toLowerCase()) >= 0);
+    /* v769：卷子寫「There are 10 mistakes」而模型也給了 10 個答案 → 是改字形（warm→warmly）的題目，
+       改好的字本來就不在文章裡。這種全部留下（以前只剩 4 個，學生只有 4 格）；寫不出「錯字」就當單一格作答。 */
+    const said = /\b(\d{1,2})\s+(?:mistakes?|errors?|incorrect|wrong)/i.exec(String(p.instruction || '') + ' ' + String(p.title || ''));
+    if (said && +said[1] === answers.length && ok.length < answers.length) ok = answers;
     if (ok.length < 2) return null;
     return { ...base, answers: ok, passage, need: ok.length };
   }

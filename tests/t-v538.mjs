@@ -63,7 +63,7 @@ ok('⭐⭐ 答案一定要真的出現在那段文章裡——老師說改成 Mo
    const bad = { ...fixbox, answers: ['Taipei', 'Friday'] };
    return W.examWarnings({ sections: [{ parts: [bad] }] }).some(x => /Friday/.test(x)); })());
 ok('   讀照片的時候同一條規則也要擋（模型會順手給一個文章裡沒有的字）',
-   /const low = passage\.toLowerCase\(\);[\s\S]{0,200}ok\.length < 2\) return null;/.test(data));
+   /const low = passage\.toLowerCase\(\);[\s\S]{0,1200}ok\.length < 2\) return null;/.test(data));
 ok('   貼上的格式：第一行答案、空一行、文章——存回去再打開要一模一樣', (() => {
    const t = 'Taipei, I, Monday\n\nlast monday i went to taipei.';
    const p = { kind: 'fixbox', ...W.examParsePart('fixbox', t) };

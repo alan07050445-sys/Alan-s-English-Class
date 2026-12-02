@@ -13,6 +13,9 @@ ok('頁碼列：可跳頁、寫完的打勾、交卷後跳到那一區', /ex-pag
 ok('上一頁／下一頁；只有最後一頁才有交卷', /← 上一頁/.test(qm) && /下一頁 →/.test(qm) && /curPg === visIdx\.length - 1/.test(qm));
 ok('⭐ 交卷前提醒講出哪幾頁沒寫完', /第 \$\{x\[0\]\} 頁 \$\{x\[1\]\} 大題/.test(qm));
 ok('表格／改錯只填空字串不算作答', /const filled = \(x\) => Array\.isArray\(x\)/.test(qm));
-ok('⭐⭐ 頁碼列上方的白色遮罩只在翻頁作答時有（交卷後會蓋掉成績表）', /\.ex-pagebar\.paging::before/.test(css) && !/\.ex-pagebar::before/.test(css) && /'ex-pagebar' \+ \(paged \? ' paging' : ''\)/.test(qm));
+ok('⭐⭐ 頁碼列不用白色遮罩（遮罩會蓋掉成績表／標題），改量出答題區上緣空白讓它黏在最上面', !/ex-pagebar[^{]*::before/.test(css) && /--qa-pt/.test(css) && /setProperty\('--qa-pt'/.test(qm));
+console.log('\n【v769 底線／粗體／放大】');
+ok('⭐ 考卷上的底線 <u> 與粗體 ** 在題目、句子、文章都畫得出來', /<u className="ex-ul"/.test(qm) && (qm.match(/examKeyText\(/g) || []).length >= 10);
+ok('整張考卷放大 20%', /@media \(min-width: 700px\) \{ \.ex-paper \{ zoom: 1\.2; \} \}/.test(css));
 console.log(fail ? `\n❌ t-v767：${pass} 過 / ${fail} 失敗` : `\n✅ t-v767：${pass} 過 / 0 失敗`);
 process.exit(fail ? 1 : 0);

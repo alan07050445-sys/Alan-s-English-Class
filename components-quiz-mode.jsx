@@ -7365,9 +7365,16 @@ function ExamDrawPad({ value, onChange, disabled }) {
 }
 
 /* v763 題目裡的 **字** ＝考卷上印粗體的那個字（Write Adj or Adv for each bold word） */
+/* v769：也認 <u>字</u>＝考卷上的底線（單字題「What does <u>rare</u> mean?」）。
+   只處理這兩種記號；沒有記號就原樣回傳字串。 */
 function examKeyText(text) {
-  const c = String(text || '').split(/\*\*([^*]+)\*\*/);
-  return c.length < 3 ? text : c.map((x, i) => i % 2 ? <mark className="ex-key" key={i}>{x}</mark> : x);
+  const s = String(text == null ? '' : text);
+  if (s.indexOf('**') < 0 && s.indexOf('<u>') < 0) return text;
+  return s.split(/(\*\*[^*]+\*\*|<u>[^<]+<\/u>)/).map((x, i) => {
+    if (/^\*\*[^*]+\*\*$/.test(x)) return <mark className="ex-key" key={i}>{x.slice(2, -2)}</mark>;
+    if (/^<u>[^<]+<\/u>$/.test(x)) return <u className="ex-ul" key={i}>{x.slice(3, -4)}</u>;
+    return x;
+  });
 }
 
 function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
@@ -7407,6 +7414,16 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
   const [redoAns, setRedoAns] = useQM({});
   const [pg, setPg]         = useQM(0);      // v767：現在翻到第幾頁（一頁一個 Section）
   const topRef = React.useRef(null);
+  /* v769：頁碼列黏在答題區上緣——答題區上面留了一段空白（給「單元列表」鈕），sticky 會停在空白下面、
+     字從那條縫露出來。把空白的高度量出來，讓頁碼列黏在真正的最上面。 */
+  useQME(() => {
+    const set = () => {
+      const el = topRef.current, a = el && el.closest('.qm-quiz-area');
+      if (el && a) el.style.setProperty('--qa-pt', getComputedStyle(a).paddingTop);
+    };
+    set(); window.addEventListener('resize', set);
+    return () => window.removeEventListener('resize', set);
+  }, []);
 
   /* 存草稿：停手 0.8 秒存一次；離開頁面（切 App／關分頁）當下立刻補存。交卷後不再存。 */
   const draftLive = React.useRef({ ans, mood, sent });
@@ -7667,12 +7684,12 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
       return (
         <details className="ex-read-dup">
           <summary>📖 這一題要讀的文章（上面已經有了，點開再看一次）</summary>
-          <div className={cls || 'ex-read'}>{t}</div>
+          <div className={cls || 'ex-read'}>{examKeyText(t)}</div>
         </details>
       );
     }
     seenReads.add(k);
-    return <div className={cls || 'ex-read'}>{text}</div>;
+    return <div className={cls || 'ex-read'}>{examKeyText(text)}</div>;
   };
   const renderPart = (pt, key, pr) => {
     const n = window.examPartN ? window.examPartN(pt) : 0;
@@ -7812,7 +7829,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
                   : <input className="ex-spin" {...common}/>;
                 return (
                   <li key={i} className={sent ? (d.ok ? 'ok' : 'bad') : ''}>
-                    {segs.length > 1 ? <>{segs[0]}{field}{segs.slice(1).join('')}</> : <><span className="ex-sptxt">{q.text}</span>{field}</>}
+                    {segs.length > 1 ? <>{examKeyText(segs[0])}{field}{examKeyText(segs.slice(1).join(''))}</> : <><span className="ex-sptxt">{examKeyText(q.text)}</span>{field}</>}
                     {sent && !d.ok && <u className="ex-spfix">正確：{q.answer}</u>}
                   </li>
                 );
@@ -7847,7 +7864,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
                   const parts2 = String(q.text || '').split('___');
                   return (
                     <li key={i} className={sent ? (d.ok ? 'ok' : 'bad') : ''}>
-                      {parts2[0]}
+                      {examKeyText(parts2[0])}
                       <button className={'ex-blank' + (focus === i && !sent ? ' focus' : '') + (got[i] ? ' filled' : '')}
                         disabled={sent}
                         onClick={() => {
@@ -7856,7 +7873,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
                         }}>
                         {got[i] || '＿＿＿＿'}
                       </button>
-                      {parts2.slice(1).join('___')}
+                      {examKeyText(parts2.slice(1).join('___'))}
                       {sent && !d.ok && <em className="ex-fix">正解：{d.text}</em>}
                     </li>
                   );
@@ -8240,7 +8257,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
           return (
             <>
               {readBlock(pt.passage, 'ex-read')}
-              {pt.question && <p className="ex-qt">{pt.question}</p>}
+              {pt.question && <p className="ex-qt">{examKeyText(pt.question)}</p>}
               {Array.from({ length: n }, (_, i) => {
                 const d = sent ? ((pr && pr.detail[i]) || {}) : null;
                 const words = String(rows[i] || '').split(/\s+/).filter(Boolean).length;
@@ -8365,7 +8382,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
             {readBlock(pt.passage, 'ex-read')}
             {(pt.questions || []).map((q, i) => (
               <div className="ex-sa" key={i}>
-                <p className="ex-qt">{q.q}{q.pts ? <span className="ex-sapts">（{q.pts} 分）</span> : null}</p>
+                <p className="ex-qt">{examKeyText(q.q)}{q.pts ? <span className="ex-sapts">（{q.pts} 分）</span> : null}</p>
                 <textarea rows={q.rows || 4} disabled={sent}
                   value={(Array.isArray(v) ? v[i] : '') || ''}
                   placeholder={sent ? '' : '寫在這裡…'}

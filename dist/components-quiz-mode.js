@@ -8979,12 +8979,22 @@ function ExamDrawPad({
 }
 
 /* v763 題目裡的 **字** ＝考卷上印粗體的那個字（Write Adj or Adv for each bold word） */
+/* v769：也認 <u>字</u>＝考卷上的底線（單字題「What does <u>rare</u> mean?」）。
+   只處理這兩種記號；沒有記號就原樣回傳字串。 */
 function examKeyText(text) {
-  var c = String(text || '').split(/\*\*([^*]+)\*\*/);
-  return c.length < 3 ? text : c.map((x, i) => i % 2 ? /*#__PURE__*/React.createElement("mark", {
-    className: "ex-key",
-    key: i
-  }, x) : x);
+  var s = String(text == null ? '' : text);
+  if (s.indexOf('**') < 0 && s.indexOf('<u>') < 0) return text;
+  return s.split(/(\*\*[^*]+\*\*|<u>[^<]+<\/u>)/).map((x, i) => {
+    if (/^\*\*[^*]+\*\*$/.test(x)) return /*#__PURE__*/React.createElement("mark", {
+      className: "ex-key",
+      key: i
+    }, x.slice(2, -2));
+    if (/^<u>[^<]+<\/u>$/.test(x)) return /*#__PURE__*/React.createElement("u", {
+      className: "ex-ul",
+      key: i
+    }, x.slice(3, -4));
+    return x;
+  });
 }
 function ExamPlayer({
   item,
@@ -9029,6 +9039,18 @@ function ExamPlayer({
   var [redoAns, setRedoAns] = useQM({});
   var [pg, setPg] = useQM(0); // v767：現在翻到第幾頁（一頁一個 Section）
   var topRef = React.useRef(null);
+  /* v769：頁碼列黏在答題區上緣——答題區上面留了一段空白（給「單元列表」鈕），sticky 會停在空白下面、
+     字從那條縫露出來。把空白的高度量出來，讓頁碼列黏在真正的最上面。 */
+  useQME(() => {
+    var set = () => {
+      var el = topRef.current,
+        a = el && el.closest('.qm-quiz-area');
+      if (el && a) el.style.setProperty('--qa-pt', getComputedStyle(a).paddingTop);
+    };
+    set();
+    window.addEventListener('resize', set);
+    return () => window.removeEventListener('resize', set);
+  }, []);
 
   /* 存草稿：停手 0.8 秒存一次；離開頁面（切 App／關分頁）當下立刻補存。交卷後不再存。 */
   var draftLive = React.useRef({
@@ -9384,12 +9406,12 @@ function ExamPlayer({
         className: "ex-read-dup"
       }, /*#__PURE__*/React.createElement("summary", null, "\uD83D\uDCD6 \u9019\u4E00\u984C\u8981\u8B80\u7684\u6587\u7AE0\uFF08\u4E0A\u9762\u5DF2\u7D93\u6709\u4E86\uFF0C\u9EDE\u958B\u518D\u770B\u4E00\u6B21\uFF09"), /*#__PURE__*/React.createElement("div", {
         className: cls || 'ex-read'
-      }, t));
+      }, examKeyText(t)));
     }
     seenReads.add(k);
     return /*#__PURE__*/React.createElement("div", {
       className: cls || 'ex-read'
-    }, text);
+    }, examKeyText(text));
   };
   var renderPart = (pt, key, pr) => {
     var n = window.examPartN ? window.examPartN(pt) : 0;
@@ -9555,9 +9577,9 @@ function ExamPlayer({
         return /*#__PURE__*/React.createElement("li", {
           key: i,
           className: sent ? d.ok ? 'ok' : 'bad' : ''
-        }, segs.length > 1 ? /*#__PURE__*/React.createElement(React.Fragment, null, segs[0], field, segs.slice(1).join('')) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
+        }, segs.length > 1 ? /*#__PURE__*/React.createElement(React.Fragment, null, examKeyText(segs[0]), field, examKeyText(segs.slice(1).join(''))) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
           className: "ex-sptxt"
-        }, q.text), field), sent && !d.ok && /*#__PURE__*/React.createElement("u", {
+        }, examKeyText(q.text)), field), sent && !d.ok && /*#__PURE__*/React.createElement("u", {
           className: "ex-spfix"
         }, "\u6B63\u78BA\uFF1A", q.answer));
       }));
@@ -9588,7 +9610,7 @@ function ExamPlayer({
         return /*#__PURE__*/React.createElement("li", {
           key: i,
           className: sent ? d.ok ? 'ok' : 'bad' : ''
-        }, parts2[0], /*#__PURE__*/React.createElement("button", {
+        }, examKeyText(parts2[0]), /*#__PURE__*/React.createElement("button", {
           className: 'ex-blank' + (focus === i && !sent ? ' focus' : '') + (got[i] ? ' filled' : ''),
           disabled: sent,
           onClick: () => {
@@ -9599,7 +9621,7 @@ function ExamPlayer({
             });
             setFocusBoth(i);
           }
-        }, got[i] || '＿＿＿＿'), parts2.slice(1).join('___'), sent && !d.ok && /*#__PURE__*/React.createElement("em", {
+        }, got[i] || '＿＿＿＿'), examKeyText(parts2.slice(1).join('___')), sent && !d.ok && /*#__PURE__*/React.createElement("em", {
           className: "ex-fix"
         }, "\u6B63\u89E3\uFF1A", d.text));
       })), !sent && /*#__PURE__*/React.createElement("p", {
@@ -10039,7 +10061,7 @@ function ExamPlayer({
       var rows = Array.isArray(v) ? v : [];
       return /*#__PURE__*/React.createElement(React.Fragment, null, readBlock(pt.passage, 'ex-read'), pt.question && /*#__PURE__*/React.createElement("p", {
         className: "ex-qt"
-      }, pt.question), Array.from({
+      }, examKeyText(pt.question)), Array.from({
         length: n
       }, (_, i) => {
         var d = sent ? pr && pr.detail[i] || {} : null;
@@ -10161,7 +10183,7 @@ function ExamPlayer({
       key: i
     }, /*#__PURE__*/React.createElement("p", {
       className: "ex-qt"
-    }, q.q, q.pts ? /*#__PURE__*/React.createElement("span", {
+    }, examKeyText(q.q), q.pts ? /*#__PURE__*/React.createElement("span", {
       className: "ex-sapts"
     }, "\uFF08", q.pts, " \u5206\uFF09") : null), /*#__PURE__*/React.createElement("textarea", {
       rows: q.rows || 4,

@@ -3326,11 +3326,12 @@
   --accent: #8B3120; --ok: #2E7D43; --ok-bg: #f0fdf4; --no: #A8331F; --no-bg: #fef2f2; --moss: #4a5a3e;
 }
 @media (max-width: 620px) { .ex-paper { padding: 16px 14px 32px; border-radius: 8px; } }
+/* v769 整張考卷放大 20%（Alan：左右還有位置、放大比較有質感）。zoom 連打字框、按鈕一起放大；手機不放大 */
+@media (min-width: 700px) { .ex-paper { zoom: 1.2; } }
 /* v767 翻頁：頁碼列（貼在紙的上緣）、上一頁／下一頁 */
-.ex-pagebar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -4px 16px; padding: 8px 4px; background: #fff; border-bottom: 1px solid var(--border);
+.ex-pagebar { position: sticky; top: calc(-1 * var(--qa-pt, 0px)); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -4px 16px; padding: 8px 4px; background: #fff; border-bottom: 1px solid var(--border);
 }
-/* 答題區上緣有留給「單元列表」鈕的空白，黏住時字不要從那條縫露出來。⚠ 只有翻頁作答時才加——交卷後頁碼列在成績表下面，這塊白色會把成績表的下半截蓋掉（v767 踩到） */
-.ex-pagebar.paging::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 64px; background: #fff; }
+@media (min-width: 700px) { .ex-pagebar { top: calc(-1 * var(--qa-pt, 0px) / 1.2); } }   /* zoom 1.2 之後長度會被放大，量到的空白要除回去 */
 .ex-pg { position: relative; min-width: 44px; height: 44px; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; color: var(--ink); font: 800 16px var(--sans); cursor: pointer; }
 .ex-pg.done { border-color: var(--ok); color: var(--ok); }
 .ex-pg.done::after { content: '✓'; position: absolute; top: -7px; right: -5px; width: 18px; height: 18px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
@@ -3557,6 +3558,7 @@
 .ex-w.miss { outline: 2px dashed #2E7D43; outline-offset: 1px; border-radius: 999px; }
 .ex-w.on.opt { box-shadow: 0 0 0 2px var(--ink-3, #6b6455); }
 /* v763 題目裡的粗體字 */
+.ex-ul { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .ex-key { background: none; color: var(--accent, #8B3120); font-weight: 900; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 /* v763 整句作答的打字題 */
 .ex-spell.long { grid-template-columns: 1fr; gap: 14px; }
