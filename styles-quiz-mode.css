@@ -3828,9 +3828,31 @@
 
 /* ══ 📄 v515 模擬考卷（學生端：整份在同一頁往下捲，像紙本）══════════════ */
 .ex-paper {
-  max-width: 820px; margin: 0 auto; padding: 4px 2px 40px;
+  max-width: 820px; margin: 0 auto; padding: 26px 30px 40px;
   font-family: var(--sans);
+  /* v767 白紙：考卷固定白底深字，不管外面是哪個節慶主題。
+     變數在這裡整組寫回亮色——節慶主題把 --ink／--bg… 翻成深色，不蓋回來，裡面的字就看不到。 */
+  background: #fff; color: #15130E; color-scheme: light; border-radius: 10px;
+  box-shadow: 0 12px 44px rgba(0,0,0,.30), 0 0 0 1px rgba(21,19,14,.08);
+  --ink: #15130E; --ink-2: #5c554a; --ink-3: #6b6455; --ink-soft: #3a372e; --ink-muted: #6b6455;
+  --bg: #F4F0E7; --bg-card: #fff; --bg-paper: #fbf8f1; --border: #DDD6C4;
+  --accent: #8B3120; --ok: #2E7D43; --ok-bg: #f0fdf4; --no: #A8331F; --no-bg: #fef2f2; --moss: #4a5a3e;
 }
+@media (max-width: 620px) { .ex-paper { padding: 16px 14px 32px; border-radius: 8px; } }
+/* v767 翻頁：頁碼列（貼在紙的上緣）、上一頁／下一頁 */
+.ex-pagebar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 -4px 16px; padding: 8px 4px; background: #fff; border-bottom: 1px solid var(--border);
+}
+/* 答題區上緣有留給「單元列表」鈕的空白，黏住時字不要從那條縫露出來 */
+.ex-pagebar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 64px; background: #fff; }
+.ex-pg { position: relative; min-width: 44px; height: 44px; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; color: var(--ink); font: 800 16px var(--sans); cursor: pointer; }
+.ex-pg.done { border-color: var(--ok); color: var(--ok); }
+.ex-pg.done::after { content: '✓'; position: absolute; top: -7px; right: -5px; width: 18px; height: 18px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.ex-pg.miss { border-color: var(--no); color: var(--no); background: var(--no-bg); }
+.ex-pg.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ex-sec { scroll-margin-top: 130px; }   /* 交卷後按頁碼跳到那一區，標題不要被黏住的頁碼列蓋住 */
+.ex-pg-n { margin-left: auto; font-size: 14px; font-weight: 700; color: var(--ink-3); }
+.ex-pgbtn { min-height: 44px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font: 800 17px var(--sans); cursor: pointer; }
+.ex-pgbtn:disabled { opacity: .35; cursor: default; }
 .ex-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
   padding: 18px 22px; margin-bottom: 18px;

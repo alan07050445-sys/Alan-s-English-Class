@@ -7405,6 +7405,7 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
   /* v610 🔁 只重做答錯的選擇題：不重新交卷、不動成績，選了就立刻看對錯與解析 */
   const [redo, setRedo]     = useQM(false);
   const [redoAns, setRedoAns] = useQM({});
+  const [pg, setPg]         = useQM(0);      // v767：現在翻到第幾頁（一頁一個 Section）
   const topRef = React.useRef(null);
 
   /* 存草稿：停手 0.8 秒存一次；離開頁面（切 App／關分頁）當下立刻補存。交卷後不再存。 */
@@ -7433,12 +7434,20 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
   const setFocusBoth = (i) => { focusRef.current = i; setFocus(i); };
 
   /* 作答了幾大題——交卷前提醒用（不強制，紙本也可以空著交） */
+  /* v767：表格／改錯的作答是「陣列裡的陣列」，只填了空字串不算作答（以前 ['',''] 也算） */
+  const filled = (x) => Array.isArray(x) ? x.some(filled) : (x !== undefined && x !== null && String(x).trim() !== '');
   const answered = window.examScore
-    ? window.examScore(item, ans).parts.filter(p => {
-        const v = ans[p.key];
-        return Array.isArray(v) ? v.some(x => x !== undefined && x !== '') : v != null;
-      }).length
+    ? window.examScore(item, ans).parts.filter(p => filled(ans[p.key])).length
     : 0;
+  /* v767 翻頁：一頁一個 Section（空的 Section 不算）。交卷後整份攤開，成績頁一次看完。 */
+  const visIdx = secs.map((s, i) => ((s.parts || []).length ? i : -1)).filter(i => i >= 0);
+  const paged = !sent && visIdx.length > 1;
+  const curPg = Math.min(pg, Math.max(0, visIdx.length - 1));
+  const goPg = (n) => {
+    setPg(Math.max(0, Math.min(visIdx.length - 1, n)));
+    setTimeout(() => { try { topRef.current && topRef.current.scrollIntoView({ block: 'start' }); } catch (e) {} }, 30);
+  };
+  const secUnfilled = (si) => ((secs[si] || {}).parts || []).filter((_, pi) => !filled(ans[si + '_' + pi])).length;
 
   const submit = async () => {
     /* v564：造字／圈字首字尾要靠字表判「剩下的是不是真的字」——交卷前確定字表載好了，
@@ -8431,11 +8440,31 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
         </div>
       )}
 
-      {/* 開場：心情與目標（學校卷子上就有這兩題）*/}
-      {item.examMood && !sent && <ExamCheckin value={mood} onChange={setMood}/>}
+      {/* v767 頁碼列：翻頁時點頁碼跳頁（✓＝這一頁都寫了）；交卷後整份攤開，頁碼改成跳到那一區 */}
+      {visIdx.length > 1 && (
+        <nav className="ex-pagebar" aria-label="頁碼">
+          {visIdx.map((si, k) => {
+            const done = !sent && secUnfilled(si) === 0;
+            const sc = sent && res ? res.bySection[si] : null;
+            const miss = !!(sc && sc.max && sc.got < sc.max);     // 交卷後：這一區有失分的頁碼標紅
+            return (
+              <button key={si} type="button" aria-label={`第 ${k + 1} 頁`} aria-current={paged && k === curPg ? 'page' : undefined}
+                className={'ex-pg' + (paged && k === curPg ? ' on' : '') + (done ? ' done' : '') + (miss ? ' miss' : '')}
+                onClick={() => {
+                  if (paged) goPg(k);
+                  else { const e = document.getElementById('ex-sec-' + si); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+                }}>{k + 1}</button>
+            );
+          })}
+          {paged && <span className="ex-pg-n">第 {curPg + 1} / {visIdx.length} 頁</span>}
+        </nav>
+      )}
 
-      {secs.map((sec, si) => (!(sec.parts || []).length ? null : (   /* v583：沒有任何大題的 Section 不畫標題（以前讀進來的卷子可能留著空殼） */
-        <section className="ex-sec" key={si}>
+      {/* 開場：心情與目標（學校卷子上就有這兩題）；翻頁時放在第一頁 */}
+      {item.examMood && !sent && (!paged || curPg === 0) && <ExamCheckin value={mood} onChange={setMood}/>}
+
+      {secs.map((sec, si) => (!(sec.parts || []).length || (paged && si !== visIdx[curPg]) ? null : (   /* v583：沒有任何大題的 Section 不畫標題（以前讀進來的卷子可能留著空殼） */
+        <section className="ex-sec" key={si} id={'ex-sec-' + si}>
           <div className="ex-sec-h">
             {/* 名字裡已經寫了 (32%) 就不要再顯示一次 */}
             <b>{(sec.name || `Section ${si + 1}`).replace(sec.pct ? /\s*\(\s*\d+\s*%\s*\)\s*$/ : /$^/, '')}</b>
@@ -8452,12 +8481,23 @@ function ExamPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
       <div className="ex-foot">
         {!sent ? (
           <>
-            <button className="ex-submit" onClick={() => {
-              const tot = res ? res.parts.length : (window.examScore ? window.examScore(item, ans).parts.length : 0);
-              if (answered < tot && !confirm(`還有 ${tot - answered} 大題沒作答，確定要交卷嗎？`)) return;
-              submit();
-            }}>交卷</button>
-            <span className="ex-foot-n">交卷之後才會知道分數，中途不會告訴你對不對——跟真的考試一樣。</span>
+            {paged && (
+              <button type="button" className="ex-pgbtn" disabled={curPg === 0} onClick={() => goPg(curPg - 1)}>← 上一頁</button>
+            )}
+            {paged && curPg < visIdx.length - 1 && (
+              <button type="button" className="ex-submit" onClick={() => goPg(curPg + 1)}>下一頁 →</button>
+            )}
+            {(!paged || curPg === visIdx.length - 1) && (
+              <button className="ex-submit" onClick={() => {
+                const tot = res ? res.parts.length : (window.examScore ? window.examScore(item, ans).parts.length : 0);
+                if (answered < tot) {
+                  const pgs = visIdx.map((si, k) => [k + 1, secUnfilled(si)]).filter(x => x[1] > 0).map(x => `第 ${x[0]} 頁 ${x[1]} 大題`).join('、');
+                  if (!confirm(`還有 ${tot - answered} 大題沒作答${paged && pgs ? '（' + pgs + '）' : ''}，確定要交卷嗎？`)) return;
+                }
+                submit();
+              }}>交卷</button>
+            )}
+            <span className="ex-foot-n">交卷之後才會知道分數，中途不會告訴你對不對——跟真的考試一樣。{paged && '上面的頁碼可以隨時跳頁，答案都會留著。'}</span>
           </>
         ) : (
           <>

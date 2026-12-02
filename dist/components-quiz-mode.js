@@ -9027,6 +9027,7 @@ function ExamPlayer({
   /* v610 🔁 只重做答錯的選擇題：不重新交卷、不動成績，選了就立刻看對錯與解析 */
   var [redo, setRedo] = useQM(false);
   var [redoAns, setRedoAns] = useQM({});
+  var [pg, setPg] = useQM(0); // v767：現在翻到第幾頁（一頁一個 Section）
   var topRef = React.useRef(null);
 
   /* 存草稿：停手 0.8 秒存一次；離開頁面（切 App／關分頁）當下立刻補存。交卷後不再存。 */
@@ -9089,10 +9090,24 @@ function ExamPlayer({
   };
 
   /* 作答了幾大題——交卷前提醒用（不強制，紙本也可以空著交） */
-  var answered = window.examScore ? window.examScore(item, ans).parts.filter(p => {
-    var v = ans[p.key];
-    return Array.isArray(v) ? v.some(x => x !== undefined && x !== '') : v != null;
-  }).length : 0;
+  /* v767：表格／改錯的作答是「陣列裡的陣列」，只填了空字串不算作答（以前 ['',''] 也算） */
+  var filled = x => Array.isArray(x) ? x.some(filled) : x !== undefined && x !== null && String(x).trim() !== '';
+  var answered = window.examScore ? window.examScore(item, ans).parts.filter(p => filled(ans[p.key])).length : 0;
+  /* v767 翻頁：一頁一個 Section（空的 Section 不算）。交卷後整份攤開，成績頁一次看完。 */
+  var visIdx = secs.map((s, i) => (s.parts || []).length ? i : -1).filter(i => i >= 0);
+  var paged = !sent && visIdx.length > 1;
+  var curPg = Math.min(pg, Math.max(0, visIdx.length - 1));
+  var goPg = n => {
+    setPg(Math.max(0, Math.min(visIdx.length - 1, n)));
+    setTimeout(() => {
+      try {
+        topRef.current && topRef.current.scrollIntoView({
+          block: 'start'
+        });
+      } catch (e) {}
+    }, 30);
+  };
+  var secUnfilled = si => ((secs[si] || {}).parts || []).filter((_, pi) => !filled(ans[si + '_' + pi])).length;
   var submit = async () => {
     /* v564：造字／圈字首字尾要靠字表判「剩下的是不是真的字」——交卷前確定字表載好了，
        不然會用舊規則（開頭一樣就算）給出不同的分數。最多等 8 秒，載不到就用舊規則。 */
@@ -10204,15 +10219,41 @@ function ExamPlayer({
   }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDCDD \u63A5\u8457\u4E0A\u6B21\u5BEB\u5230\u7684\u5730\u65B9\u7E7C\u7E8C\uFF08\u7B54\u6848\u5DF2\u7D93\u5E6B\u4F60\u5B58\u597D\u4E86\uFF09"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: restartFresh
-  }, "\u5F9E\u982D\u958B\u59CB")), item.examMood && !sent && /*#__PURE__*/React.createElement(ExamCheckin, {
+  }, "\u5F9E\u982D\u958B\u59CB")), visIdx.length > 1 && /*#__PURE__*/React.createElement("nav", {
+    className: "ex-pagebar",
+    "aria-label": "\u9801\u78BC"
+  }, visIdx.map((si, k) => {
+    var done = !sent && secUnfilled(si) === 0;
+    var sc = sent && res ? res.bySection[si] : null;
+    var miss = !!(sc && sc.max && sc.got < sc.max); // 交卷後：這一區有失分的頁碼標紅
+    return /*#__PURE__*/React.createElement("button", {
+      key: si,
+      type: "button",
+      "aria-label": `第 ${k + 1} 頁`,
+      "aria-current": paged && k === curPg ? 'page' : undefined,
+      className: 'ex-pg' + (paged && k === curPg ? ' on' : '') + (done ? ' done' : '') + (miss ? ' miss' : ''),
+      onClick: () => {
+        if (paged) goPg(k);else {
+          var e = document.getElementById('ex-sec-' + si);
+          if (e) e.scrollIntoView({
+            block: 'start',
+            behavior: 'smooth'
+          });
+        }
+      }
+    }, k + 1);
+  }), paged && /*#__PURE__*/React.createElement("span", {
+    className: "ex-pg-n"
+  }, "\u7B2C ", curPg + 1, " / ", visIdx.length, " \u9801")), item.examMood && !sent && (!paged || curPg === 0) && /*#__PURE__*/React.createElement(ExamCheckin, {
     value: mood,
     onChange: setMood
-  }), secs.map((sec, si) => !(sec.parts || []).length ? null :
+  }), secs.map((sec, si) => !(sec.parts || []).length || paged && si !== visIdx[curPg] ? null :
   /*#__PURE__*/
   /* v583：沒有任何大題的 Section 不畫標題（以前讀進來的卷子可能留著空殼） */
   React.createElement("section", {
     className: "ex-sec",
-    key: si
+    key: si,
+    id: 'ex-sec-' + si
   }, /*#__PURE__*/React.createElement("div", {
     className: "ex-sec-h"
   }, /*#__PURE__*/React.createElement("b", null, (sec.name || `Section ${si + 1}`).replace(sec.pct ? /\s*\(\s*\d+\s*%\s*\)\s*$/ : /$^/, '')), sec.pct ? /*#__PURE__*/React.createElement("span", null, "(", sec.pct, "%)") : null), (sec.parts || []).map((pt, pi) => {
@@ -10221,16 +10262,28 @@ function ExamPlayer({
     return renderPart(pt, key, pr);
   }))), /*#__PURE__*/React.createElement("div", {
     className: "ex-foot"
-  }, !sent ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+  }, !sent ? /*#__PURE__*/React.createElement(React.Fragment, null, paged && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "ex-pgbtn",
+    disabled: curPg === 0,
+    onClick: () => goPg(curPg - 1)
+  }, "\u2190 \u4E0A\u4E00\u9801"), paged && curPg < visIdx.length - 1 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "ex-submit",
+    onClick: () => goPg(curPg + 1)
+  }, "\u4E0B\u4E00\u9801 \u2192"), (!paged || curPg === visIdx.length - 1) && /*#__PURE__*/React.createElement("button", {
     className: "ex-submit",
     onClick: () => {
       var tot = res ? res.parts.length : window.examScore ? window.examScore(item, ans).parts.length : 0;
-      if (answered < tot && !confirm(`還有 ${tot - answered} 大題沒作答，確定要交卷嗎？`)) return;
+      if (answered < tot) {
+        var pgs = visIdx.map((si, k) => [k + 1, secUnfilled(si)]).filter(x => x[1] > 0).map(x => `第 ${x[0]} 頁 ${x[1]} 大題`).join('、');
+        if (!confirm(`還有 ${tot - answered} 大題沒作答${paged && pgs ? '（' + pgs + '）' : ''}，確定要交卷嗎？`)) return;
+      }
       submit();
     }
   }, "\u4EA4\u5377"), /*#__PURE__*/React.createElement("span", {
     className: "ex-foot-n"
-  }, "\u4EA4\u5377\u4E4B\u5F8C\u624D\u6703\u77E5\u9053\u5206\u6578\uFF0C\u4E2D\u9014\u4E0D\u6703\u544A\u8A34\u4F60\u5C0D\u4E0D\u5C0D\u2014\u2014\u8DDF\u771F\u7684\u8003\u8A66\u4E00\u6A23\u3002")) : /*#__PURE__*/React.createElement(React.Fragment, null, onNextTask && /*#__PURE__*/React.createElement("button", {
+  }, "\u4EA4\u5377\u4E4B\u5F8C\u624D\u6703\u77E5\u9053\u5206\u6578\uFF0C\u4E2D\u9014\u4E0D\u6703\u544A\u8A34\u4F60\u5C0D\u4E0D\u5C0D\u2014\u2014\u8DDF\u771F\u7684\u8003\u8A66\u4E00\u6A23\u3002", paged && '上面的頁碼可以隨時跳頁，答案都會留著。')) : /*#__PURE__*/React.createElement(React.Fragment, null, onNextTask && /*#__PURE__*/React.createElement("button", {
     className: "ex-submit",
     onClick: onNextTask
   }, "\u4E0B\u4E00\u500B\u7DF4\u7FD2 \u2192"), /*#__PURE__*/React.createElement("button", {

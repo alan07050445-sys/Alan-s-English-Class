@@ -170,7 +170,7 @@ ok('⭐⭐ 題目與預設目標只寫一份（EXAM_CHECKIN）：開場區與 ch
       舊的那一份寫死的英文清單不可以還留在畫面檔裡。 */
    const def = (qm.match(/function ExamCheckin\(/g) || []).length;
    return def === 1
-     && /item\.examMood && !sent && <ExamCheckin value=\{mood\} onChange=\{setMood\}\/>/.test(qm)
+     && /item\.examMood && !sent && \(!paged \|\| curPg === 0\) && <ExamCheckin value=\{mood\} onChange=\{setMood\}\/>/.test(qm)
      && /<ExamCheckin goals=\{pt\.goals\}/.test(qm)
      && !/'Read every question carefully\.', 'Take my time/.test(qm); })());
 ok('⭐ 側欄的題數與交卷寫的 doneCount 要用同一條判斷——'

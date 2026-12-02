@@ -1113,9 +1113,6 @@ html.fest-hw .sf-score-card,
 html.fest-hw .essay-prompt-card,
 html.fest-hw .essay-score-card,
 html.fest-hw .essay-detail-section,
-html.fest-hw .ex-bw,
-html.fest-hw .ex-af-p,
-html.fest-hw .ex-head,
 html.fest-hw .rs-step,
 html.fest-hw .rs-mini,
 html.fest-hw .rs-chip,
@@ -1200,18 +1197,6 @@ html.fest-hw .essay-prompt-card { background: rgba(255,255,255,.07); border-colo
 html.fest-hw .essay-score-card { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
 html.fest-hw .essay-teacher-comment { background: rgba(179,164,255,.16); border-color: rgba(179,164,255,.34); color: #C3B5FF; }
 html.fest-hw .essay-version.better { background: rgba(179,164,255,.16); border-color: rgba(179,164,255,.34); }
-html.fest-hw .ex-af-p { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-hw .ex-blank.focus { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); }
-html.fest-hw .ex-bw { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-hw .ex-face.on { background: rgba(255,142,120,.16); border-color: rgba(255,142,120,.36); }
-html.fest-hw .ex-head { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-hw .ex-manual { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); color: #FFD27A; }
-html.fest-hw .ex-partnote { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); color: #FFD27A; }
-html.fest-hw .ex-read { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-hw .ex-result { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-hw .ex-w.on.bad { background: rgba(255,142,120,.16); border-color: rgba(255,142,120,.36); }
-html.fest-hw .ex-w.on.ok { background: rgba(95,217,143,.16); border-color: rgba(95,217,143,.34); }
-html.fest-hw .ex-w:hover:not(:disabled) { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); }
 html.fest-hw .fc-answer-row.correct { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
 html.fest-hw .fc-answer-row.wrong { background: rgba(255,142,120,.16); border-color: rgba(255,142,120,.36); }
 html.fest-hw .fc-card-star.on { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); }
@@ -1517,15 +1502,12 @@ html.fest-hw .grade-selector-inner .fest-day-wrap { margin: 18px 0 30px; }
      而下面「老師後台刻意不進夜色」會把那一塊還原成白底
      → 這幾條深色規則疊上去就是白底白字（跟 Alan 圖2 的日期同一種病）。
      ⭐ 規則：`html.fest-hw` 不可以指名只有老師看得到的 class。 */
-html.fest-hw .ex-marked { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); }
 /* v532 小助手：夜色版用南瓜橘，紫色在紫底上看不出來 */
 html.fest-hw .ask-fab {
   background: linear-gradient(135deg, #E8700F, #C85A08);
   box-shadow: 0 14px 30px -10px rgba(217,97,12,.7), 0 2px 6px rgba(0,0,0,.3);
 }
 html.fest-hw .ask-fab:hover { box-shadow: 0 20px 38px -10px rgba(217,97,12,.8); }
-html.fest-hw .ex-story-box { border-color: rgba(255,255,255,.16); }
-html.fest-hw .ex-story-row textarea { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); color: #F0EAFF; }
 
 /* ══ v545 🔦 學生端「淺色漸層底」——自動產生那一批掃不到的 ══════════
    Alan 圖1：「先複習單字卡」整個標題看不見。
@@ -1617,8 +1599,6 @@ html.fest-hw .tt-group-name:focus-visible { background: rgba(255,255,255,.08); c
 
 /* v563：萬聖節把 .ex-af-p 的底色蓋成半透明白，而且優先權比「選中」高——選了也看不出來 */
 html.fest-hw .ex-af-p.on { background: var(--hw-pump, #F57C1F); border-color: var(--hw-pump, #F57C1F); color: #fff; }
-html.fest-hw .ex-af-det { color: #8fe3a4; }
-html.fest-hw .ex-af-det.warn { color: #ffcf7a; }
 
 /* 🔴 v601（Alan 截圖：一鍵出單字的「校稿」整個看不到字）：老師的彈窗（.modal）**不進夜色**。
    以前（v563／v566）把 .modal 的底翻成深紫、輸入框翻成淺字——但它外面的 .modal-backdrop 把顏色變數還原成「平常的亮色」，
@@ -1680,7 +1660,3 @@ html.fest-hw .cloze-footer { background: #1E1233; box-shadow: 0 -10px 22px -14px
 html.fest-hw .fc-test-choice.selected { border-color: #FFD27A; box-shadow: 0 0 0 2px #FFD27A; background: rgba(255,210,122,.24); color: #FFF3D6; font-weight: 800; }
 
 /* v763: 考卷交卷後「答對／答錯」的字——亮色版的深綠深紅在深底上看不到 */
-html.fest-hw .ex-q li.ok .ex-qt, html.fest-hw .ex-opt.ans, html.fest-hw .ex-opt.ans i, html.fest-hw .ex-cl li.ok, html.fest-hw .ex-spell li.ok, html.fest-hw .ex-spell li.ok .ex-spin, html.fest-hw .ex-fix { color: #8FE3B0; }
-html.fest-hw .ex-q li.bad .ex-qt, html.fest-hw .ex-cl li.bad, html.fest-hw .ex-why li { color: #FFA797; }
-html.fest-hw .ex-w.miss { outline-color: #8FE3B0; }
-html.fest-hw .ex-grid-key { color: #8FE3B0; }

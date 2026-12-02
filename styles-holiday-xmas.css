@@ -899,9 +899,6 @@ html.fest-xmas .sf-score-card,
 html.fest-xmas .essay-prompt-card,
 html.fest-xmas .essay-score-card,
 html.fest-xmas .essay-detail-section,
-html.fest-xmas .ex-bw,
-html.fest-xmas .ex-af-p,
-html.fest-xmas .ex-head,
 html.fest-xmas .rs-step,
 html.fest-xmas .rs-mini,
 html.fest-xmas .rs-chip,
@@ -963,18 +960,6 @@ html.fest-xmas .essay-prompt-card { background: rgba(255,255,255,.07); border-co
 html.fest-xmas .essay-score-card { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
 html.fest-xmas .essay-teacher-comment { background: rgba(179,164,255,.16); border-color: rgba(179,164,255,.34); color: #C3B5FF; }
 html.fest-xmas .essay-version.better { background: rgba(179,164,255,.16); border-color: rgba(179,164,255,.34); }
-html.fest-xmas .ex-af-p { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-xmas .ex-blank.focus { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); }
-html.fest-xmas .ex-bw { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-xmas .ex-face.on { background: rgba(255,142,120,.16); border-color: rgba(255,142,120,.36); }
-html.fest-xmas .ex-head { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-xmas .ex-manual { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); color: #FFD27A; }
-html.fest-xmas .ex-partnote { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); color: #FFD27A; }
-html.fest-xmas .ex-read { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-xmas .ex-result { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
-html.fest-xmas .ex-w.on.bad { background: rgba(255,142,120,.16); border-color: rgba(255,142,120,.36); }
-html.fest-xmas .ex-w.on.ok { background: rgba(95,217,143,.16); border-color: rgba(95,217,143,.34); }
-html.fest-xmas .ex-w:hover:not(:disabled) { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); }
 html.fest-xmas .fc-answer-row.correct { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.15); }
 html.fest-xmas .fc-answer-row.wrong { background: rgba(255,142,120,.16); border-color: rgba(255,142,120,.36); }
 html.fest-xmas .fc-card-star.on { background: rgba(255,201,92,.15); border-color: rgba(255,201,92,.34); }
@@ -1231,15 +1216,12 @@ html.fest-xmas .grade-selector-inner .fest-day-wrap { margin: 18px 0 30px; }
   html.fest-xmas .grade-selector-inner .fest-day-wrap { margin: 14px 0 22px; }
 }
 
-html.fest-xmas .ex-marked { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); }
 
 html.fest-xmas .ask-fab {
   background: linear-gradient(135deg, #D6453B, #B52F27);
   box-shadow: 0 14px 30px -10px rgba(201,140,30,.7), 0 2px 6px rgba(0,0,0,.3);
 }
 html.fest-xmas .ask-fab:hover { box-shadow: 0 20px 38px -10px rgba(201,140,30,.8); }
-html.fest-xmas .ex-story-box { border-color: rgba(255,255,255,.16); }
-html.fest-xmas .ex-story-row textarea { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); color: #ECF2FF; }
 
 html.fest-xmas .qm-fcb {
   background: linear-gradient(115deg, rgba(255,201,92,.16) 0%, rgba(246,190,79,.14) 100%);
@@ -1290,8 +1272,6 @@ html.fest-xmas .tt-group-name:hover,
 html.fest-xmas .tt-group-name:focus-visible { background: rgba(255,255,255,.08); color: #F2F6FF; }
 
 html.fest-xmas .ex-af-p.on { background: var(--x-pop, #F6BE4F); border-color: var(--x-pop, #F6BE4F); color: #122044; }
-html.fest-xmas .ex-af-det { color: #8fe3a4; }
-html.fest-xmas .ex-af-det.warn { color: #ffcf7a; }
 
 html.fest-xmas .qm-blocks .qm-block[data-cat="vocab"] { --cat-c: #A796FF; --cat-t: #B3A4FF; }
 html.fest-xmas .qm-blocks .qm-block[data-cat="grammar"] { --cat-c: #FF86A8; --cat-t: #FF93B2; }
@@ -1815,7 +1795,3 @@ html.fest-xmas .cloze-footer { background: #132143; box-shadow: 0 -10px 22px -14
 html.fest-xmas .fc-test-choice.selected { border-color: #FFD27A; box-shadow: 0 0 0 2px #FFD27A; background: rgba(255,210,122,.24); color: #FFF3D6; font-weight: 800; }
 
 /* v763: 考卷交卷後「答對／答錯」的字——亮色版的深綠深紅在深底上看不到 */
-html.fest-xmas .ex-q li.ok .ex-qt, html.fest-xmas .ex-opt.ans, html.fest-xmas .ex-opt.ans i, html.fest-xmas .ex-cl li.ok, html.fest-xmas .ex-spell li.ok, html.fest-xmas .ex-spell li.ok .ex-spin, html.fest-xmas .ex-fix { color: #8FE3B0; }
-html.fest-xmas .ex-q li.bad .ex-qt, html.fest-xmas .ex-cl li.bad, html.fest-xmas .ex-why li { color: #FFA797; }
-html.fest-xmas .ex-w.miss { outline-color: #8FE3B0; }
-html.fest-xmas .ex-grid-key { color: #8FE3B0; }
