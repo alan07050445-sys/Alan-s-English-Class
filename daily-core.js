@@ -383,7 +383,7 @@
   const SECTION_TITLE = { vocab: '單字複習', vocabTest: '單字測驗', grammar: '文法練習', other: '今日練習', mistake: '個人錯題', flashcard: '新單字卡' };
   const estimateMinutes = (nQuestions, nFlashTerms) => Math.max(1, Math.round(nQuestions * 0.9 + (nFlashTerms ? Math.max(1, nFlashTerms / 5) : 0)));
 
-  function buildDailySession({ seedKey, assignments, skillProgress, mistakes, questionPool, currentWeek, today, recentQuestionIds, count, quotas, flashcardsToLearn, round }) {
+  function buildDailySession({ weekId, seedKey, assignments, skillProgress, mistakes, questionPool, currentWeek, today, recentQuestionIds, count, quotas, flashcardsToLearn, round }) {
     const n = Math.max(1, int0(count) || 9);
     const date = toDayKey(today == null ? Date.now() : today);
     const rd = Math.max(1, int0(round) || 1);
@@ -405,7 +405,7 @@
       if (c) sections.push({ key: k, title: k === 'vocab' && flash.length ? SECTION_TITLE.vocabTest : SECTION_TITLE[k], count: c, kind: 'questions' });
     });
     return {
-      version: 1, round: rd, date, seed, questionIds: items.map(i => i.questionId), items, sections, flashcards: flash,
+      version: 1, weekId: weekId || '', round: rd, date, seed, questionIds: items.map(i => i.questionId), items, sections, flashcards: flash,
       currentIndex: 0, results: {}, completed: false, completedAt: null,
       estimatedMinutes: estimateMinutes(items.length, flash.reduce((a, f) => a + f.terms.length, 0)),
     };

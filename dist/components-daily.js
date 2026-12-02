@@ -193,7 +193,7 @@ function DailyPlayer({
       className: "dl-panel dl-done"
     }, /*#__PURE__*/React.createElement("div", {
       className: "dl-big"
-    }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("h2", null, (session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！'), /*#__PURE__*/React.createElement("div", {
+    }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("h2", null, (session.round || 1) >= 90 ? '綜合複習完成！' : (session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！'), /*#__PURE__*/React.createElement("div", {
       className: "dl-score"
     }, /*#__PURE__*/React.createElement("b", null, sum.correct), " / ", sum.total, " \u984C\u7B54\u5C0D"), (session.round || 1) === 1 && !isTeacher && /*#__PURE__*/React.createElement("div", {
       className: "dl-reward"
@@ -201,11 +201,11 @@ function DailyPlayer({
       className: "dl-reward dl-note"
     }, "\uFF08\u8001\u5E2B\u9810\u89BD\uFF1A\u4E0D\u6703\u9EDE\u4EAE\u7C3D\u5230\u3001\u4E5F\u4E0D\u5BEB\u96F2\u7AEF\uFF09"), (session.round || 1) > 1 && /*#__PURE__*/React.createElement("div", {
       className: "dl-reward dl-note"
-    }, "\u9019\u4E00\u8F2A\u662F\u984D\u5916\u7DF4\u7FD2\uFF0C\u4E0D\u6703\u518D\u9818\u661F\u661F\uFF1B\u4F60\u7684\u719F\u7DF4\u5EA6\u7167\u6A23\u66F4\u65B0\u3002"), sum.tomorrowReviewCount > 0 && /*#__PURE__*/React.createElement("div", {
+    }, (session.round || 1) >= 90 ? '這是複習以前幾週的字，不會領星星；你的熟練度照樣更新。' : '這一輪是額外練習，不會再領星星；你的熟練度照樣更新。'), sum.tomorrowReviewCount > 0 && /*#__PURE__*/React.createElement("div", {
       className: "dl-tmr"
     }, "\u660E\u5929\u6703\u518D\u8907\u7FD2 ", sum.tomorrowReviewCount, " \u500B\u9084\u4E0D\u592A\u719F\u7684\u5B57\u3002"), /*#__PURE__*/React.createElement("div", {
       className: "dl-acts"
-    }, /*#__PURE__*/React.createElement("button", {
+    }, (session.round || 1) < 90 && /*#__PURE__*/React.createElement("button", {
       className: "dl-btn primary",
       onClick: () => onClose('again')
     }, "\u518D\u7DF4\u4E00\u8F2A\uFF08\u4E0D\u6703\u518D\u9818\u661F\u661F\uFF09"), /*#__PURE__*/React.createElement("button", {
@@ -244,7 +244,7 @@ function DailyPlayer({
     className: "dl-panel"
   }, /*#__PURE__*/React.createElement("div", {
     className: "dl-top"
-  }, /*#__PURE__*/React.createElement("span", null, (session.round || 1) > 1 ? `再練一輪・` : '', "\u7B2C ", /*#__PURE__*/React.createElement("b", null, idx + 1), " / ", total, " \u984C"), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", null, (session.round || 1) >= 90 ? '綜合複習・' : (session.round || 1) > 1 ? `再練一輪・` : '', "\u7B2C ", /*#__PURE__*/React.createElement("b", null, idx + 1), " / ", total, " \u984C"), /*#__PURE__*/React.createElement("span", {
     className: "dl-tag"
   }, DL_REASON[cur.reason] || '練習'), /*#__PURE__*/React.createElement("button", {
     className: "dl-x",
@@ -358,6 +358,7 @@ function DailyLobby({
   var [open, setOpen] = useDl(false);
   var [showAll, setShowAll] = useDl(false);
   var [round, setRound] = useDl(1);
+  var [mixOpen, setMixOpen] = useDl(false);
   var today = useDlM(() => DC.dayKey(Date.now()), []);
   var flush = () => {
     if (!live || !window.firebase || !user) return;
@@ -398,16 +399,32 @@ function DailyLobby({
     DS.saveLocal(uid, m);
   }, [cloudDaily]);
   var active = !!(ready && (isTeacher || cloudDaily !== undefined));
+  /* ⚠ 範圍（Alan 2026-12-02 決定）：「今天的練習」只用「正在看的這一週」的內容，不混其他週。
+     舊週的到期單字另外放在「🔁 綜合複習」。 */
   var info = useDlM(() => {
     if (!ready) return null;
     var pool = DP.buildQuestionPool({
+      weeks,
+      weekOrder,
+      currentWeekId: weekId,
+      maxWeeks: 1
+    });
+    var poolAll = DP.buildQuestionPool({
       weeks,
       weekOrder,
       currentWeekId: weekId
     });
     return {
       pool,
+      poolAll,
+      ids: new Set(pool.map(q => q.skillId)),
       groups: DP.flashcardGroups({
+        weeks,
+        weekOrder,
+        currentWeekId: weekId,
+        maxWeeks: 1
+      }),
+      groupsAll: DP.flashcardGroups({
         weeks,
         weekOrder,
         currentWeekId: weekId
@@ -418,27 +435,56 @@ function DailyLobby({
       })
     };
   }, [ready, weeks, weekOrder, weekId]);
+  var pick = (skills, keep) => {
+    var o = {};
+    Object.keys(skills).forEach(id => {
+      if (keep(id)) o[id] = skills[id];
+    });
+    return o;
+  };
   var built = useDlM(() => {
     if (!active || !info || !info.pool.length) return null;
+    var d = daily;
+    /* 同一天只有一份第 1 輪。如果它是別的週開的：還沒答過就換成這一週；已經答過就先不換（不把人家做到一半的弄丟） */
+    var ex = round === 1 ? DS.getSession(d, today, 1) : null;
+    if (ex && ex.weekId && ex.weekId !== weekId) {
+      if (Object.keys(ex.results || {}).length) return {
+        mismatch: true,
+        session: ex,
+        daily: d,
+        created: false
+      };
+      var ss = {
+        ...d.sessions
+      };
+      delete ss[today];
+      d = {
+        ...d,
+        sessions: ss
+      };
+    }
     var assignments = DP.homeworkAssignments({
       weeks,
       weekOrder,
       currentWeekId: weekId,
-      qmProg: qmProg || {}
+      qmProg: qmProg || {},
+      maxWeeks: 1
     });
     var mistakes = DP.mistakeSkills({
       progressItems: progressItems || {},
       pool: info.pool
     });
+    var sk = pick(d.skills, id => info.ids.has(id)); // 只拿這一週的知識點來排（其他週的熟練紀錄照樣留著，只是今天不排）
     var flash = round === 1 ? DC.selectFlashcardsToLearn({
       flashcards: info.groups,
-      skillProgress: daily.skills,
-      flashcardProgress: daily.fc,
+      skillProgress: sk,
+      flashcardProgress: d.fc,
       limit: 5
     }) : [];
-    return DS.ensureSession(daily, {
+    return DS.ensureSession(d, {
+      weekId,
       seedKey: uid,
-      skillProgress: daily.skills,
+      skillProgress: sk,
       mistakes,
       questionPool: info.pool,
       currentWeek: info.currentWeek,
@@ -447,10 +493,38 @@ function DailyLobby({
       count: 9,
       flashcardsToLearn: flash
     }, round);
-  }, [active, info, daily, qmProg, progressItems, round, today]);
+  }, [active, info, daily, qmProg, progressItems, round, today, weekId]);
   useDlE(() => {
     if (built && built.created) update(() => built.daily);
-  }, [built && built.created, round, today]);
+  }, [built && built.created, round, today, weekId]);
+
+  /* 🔁 綜合複習：只出「其他週」已經到期的單字（今天的練習不會出現的那些）。不領星星、不影響簽到。 */
+  var MIX = 90;
+  var mixIds = useDlM(() => {
+    if (!info) return [];
+    var endT = DC.endOfDay(Date.now());
+    var all = new Set(info.poolAll.map(q => q.skillId));
+    return Object.keys(daily.skills).filter(id => !info.ids.has(id) && all.has(id) && DC.normalizeSkill(daily.skills[id], id).nextReviewAt && DC.normalizeSkill(daily.skills[id], id).nextReviewAt <= endT);
+  }, [info, daily]);
+  var mixBuilt = useDlM(() => {
+    if (!mixOpen || !info) return null;
+    var sk = pick(daily.skills, id => !info.ids.has(id));
+    return DS.ensureSession(daily, {
+      weekId: '',
+      seedKey: uid + '|mix',
+      skillProgress: sk,
+      mistakes: [],
+      questionPool: info.poolAll.filter(q => !info.ids.has(q.skillId)),
+      currentWeek: [],
+      assignments: [],
+      today,
+      count: 9,
+      flashcardsToLearn: []
+    }, MIX);
+  }, [mixOpen, info, daily, today]);
+  useDlE(() => {
+    if (mixBuilt && mixBuilt.created) update(() => mixBuilt.daily);
+  }, [mixBuilt && mixBuilt.created]);
 
   /* 完成第 1 輪 → 點亮簽到（同一天只會寫一次；老師預覽不寫）。回傳給完成畫面顯示 */
   var onFinish = async session => {
@@ -513,13 +587,15 @@ function DailyLobby({
     }
   };
   var s = built && built.session;
-  if (!built || !s || !s.questionIds.length && !(s.flashcards || []).length) return /*#__PURE__*/React.createElement(React.Fragment, null, children);
+  if (!built || built.mismatch || !s || !s.questionIds.length && !(s.flashcards || []).length) return /*#__PURE__*/React.createElement(React.Fragment, null, children);
   var sess = DS.getSession(daily, today, round) || s;
   var ans = Object.keys(sess.results || {}).length;
   var r1 = DS.getSession(daily, today, 1);
   var finished = !!sess.completed;
   var todayDone = !!(r1 && r1.completed);
   var sections = (s.sections || []).map(x => x.kind === 'flashcard' ? `看 ${x.count} 個新單字` : `${x.title} ${x.count} 題`).join('・');
+  var mixSess = mixOpen && mixBuilt ? DS.getSession(daily, today, MIX) || mixBuilt.session : null;
+  var playing = mixSess || sess;
   return /*#__PURE__*/React.createElement("div", {
     className: "dl-lobby"
   }, /*#__PURE__*/React.createElement("div", {
@@ -532,26 +608,36 @@ function DailyLobby({
     className: "dl-card-s"
   }, "\u7D04 ", s.estimatedMinutes, " \u5206\u9418\u30FB\u5171 ", s.questionIds.length, " \u984C", round > 1 ? `（第 ${round} 輪）` : '', sections ? `　${sections}` : '')), /*#__PURE__*/React.createElement("button", {
     className: "dl-start",
-    onClick: () => setOpen(true)
+    onClick: () => {
+      setMixOpen(false);
+      setOpen(true);
+    }
   }, finished ? round > 1 ? '看結果' : '看今天的結果' : ans ? `繼續今天的練習（${ans}/${s.questionIds.length}）` : '開始今天的練習'), todayDone && /*#__PURE__*/React.createElement("button", {
     className: "dl-more",
     onClick: () => {
+      setMixOpen(false);
       setRound(nextRound());
       setOpen(true);
     }
-  }, "\u518D\u7DF4\u4E00\u8F2A")), /*#__PURE__*/React.createElement("button", {
+  }, "\u518D\u7DF4\u4E00\u8F2A")), mixIds.length > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "dl-mix",
+    onClick: () => {
+      setMixOpen(true);
+      setOpen(true);
+    }
+  }, "\uD83D\uDD01 \u7D9C\u5408\u8907\u7FD2\uFF1A\u4E4B\u524D\u5E7E\u9031\u6709 ", mixIds.length, " \u500B\u5B57\u8A72\u8907\u7FD2\u4E86"), /*#__PURE__*/React.createElement("button", {
     className: "dl-toggle",
     onClick: () => setShowAll(v => !v)
   }, showAll ? '收起 ▴' : '查看全部老師指定任務 ▾'), showAll && /*#__PURE__*/React.createElement("div", {
     className: "dl-all"
-  }, children), open && ReactDOM.createPortal(
+  }, children), open && playing && ReactDOM.createPortal(
   /*#__PURE__*/
   /* ⚠ 放到 body：大廳裡的層疊順序比頂端列低，不搬出去頂端列會蓋在作答畫面上 */
   React.createElement(DailyPlayer, {
-    key: 'r' + round,
-    session: sess,
-    pool: info.pool,
-    groups: info.groups,
+    key: (mixSess ? 'm' : 'r') + round,
+    session: playing,
+    pool: mixSess ? info.poolAll : info.pool,
+    groups: info.groupsAll,
     weeks: weeks,
     daily: daily,
     onUpdate: update,
@@ -560,6 +646,7 @@ function DailyLobby({
     onFinish: onFinish,
     onClose: act => {
       setOpen(false);
+      setMixOpen(false);
       if (act === 'again') {
         setRound(nextRound());
         setTimeout(() => setOpen(true), 60);

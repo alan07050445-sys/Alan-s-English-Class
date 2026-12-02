@@ -36,7 +36,7 @@
       results[id] = { r: r.result === 'correct' ? 1 : 0, h: r.usedHint ? 1 : 0, rb: r.reviewedBeforeAnswer ? 1 : 0, a: r.attemptCount || 1, at: r.at || 0, ...(r.studentAnswer ? { sa: r.studentAnswer } : {}) };
     });
     return {
-      d: s.date, rd: s.round || 1, sd: s.seed, done: s.completed ? 1 : 0, doneAt: s.completedAt || 0, m: s.estimatedMinutes || 0,
+      d: s.date, wk: s.weekId || '', rd: s.round || 1, sd: s.seed, done: s.completed ? 1 : 0, doneAt: s.completedAt || 0, m: s.estimatedMinutes || 0,
       i: (s.items || []).map(it => ({ q: it.questionId, s: it.skillId, l: it.difficultyLevel, t: it.targetLevel, k: it.section, rs: it.reason, n: it.need })),
       sec: (s.sections || []).map(x => ({ k: x.key, t: x.title, c: x.count, kd: x.kind })),
       fl: (s.flashcards || []).map(f => ({ id: f.flashcardId, ti: f.title || '', tm: f.terms })),
@@ -51,7 +51,7 @@
       results[id] = { result: r.r ? 'correct' : 'wrong', usedHint: !!r.h, reviewedBeforeAnswer: !!r.rb, attemptCount: r.a || 1, studentAnswer: r.sa, skillId: it ? it.skillId : '', difficultyLevel: it ? it.difficultyLevel : 2, at: r.at || 0 };
     });
     const ids = items.map(i => i.questionId); const next = ids.findIndex(id => !results[id]);
-    return { version: 1, round: c.rd || 1, date: c.d, seed: c.sd, questionIds: ids, items,
+    return { version: 1, weekId: c.wk || '', round: c.rd || 1, date: c.d, seed: c.sd, questionIds: ids, items,
       sections: (c.sec || []).map(x => ({ key: x.k, title: x.t, count: x.c, kind: x.kd })),
       flashcards: (c.fl || []).map(f => ({ flashcardId: f.id, title: f.ti, terms: f.tm })),
       currentIndex: next < 0 ? ids.length : next, results, completed: !!c.done, completedAt: c.doneAt || null, estimatedMinutes: c.m || 0 };
@@ -170,7 +170,7 @@
       const v = o[k];
       if (v && v.__delete) r[k] = FieldValue.delete();
       /* ⚠ set(merge) 會把巢狀欄位「合併」：摘要要把雲端舊的完整題目／答案欄位明確刪掉，不然文件還是一樣大 */
-      else if (v && v.sum === 1) { r[k] = { ...v }; ['i', 'r', 'sec', 'fl', 'sd', 'm'].forEach(f => { r[k][f] = FieldValue.delete(); }); }
+      else if (v && v.sum === 1) { r[k] = { ...v }; ['i', 'r', 'sec', 'fl', 'sd', 'm', 'wk'].forEach(f => { r[k][f] = FieldValue.delete(); }); }
       else r[k] = v;
     }); return r; };
     await db.collection('progress').doc(uid).set({ daily: { v: 1, skills: patch.skills, sessions: clean(patch.sessions), fc: patch.fc } }, { merge: true });

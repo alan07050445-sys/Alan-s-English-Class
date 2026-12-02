@@ -100,16 +100,16 @@ function DailyPlayer({ session, pool, groups, weeks, daily, onUpdate, onClose, o
     return (
       <div className="dl-ov"><div className="dl-panel dl-done">
         <div className="dl-big">🎉</div>
-        <h2>{(session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！'}</h2>
+        <h2>{(session.round || 1) >= 90 ? '綜合複習完成！' : ((session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！')}</h2>
         <div className="dl-score"><b>{sum.correct}</b> / {sum.total} 題答對</div>
         {(session.round || 1) === 1 && !isTeacher && (
           <div className="dl-reward">{finishInfo && finishInfo.lit ? '⭐ 今天已點亮，簽到星星已經幫你記下來了！' : (finishInfo && finishInfo.alreadyLit ? '✅ 今天已經點亮了' : '正在記錄…')}</div>
         )}
         {(session.round || 1) === 1 && isTeacher && <div className="dl-reward dl-note">（老師預覽：不會點亮簽到、也不寫雲端）</div>}
-        {(session.round || 1) > 1 && <div className="dl-reward dl-note">這一輪是額外練習，不會再領星星；你的熟練度照樣更新。</div>}
+        {(session.round || 1) > 1 && <div className="dl-reward dl-note">{(session.round || 1) >= 90 ? '這是複習以前幾週的字，不會領星星；你的熟練度照樣更新。' : '這一輪是額外練習，不會再領星星；你的熟練度照樣更新。'}</div>}
         {sum.tomorrowReviewCount > 0 && <div className="dl-tmr">明天會再複習 {sum.tomorrowReviewCount} 個還不太熟的字。</div>}
         <div className="dl-acts">
-          <button className="dl-btn primary" onClick={() => onClose('again')}>再練一輪（不會再領星星）</button>
+          {(session.round || 1) < 90 && <button className="dl-btn primary" onClick={() => onClose('again')}>再練一輪（不會再領星星）</button>}
           <button className="dl-btn" onClick={() => onClose()}>回大廳</button>
         </div>
       </div></div>
@@ -130,7 +130,7 @@ function DailyPlayer({ session, pool, groups, weeks, daily, onUpdate, onClose, o
   return (
     <div className="dl-ov"><div className="dl-panel">
       <div className="dl-top">
-        <span>{(session.round || 1) > 1 ? `再練一輪・` : ''}第 <b>{idx + 1}</b> / {total} 題</span>
+        <span>{(session.round || 1) >= 90 ? '綜合複習・' : ((session.round || 1) > 1 ? `再練一輪・` : '')}第 <b>{idx + 1}</b> / {total} 題</span>
         <span className="dl-tag">{DL_REASON[cur.reason] || '練習'}</span>
         <button className="dl-x" onClick={onClose}>離開（進度會存）</button>
       </div>
@@ -184,6 +184,7 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
   const [open, setOpen] = useDl(false);
   const [showAll, setShowAll] = useDl(false);
   const [round, setRound] = useDl(1);
+  const [mixOpen, setMixOpen] = useDl(false);
   const today = useDlM(() => DC.dayKey(Date.now()), []);
 
   const flush = () => {
@@ -207,19 +208,46 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
   }, [cloudDaily]);
 
   const active = !!(ready && (isTeacher || cloudDaily !== undefined));
+  /* ⚠ 範圍（Alan 2026-12-02 決定）：「今天的練習」只用「正在看的這一週」的內容，不混其他週。
+     舊週的到期單字另外放在「🔁 綜合複習」。 */
   const info = useDlM(() => {
     if (!ready) return null;
-    const pool = DP.buildQuestionPool({ weeks, weekOrder, currentWeekId: weekId });
-    return { pool, groups: DP.flashcardGroups({ weeks, weekOrder, currentWeekId: weekId }), currentWeek: DP.currentWeekSkills({ weeks, weekId }) };
+    const pool = DP.buildQuestionPool({ weeks, weekOrder, currentWeekId: weekId, maxWeeks: 1 });
+    const poolAll = DP.buildQuestionPool({ weeks, weekOrder, currentWeekId: weekId });
+    return { pool, poolAll, ids: new Set(pool.map(q => q.skillId)), groups: DP.flashcardGroups({ weeks, weekOrder, currentWeekId: weekId, maxWeeks: 1 }),
+      groupsAll: DP.flashcardGroups({ weeks, weekOrder, currentWeekId: weekId }), currentWeek: DP.currentWeekSkills({ weeks, weekId }) };
   }, [ready, weeks, weekOrder, weekId]);
+  const pick = (skills, keep) => { const o = {}; Object.keys(skills).forEach(id => { if (keep(id)) o[id] = skills[id]; }); return o; };
   const built = useDlM(() => {
     if (!active || !info || !info.pool.length) return null;
-    const assignments = DP.homeworkAssignments({ weeks, weekOrder, currentWeekId: weekId, qmProg: qmProg || {} });
+    let d = daily;
+    /* 同一天只有一份第 1 輪。如果它是別的週開的：還沒答過就換成這一週；已經答過就先不換（不把人家做到一半的弄丟） */
+    const ex = round === 1 ? DS.getSession(d, today, 1) : null;
+    if (ex && ex.weekId && ex.weekId !== weekId) {
+      if (Object.keys(ex.results || {}).length) return { mismatch: true, session: ex, daily: d, created: false };
+      const ss = { ...d.sessions }; delete ss[today]; d = { ...d, sessions: ss };
+    }
+    const assignments = DP.homeworkAssignments({ weeks, weekOrder, currentWeekId: weekId, qmProg: qmProg || {}, maxWeeks: 1 });
     const mistakes = DP.mistakeSkills({ progressItems: progressItems || {}, pool: info.pool });
-    const flash = round === 1 ? DC.selectFlashcardsToLearn({ flashcards: info.groups, skillProgress: daily.skills, flashcardProgress: daily.fc, limit: 5 }) : [];
-    return DS.ensureSession(daily, { seedKey: uid, skillProgress: daily.skills, mistakes, questionPool: info.pool, currentWeek: info.currentWeek, assignments, today, count: 9, flashcardsToLearn: flash }, round);
-  }, [active, info, daily, qmProg, progressItems, round, today]);
-  useDlE(() => { if (built && built.created) update(() => built.daily); }, [built && built.created, round, today]);
+    const sk = pick(d.skills, id => info.ids.has(id));   // 只拿這一週的知識點來排（其他週的熟練紀錄照樣留著，只是今天不排）
+    const flash = round === 1 ? DC.selectFlashcardsToLearn({ flashcards: info.groups, skillProgress: sk, flashcardProgress: d.fc, limit: 5 }) : [];
+    return DS.ensureSession(d, { weekId, seedKey: uid, skillProgress: sk, mistakes, questionPool: info.pool, currentWeek: info.currentWeek, assignments, today, count: 9, flashcardsToLearn: flash }, round);
+  }, [active, info, daily, qmProg, progressItems, round, today, weekId]);
+  useDlE(() => { if (built && built.created) update(() => built.daily); }, [built && built.created, round, today, weekId]);
+
+  /* 🔁 綜合複習：只出「其他週」已經到期的單字（今天的練習不會出現的那些）。不領星星、不影響簽到。 */
+  const MIX = 90;
+  const mixIds = useDlM(() => {
+    if (!info) return [];
+    const endT = DC.endOfDay(Date.now()); const all = new Set(info.poolAll.map(q => q.skillId));
+    return Object.keys(daily.skills).filter(id => !info.ids.has(id) && all.has(id) && DC.normalizeSkill(daily.skills[id], id).nextReviewAt && DC.normalizeSkill(daily.skills[id], id).nextReviewAt <= endT);
+  }, [info, daily]);
+  const mixBuilt = useDlM(() => {
+    if (!mixOpen || !info) return null;
+    const sk = pick(daily.skills, id => !info.ids.has(id));
+    return DS.ensureSession(daily, { weekId: '', seedKey: uid + '|mix', skillProgress: sk, mistakes: [], questionPool: info.poolAll.filter(q => !info.ids.has(q.skillId)), currentWeek: [], assignments: [], today, count: 9, flashcardsToLearn: [] }, MIX);
+  }, [mixOpen, info, daily, today]);
+  useDlE(() => { if (mixBuilt && mixBuilt.created) update(() => mixBuilt.daily); }, [mixBuilt && mixBuilt.created]);
 
   /* 完成第 1 輪 → 點亮簽到（同一天只會寫一次；老師預覽不寫）。回傳給完成畫面顯示 */
   const onFinish = async (session) => {
@@ -242,13 +270,15 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
   }, [lockActive, hwToday, checkin]);
   const nextRound = () => { let r = 1; for (;;) { const x = DS.getSession(dailyRef.current, today, r); if (x && x.completed) r++; else return r; } };
   const s = built && built.session;
-  if (!built || !s || (!s.questionIds.length && !(s.flashcards || []).length)) return <>{children}</>;
+  if (!built || built.mismatch || !s || (!s.questionIds.length && !(s.flashcards || []).length)) return <>{children}</>;
   const sess = DS.getSession(daily, today, round) || s;
   const ans = Object.keys(sess.results || {}).length;
   const r1 = DS.getSession(daily, today, 1);
   const finished = !!(sess.completed);
   const todayDone = !!(r1 && r1.completed);
   const sections = (s.sections || []).map(x => x.kind === 'flashcard' ? `看 ${x.count} 個新單字` : `${x.title} ${x.count} 題`).join('・');
+  const mixSess = mixOpen && mixBuilt ? (DS.getSession(daily, today, MIX) || mixBuilt.session) : null;
+  const playing = mixSess || sess;
   return (
     <div className="dl-lobby">
       <div className={'dl-card' + (todayDone ? ' done' : '')}>
@@ -256,17 +286,18 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
           <div className="dl-card-t">{todayDone && round === 1 ? '✅ 今天的練習完成了' : '📅 今天的練習'}{isTeacher && <em>（老師預覽・只存這台電腦）</em>}</div>
           <div className="dl-card-s">約 {s.estimatedMinutes} 分鐘・共 {s.questionIds.length} 題{round > 1 ? `（第 ${round} 輪）` : ''}{sections ? `　${sections}` : ''}</div>
         </div>
-        <button className="dl-start" onClick={() => setOpen(true)}>
+        <button className="dl-start" onClick={() => { setMixOpen(false); setOpen(true); }}>
           {finished ? (round > 1 ? '看結果' : '看今天的結果') : (ans ? `繼續今天的練習（${ans}/${s.questionIds.length}）` : '開始今天的練習')}
         </button>
-        {todayDone && <button className="dl-more" onClick={() => { setRound(nextRound()); setOpen(true); }}>再練一輪</button>}
+        {todayDone && <button className="dl-more" onClick={() => { setMixOpen(false); setRound(nextRound()); setOpen(true); }}>再練一輪</button>}
       </div>
+      {mixIds.length > 0 && <button className="dl-mix" onClick={() => { setMixOpen(true); setOpen(true); }}>🔁 綜合複習：之前幾週有 {mixIds.length} 個字該複習了</button>}
       <button className="dl-toggle" onClick={() => setShowAll(v => !v)}>{showAll ? '收起 ▴' : '查看全部老師指定任務 ▾'}</button>
       {showAll && <div className="dl-all">{children}</div>}
-      {open && ReactDOM.createPortal(   /* ⚠ 放到 body：大廳裡的層疊順序比頂端列低，不搬出去頂端列會蓋在作答畫面上 */
-        <DailyPlayer key={'r' + round} session={sess} pool={info.pool} groups={info.groups} weeks={weeks} daily={daily} onUpdate={update}
+      {open && playing && ReactDOM.createPortal(   /* ⚠ 放到 body：大廳裡的層疊順序比頂端列低，不搬出去頂端列會蓋在作答畫面上 */
+        <DailyPlayer key={(mixSess ? 'm' : 'r') + round} session={playing} pool={mixSess ? info.poolAll : info.pool} groups={info.groupsAll} weeks={weeks} daily={daily} onUpdate={update}
           isTeacher={isTeacher} live={live} onFinish={onFinish}
-          onClose={(act) => { setOpen(false); if (act === 'again') { setRound(nextRound()); setTimeout(() => setOpen(true), 60); } }}/>,
+          onClose={(act) => { setOpen(false); setMixOpen(false); if (act === 'again') { setRound(nextRound()); setTimeout(() => setOpen(true), 60); } }}/>,
         document.body)}
     </div>
   );
