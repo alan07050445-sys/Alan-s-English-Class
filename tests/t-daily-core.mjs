@@ -24,7 +24,7 @@ const n1 = D.normalizeSkill({ currentLevel: 99, mastery: 500, recentResults: ['c
 ok('數值超範圍會夾住；字串格式的 recentResults 也吃得下', n1.currentLevel === 5 && n1.mastery === 100 && n1.recentResults.length === 3 && n1.recentResults[0].result === 'correct');
 ok('所有函式吃得下空輸入、不丟錯', (() => { try {
   D.selectDailySkills({}); D.selectQuestionsForSkills({}); D.buildDailySession({}); D.shouldRefillQuestionPool({}); D.selectFlashcardsToLearn({});
-  D.flashcardAdvice({}); D.evaluateDailyCompletion({}); D.summarizeSession({}); D.pruneSkillProgress({}, {}); D.pooledAttempts(null); D.calculateNextDifficulty({}); D.applySessionToProgress(null, { questionIds: [] });
+  D.flashcardAdvice({}); D.evaluateDailyCompletion({}); D.summarizeSession({}); D.compactSkillProgress({}, {}); D.pooledAttempts(null); D.calculateNextDifficulty({}); D.applySessionToProgress(null, { questionIds: [] });
   return true; } catch (e) { console.log(e); return false; } })());
 
 console.log('\n【間隔複習】');
@@ -90,8 +90,8 @@ ok('今天以前到期的才算到期；明天到期的不算', (() => {
   return eq(D.selectDailySkills({ skillProgress: prog, today: TODAY, limit: 5 }).map(x => x.skillId), ['vocab_a']); })());
 ok('⭐ 比例約 40%（作業／本週）、30%（錯題到期）、20%（確認）、10%（挑戰）', (() => {
   const prog = {};
-  for (let i = 0; i < 5; i++) prog['vocab_c' + i] = sk('vocab_c' + i, { mastery: 75, lastAnsweredAt: i + 1, nextReviewAt: T0 + 5 * DAY });
-  for (let i = 0; i < 3; i++) prog['vocab_h' + i] = sk('vocab_h' + i, { mastery: 92, correctStreak: 4, lastAnsweredAt: 100 + i, nextReviewAt: T0 + 9 * DAY });
+  for (let i = 0; i < 5; i++) prog['vocab_c' + i] = sk('vocab_c' + i, { mastery: 75, lastAnsweredAt: T0 - (20 - i) * DAY, nextReviewAt: T0 + 5 * DAY });
+  for (let i = 0; i < 3; i++) prog['vocab_h' + i] = sk('vocab_h' + i, { mastery: 92, correctStreak: 4, lastAnsweredAt: T0 - (3 - i) * DAY, nextReviewAt: T0 + 9 * DAY });
   const ms = Array.from({ length: 5 }, (_, i) => ({ skillId: 'vocab_m' + i, domain: 'vocab', at: i }));
   const r = D.selectDailySkills({ skillProgress: prog, mistakes: ms, currentWeek: week(6), today: TODAY, limit: 10 });
   const by = k => r.filter(x => x.reason === k).length;
@@ -193,13 +193,45 @@ ok('完成畫面：答對題數、明天要複習幾個需要加強的', (() => 
   const prog = D.applySessionToProgress({}, s); const r = D.summarizeSession({ session: s, skillProgress: prog, today: TODAY });
   return r.total === 9 && r.correct === 7 && r.wrong === 2 && r.tomorrowReviewCount === 2; })());
 
-console.log('\n【資料太大怎麼辦】');
-ok('⭐ 熟到不行又很久沒碰的先丟；超過上限留最近的', (() => {
-  const m = { vocab_old: sk('vocab_old', { mastery: 95, correctStreak: 6, lastAnsweredAt: T0 - 200 * DAY }), vocab_keep: sk('vocab_keep', { mastery: 95, correctStreak: 6, lastAnsweredAt: T0 - 10 * DAY }) };
-  const r = D.pruneSkillProgress(m, { now: T0 });
-  const big = {}; for (let i = 0; i < 70; i++) big['vocab_' + i] = sk('vocab_' + i, { lastAnsweredAt: i + 1 });
-  const r2 = D.pruneSkillProgress(big, { now: T0, maxSkills: 50 });
-  return !r.vocab_old && !!r.vocab_keep && Object.keys(r2).length === 50 && !!r2.vocab_69 && !r2.vocab_0; })());
+console.log('\n【文法 skillId：題目自己寫的優先，沒寫才退回單元名】');
+ok('⭐ 題目明確提供 skillId 就用它（同一個過去式單元分成不同能力）', D.resolveSkillId({ skillId: 'grammar_past_irregular', domain: 'grammar', name: '過去式' }) === 'grammar_past_irregular' && D.resolveSkillId({ skillId: ' Grammar_Past_Negative ', domain: 'grammar', name: '過去式' }) === 'grammar_past_negative');
+ok('⭐ 只有舊題沒寫才退回 領域_單元名；單字退回答案本身', D.resolveSkillId({ domain: 'grammar', name: 'Past Tense' }) === 'grammar_past-tense' && D.resolveSkillId({ domain: 'vocab', name: 'Animals', answer: 'Cat' }) === 'vocab_cat' && D.resolveSkillId({ skillId: 'bad id', domain: 'grammar', name: 'X' }) === 'grammar_x' && D.resolveSkillId({}) === '');
+ok('⭐⭐ 同單元不同能力分開記：規則動詞很熟，不會讓「不規則動詞」被當成已經熟練', (() => {
+  let prog = {};
+  for (let i = 0; i < 6; i++) prog.grammar_past_regular = D.calculateSkillUpdate({ previousProgress: prog.grammar_past_regular, skillId: 'grammar_past_regular', result: 'correct', difficultyLevel: 2, answeredAt: T0 + i });
+  const pool = [Q('r1', 'grammar_past_regular', 2), Q('r2', 'grammar_past_regular', 2), Q('i1', 'grammar_past_irregular', 2)];
+  const wk = [{ skillId: 'grammar_past_regular', domain: 'grammar' }, { skillId: 'grammar_past_irregular', domain: 'grammar' }];
+  const picks = D.selectDailySkills({ skillProgress: prog, currentWeek: wk, today: TODAY, limit: 2 });
+  const irr = picks.find(x => x.skillId === 'grammar_past_irregular');
+  const qs = D.selectQuestionsForSkills({ selectedSkills: picks, questionPool: pool, limit: 2, seed: 's' });
+  return !prog.grammar_past_irregular && !!irr && irr.need === 'week' && qs.some(x => x.skillId === 'grammar_past_irregular') && prog.grammar_past_regular.mastery > 70; })());
+
+console.log('\n【熟練紀錄不刪除：只壓縮、很久沒碰的變成低頻確認】');
+ok('⭐ 壓縮不會刪掉任何一個 skillId；太舊的只留精簡摘要（沒有 recentResults）', (() => {
+  const old = sk('vocab_old', { mastery: 95, currentLevel: 4, highestPassedLevel: 4, totalCorrect: 30, totalWrong: 2, correctStreak: 6, lastAnsweredAt: T0 - 200 * DAY, nextReviewAt: T0 - 180 * DAY, recentResults: [{ result: 'correct', difficultyLevel: 4 }], commonErrors: ['x'] });
+  const fresh = sk('vocab_new', { mastery: 50, lastAnsweredAt: T0 - DAY, recentResults: [{ result: 'wrong', difficultyLevel: 2 }] });
+  const r = D.compactSkillProgress({ vocab_old: old, vocab_new: fresh }, { now: T0 });
+  const o = r.vocab_old;
+  return Object.keys(r).length === 2 && !('recentResults' in o) && !('commonErrors' in o) && o.mastery === 95 && o.currentLevel === 4 && o.highestPassedLevel === 4 && o.totalCorrect === 30 && o.totalWrong === 2 && o.lastAnsweredAt === old.lastAnsweredAt && o.nextReviewAt === old.nextReviewAt && r.vocab_new.recentResults.length === 1; })());
+ok('超過 maxFull 個：最舊的變精簡摘要，全部都還在', (() => {
+  const big = {}; for (let i = 0; i < 80; i++) big['vocab_' + i] = sk('vocab_' + i, { lastAnsweredAt: T0 - (80 - i) * 1000, recentResults: [{ result: 'correct', difficultyLevel: 2 }] });
+  const r = D.compactSkillProgress(big, { now: T0, maxFull: 30 });
+  return Object.keys(r).length === 80 && !('recentResults' in r.vocab_0) && ('recentResults' in r.vocab_79); })());
+ok('壓縮後的摘要照樣能用（normalize 補回預設、不當成沒學過）', (() => { const r = D.compactSkillProgress({ vocab_x: sk('vocab_x', { mastery: 90, lastAnsweredAt: T0 - 300 * DAY }) }, { now: T0 }); const n = D.normalizeSkill(r.vocab_x, 'vocab_x'); return n.mastery === 90 && eq(n.recentResults, []); })());
+ok('⭐ 很久沒碰的熟練內容：成為「低頻確認」候選，不是從沒學過、也不佔錯題／到期的名額', (() => {
+  const old = sk('vocab_old', { mastery: 92, lastAnsweredAt: T0 - 120 * DAY, nextReviewAt: T0 - 100 * DAY, correctStreak: 5 });
+  const r = D.selectDailySkills({ skillProgress: { vocab_old: old }, mistakes: [{ skillId: 'vocab_m1', domain: 'vocab', at: 1 }, { skillId: 'vocab_m2', domain: 'vocab', at: 2 }], today: TODAY, limit: 3 });
+  const o = r.find(x => x.skillId === 'vocab_old');
+  return !!o && o.reason === 'confirm' && o.need === 'confirm' && o.mastery === 92 && r.filter(x => x.reason === 'mistake').length === 2; })());
+ok('沒有需要加強、才不到 60 天沒碰的到期內容，還是照一般「到期」排', (() => { const s2 = sk('vocab_d', { mastery: 90, lastAnsweredAt: T0 - 20 * DAY, nextReviewAt: T0 - DAY }); return D.selectDailySkills({ skillProgress: { vocab_d: s2 }, today: TODAY, limit: 3 })[0].reason === 'due'; })());
+
+console.log('\n【再練一輪：照樣更新熟練度，但不重複領獎；舊簽到與新獎勵不會同時領】');
+ok('⭐ 第 2 輪抽到不同的題（用同一份「最近做過」排除第 1 輪）', (() => {
+  const a = S({}); const b = S({ round: 2, recentQuestionIds: a.questionIds });
+  return b.round === 2 && b.questionIds.length > 0 && b.items.every(i => !a.questionIds.includes(i.questionId) || i.wasRecent === true) && b.items.filter(i => i.domain === 'vocab').every(i => !a.questionIds.includes(i.questionId)) && b.seed.endsWith('|r2'); })());
+ok('⭐ 第 2 輪答完不會點亮今天（只有第 1 輪算完成今日練習）', (() => { const r2 = D.completeSession(S({ round: 2 }), T0); const r = D.evaluateDailyCompletion({ session: r2, checkinDates: {}, today: TODAY }); return !r.complete && !r.light; })());
+ok('第 2 輪的作答照樣能更新 skillProgress（熟練度與錯題不因為不領獎就不算）', (() => { const r2 = S({ round: 2 }); let s = r2; r2.questionIds.forEach(id => { s = D.applyAnswer(s, { questionId: id, result: 'wrong', at: T0 }); }); const m = D.applySessionToProgress({}, s); return Object.keys(m).length > 0 && Object.values(m).every(x => x.totalWrong === 1 && x.nextReviewAt === T0 + DAY); })());
+ok('⭐ 舊簽到和新獎勵用同一個日期欄位：今天已經用舊方式簽到了，完成練習也不會再點亮一次', (() => { const r = D.evaluateDailyCompletion({ session: done, checkinDates: { [TODAY]: true }, today: TODAY }); return r.complete && r.alreadyLit && !r.light; })());
 ok('固定種子亂數：同種子同結果、不同種子不同結果', (() => { const a = D.rng('x'), b = D.rng('x'), c = D.rng('y'); const A = [a(), a(), a()], B = [b(), b(), b()], C = [c(), c(), c()]; return eq(A, B) && !eq(A, C) && A.every(v => v >= 0 && v < 1); })());
 console.log(fail ? `\n❌ t-daily-core：${pass} 過 / ${fail} 失敗` : `\n✅ t-daily-core：${pass} 過 / 0 失敗`);
 process.exit(fail ? 1 : 0);

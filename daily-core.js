@@ -27,6 +27,7 @@
   const WINDOW_MIN = 5;          // 同一難度至少做幾題才調整難度
   const DEFAULT_QUOTAS = { main: 0.4, review: 0.3, confirm: 0.2, challenge: 0.1 };
   const SECTION_ORDER = ['vocab', 'grammar', 'other', 'mistake'];
+  const LONG_GAP_DAYS = 60;      // 熟練的內容超過這麼久沒碰 → 低頻確認候選
 
   /* ── 小工具 ─────────────────────────────────────────────── */
   const num = (v, d, lo, hi) => { const n = Number(v); const x = isFinite(n) ? n : d; return Math.max(lo, Math.min(hi, x)); };
@@ -64,6 +65,16 @@
     .replace(/[^\p{L}\p{N}']+/gu, '-').replace(/'/g, '').replace(/^-+|-+$/g, '');
   function vocabSkillId(word) { const s = _slug(word); return s ? 'vocab_' + s : ''; }
   function grammarSkillId(name) { const s = _slug(name); return s ? 'grammar_' + s : ''; }
+  /* 題目明確寫了 skillId 就用它（例如 grammar_past_irregular）；只有舊題沒寫才退回「領域＋單元名」。
+     ⚠ 同一個單元裡不同能力要分開記，不然「規則動詞很熟」會被誤判成整個過去式都熟。 */
+  function resolveSkillId({ skillId, domain, name, answer }) {
+    const given = String(skillId == null ? '' : skillId).trim().toLowerCase();
+    if (/^[a-z][a-z0-9]*_[^\s]+$/.test(given)) return given;
+    if (domain === 'vocab' && answer) return vocabSkillId(answer) || '';
+    const slug = _slug(name);
+    if (!slug) return '';
+    return (domain === 'grammar' ? 'grammar' : (domain === 'vocab' ? 'vocab' : 'other')) + '_' + slug;
+  }
   function domainOfSkill(skillId) { const m = /^([a-z]+)_/.exec(String(skillId || '')); return m ? m[1] : 'other'; }
   /* 題目沒有穩定的 id（只有單元 id 加順序）→ 用單元 id＋題目文字雜湊。改了題目文字就是新的一題，這是故意的。 */
   function questionIdOf(itemId, text) {
@@ -233,17 +244,20 @@
       .map(a => mk(a.skillId, a.domain, 'assignment', 'assignment'));
     const mis = (mistakes || []).filter(m => m && m.skillId)
       .slice().sort((a, b) => int0(b.at) - int0(a.at)).map(m => mk(m.skillId, m.domain, 'mistake', 'reinforcement'));
-    const due = Object.keys(prog).map(id => P(id)).filter(s => s.nextReviewAt && s.nextReviewAt <= endToday)
+    /* 熟練、沒有需要加強、而且很久沒碰（>60 天）：不是「從沒學過」，也不該佔掉錯題／到期的名額——
+       當成低頻的「確認還記不記得」候選 */
+    const longGap = (s) => s.mastery >= 70 && !s.needsSupport && s.lastAnsweredAt && endToday - s.lastAnsweredAt > LONG_GAP_DAYS * DAY_MS;
+    const due = Object.keys(prog).map(id => P(id)).filter(s => s.nextReviewAt && s.nextReviewAt <= endToday && !longGap(s))
       .sort((a, b) => a.nextReviewAt - b.nextReviewAt).map(s => mk(s.skillId, s.domain, 'due', s.needsSupport ? 'reinforcement' : 'review'));
     const wk = (currentWeek || []).filter(w => w && w.skillId)
       .map(w => ({ w, s: P(w.skillId), known: !!prog[w.skillId] }))
       .sort((a, b) => (a.known ? 1 : 0) - (b.known ? 1 : 0) || a.s.mastery - b.s.mastery)
       .map(x => mk(x.w.skillId, x.w.domain, 'week', 'week'));
     const confirmPool = Object.keys(prog).map(id => P(id))
-      .filter(s => s.mastery >= 70 && (!s.nextReviewAt || s.nextReviewAt > endToday))
+      .filter(s => s.mastery >= 70 && (!s.nextReviewAt || s.nextReviewAt > endToday || longGap(s)))
       .sort((a, b) => a.lastAnsweredAt - b.lastAnsweredAt).map(s => mk(s.skillId, s.domain, 'confirm', 'confirm'));
     const chPool = Object.keys(prog).map(id => P(id))
-      .filter(s => s.mastery >= 85 && s.correctStreak >= 3 && s.currentLevel < MAX_LEVEL)
+      .filter(s => s.mastery >= 85 && s.correctStreak >= 3 && s.currentLevel < MAX_LEVEL && !longGap(s))   // 很久沒碰的先確認還記不記得，不直接升級挑戰
       .sort((a, b) => b.mastery - a.mastery).map(s => mk(s.skillId, s.domain, 'challenge', 'challenge'));
 
     /* ⚠ take 的順序就是優先順序（先 take 的先認領）：作業 > 錯題 > 到期 > 本週 > 確認 > 挑戰 */
@@ -350,10 +364,11 @@
   const SECTION_TITLE = { vocab: '單字複習', vocabTest: '單字測驗', grammar: '文法練習', other: '今日練習', mistake: '個人錯題', flashcard: '新單字卡' };
   const estimateMinutes = (nQuestions, nFlashTerms) => Math.max(1, Math.round(nQuestions * 0.9 + (nFlashTerms ? Math.max(1, nFlashTerms / 5) : 0)));
 
-  function buildDailySession({ seedKey, assignments, skillProgress, mistakes, questionPool, currentWeek, today, recentQuestionIds, count, quotas, flashcardsToLearn }) {
+  function buildDailySession({ seedKey, assignments, skillProgress, mistakes, questionPool, currentWeek, today, recentQuestionIds, count, quotas, flashcardsToLearn, round }) {
     const n = Math.max(1, int0(count) || 9);
     const date = toDayKey(today == null ? Date.now() : today);
-    const seed = String(seedKey || '') + '|' + date;
+    const rd = Math.max(1, int0(round) || 1);
+    const seed = String(seedKey || '') + '|' + date + (rd > 1 ? '|r' + rd : '');
     const skills = selectDailySkills({ assignments, skillProgress, mistakes, currentWeek, today: date, limit: n + 4, quotas });
     const picked = selectQuestionsForSkills({ selectedSkills: skills, questionPool, recentQuestionIds, limit: n, seed });
     const sectionOf = (it) => it.reason === 'mistake' ? 'mistake' : (it.domain === 'vocab' ? 'vocab' : (it.domain === 'grammar' ? 'grammar' : 'other'));
@@ -368,7 +383,7 @@
       if (c) sections.push({ key: k, title: k === 'vocab' && flash.length ? SECTION_TITLE.vocabTest : SECTION_TITLE[k], count: c, kind: 'questions' });
     });
     return {
-      version: 1, date, seed, questionIds: items.map(i => i.questionId), items, sections, flashcards: flash,
+      version: 1, round: rd, date, seed, questionIds: items.map(i => i.questionId), items, sections, flashcards: flash,
       currentIndex: 0, results: {}, completed: false, completedAt: null,
       estimatedMinutes: estimateMinutes(items.length, flash.reduce((a, f) => a + f.terms.length, 0)),
     };
@@ -417,7 +432,8 @@
   function evaluateDailyCompletion({ session, checkinDates, today, homeworkDoneToday, cutoverDate, minRequired }) {
     const day = toDayKey(today == null ? Date.now() : today);
     const dates = checkinDates || {};
-    const complete = !!(session && session.date === day && (session.completed || isSessionComplete(session, minRequired))) || !!homeworkDoneToday;
+    /* 只有第 1 輪算「完成今日練習」；再練一輪的結果照樣更新熟練度與錯題，但不領獎 */
+    const complete = !!(session && session.date === day && (session.round || 1) === 1 && (session.completed || isSessionComplete(session, minRequired))) || !!homeworkDoneToday;
     const alreadyLit = !!dates[day];
     return { complete, alreadyLit, light: complete && !alreadyLit, manualCheckinAllowed: isManualCheckinAllowed(day, cutoverDate) };
   }
@@ -439,16 +455,21 @@
   }
   function addDays(day, n) { const d = _parseDay(day); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12).getTime(); }
 
-  /* ── 資料太大怎麼辦（progress 文件只有 1MB，要跟其他進度共用）── */
-  function pruneSkillProgress(skillProgress, { now, maxSkills }) {
-    const cap = Math.max(50, int0(maxSkills) || 600); const t = int0(now) || Date.now();
-    let ids = Object.keys(skillProgress || {});
-    ids = ids.filter(id => {
+  /* ── 資料太大怎麼辦：壓縮，不刪除 ─────────────────────────
+     ⚠ 每個 skillId 的「熟練摘要」永遠保留（很久沒碰的熟練內容正是要安排長期確認的，刪掉就變成「從沒學過」）。
+     太久沒碰、或超過 maxFull 個的，只把詳細的 recentResults／commonErrors 拿掉，留下精簡摘要。 */
+  const SUMMARY_KEYS = ['skillId', 'domain', 'mastery', 'currentLevel', 'highestPassedLevel', 'totalCorrect', 'totalWrong', 'lastAnsweredAt', 'nextReviewAt', 'correctStreak', 'needsSupport', 'firstSeenAt'];
+  function compactSkillProgress(skillProgress, { now, maxFull, coldAfterDays }) {
+    const t = int0(now) || Date.now(); const keep = Math.max(20, int0(maxFull) || 400); const cold = (int0(coldAfterDays) || 120) * DAY_MS;
+    const ids = Object.keys(skillProgress || {});
+    const recentFirst = ids.slice().sort((a, b) => int0(skillProgress[b] && skillProgress[b].lastAnsweredAt) - int0(skillProgress[a] && skillProgress[a].lastAnsweredAt));
+    const full = new Set(recentFirst.slice(0, keep));
+    const out = {};
+    ids.forEach(id => {
       const s = normalizeSkill(skillProgress[id], id);
-      return !(s.mastery >= 90 && s.correctStreak >= 4 && t - s.lastAnsweredAt > 150 * DAY_MS);   // 熟到不行又很久沒碰的先丟
+      if (full.has(id) && !(s.lastAnsweredAt && t - s.lastAnsweredAt > cold)) { out[id] = skillProgress[id]; return; }
+      const sum = {}; SUMMARY_KEYS.forEach(k => { sum[k] = s[k]; }); out[id] = sum;
     });
-    if (ids.length > cap) ids = ids.map(id => [id, int0(skillProgress[id].lastAnsweredAt)]).sort((a, b) => b[1] - a[1]).slice(0, cap).map(x => x[0]);
-    const out = {}; ids.forEach(id => { out[id] = skillProgress[id]; });
     return out;
   }
 
@@ -460,6 +481,6 @@
     selectDailySkills, selectQuestionsForSkills, shouldRefillQuestionPool,
     selectFlashcardsToLearn, flashcardAdvice, updateFlashcardProgress,
     buildDailySession, applyAnswer, sessionProgress, isSessionComplete, completeSession, applySessionToProgress,
-    evaluateDailyCompletion, isManualCheckinAllowed, summarizeSession, pruneSkillProgress,
+    evaluateDailyCompletion, isManualCheckinAllowed, summarizeSession, compactSkillProgress, resolveSkillId, LONG_GAP_DAYS,
   };
 });
