@@ -837,9 +837,10 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
                  自動切會把句點切成獨立一塊，學生就多一塊不知道放哪的點。 */
             <div className="field">
               <label className="field-label">句子（一行一句，用空白分開每一塊；標點跟著前面那個字）</label>
-              <textarea rows={8}
-                value={(form.orderQuestions || []).map(q => (q.words || []).join(' ')).join('\n')}
-                onChange={e => update('orderQuestions', e.target.value.split('\n').map(l => l.trim()).filter(Boolean)
+              <SyncedField multiline rows={8}
+                canon={(form.orderQuestions || []).map(q => (q.words || []).join(' ')).join('\n')}
+                toCanon={t => t.split('\n').map(l => _scWords(l).join(' ')).filter(Boolean).join('\n')}
+                onText={t => update('orderQuestions', t.split('\n').map(l => l.trim()).filter(Boolean)
                   .map((l, i) => {
                     const old = (form.orderQuestions || [])[i] || {};
                     return { id: old.id || ('o' + Date.now() + i), words: l.split(/\s+/).filter(Boolean),
@@ -893,17 +894,22 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
               </div>
               <div className="field">
                 <label className="field-label">內容（什麼時候用／形式表／提示詞／常見錯誤／示範題／小試身手）</label>
-                <textarea rows={16} style={{ fontFamily: 'var(--mono, monospace)', fontSize: 13, lineHeight: 1.8 }}
-                  value={JSON.stringify({
-                    uses: form.uses || [], forms: form.forms || [], clues: form.clues || [],
-                    mistakes: form.mistakes || [], examples: form.examples || [], check: form.check || [],
-                  }, null, 2)}
-                  onChange={e => {
-                    try {
-                      const o = JSON.parse(e.target.value);
-                      setForm(prev => ({ ...prev, ...o }));
-                    } catch (err) { /* 打到一半還不是合法 JSON——先不動，不會存壞 */ }
-                  }}/>
+                {(() => {
+                  const ks = ['uses', 'forms', 'clues', 'mistakes', 'examples', 'check'];
+                  const show = (src) => JSON.stringify(Object.fromEntries(ks.map(k => [k, src[k] || []])), null, 2);
+                  const canon = show(form);
+                  return (
+                    <SyncedField multiline rows={16} style={{ fontFamily: 'var(--mono, monospace)', fontSize: 13, lineHeight: 1.8 }}
+                      canon={canon}
+                      toCanon={t => { try { return show({ ...form, ...JSON.parse(t) }); } catch (err) { return canon; } }}
+                      onText={t => {
+                        try {
+                          const o = JSON.parse(t);
+                          setForm(prev => ({ ...prev, ...o }));
+                        } catch (err) { /* 打到一半還不是合法 JSON——先不動，不會存壞（框裡的字照樣留著） */ }
+                      }}/>
+                  );
+                })()}
                 <div className="field-help">
                   格式不對時不會存進去（畫面上的字照樣可以繼續打）。<br/>
                   <code>uses</code> 什麼時候用 · <code>forms</code> 形式表 · <code>clues</code> 提示詞 ·
@@ -6214,10 +6220,10 @@ function ClozeEditor({ passage, onChangePassage, wordBank, onChangeWordBank }) {
           所以一定要是「老師主動填才有」，不是預設打開。 */}
       <div className="field">
         <label className="field-label">🔤 Word Bank（選填）</label>
-        <input
-          value={(wordBank || []).join(', ')}
-          onChange={e => onChangeWordBank(
-            e.target.value.split(/[,、\n\t]+/).map(x => x.trim()).filter(Boolean))}
+        <SyncedField
+          canon={(wordBank || []).join(', ')}
+          toCanon={t => _scBank(t).join(', ')}
+          onText={t => onChangeWordBank(_scBank(t))}
           placeholder="soar, prey, shade, feather, attract, distract, brittle, trap"
           style={{width:'100%', fontFamily:'var(--sans)', fontSize:14, padding:'9px 11px',
             border:'1px solid var(--border)', background:'var(--bg)', color:'var(--ink)',
@@ -6937,6 +6943,23 @@ function ExamPartBox({ pt, onPatch, ...rest }) {
       }}/>
   );
 }
+
+/* v766 🔴 「打字 → 解析成資料 → 再組回文字塞回框裡」的輸入框共用這一個。
+   以前：句子框每按一個鍵就 split/filter 再 join——空白、逗號、新的一行在還沒接上下一個字之前就被吃掉，
+   游標跳到最後（排順序、字塊句子、Word Bank、規則筆記的 JSON 都是）。
+   做法：框裡留「正在打的原文」；canon＝現在資料組出來的文字，toCanon(t)＝打了 t 之後資料會組出來的文字。
+   兩者一樣＝資料是我們自己改的，框照原文；不一樣（換單元、重新產生、別處改了）才改顯示資料。 */
+function SyncedField({ canon, toCanon, onText, multiline, ...rest }) {
+  const [raw, setRaw] = useS(canon);
+  const last = React.useRef(canon);
+  const Tag = multiline ? 'textarea' : 'input';
+  return (
+    <Tag {...rest} value={canon === last.current ? raw : canon}
+      onChange={e => { const t = e.target.value; last.current = toCanon(t); setRaw(t); onText(t); }}/>
+  );
+}
+const _scWords = (t) => String(t).split(/\s+/).filter(Boolean);
+const _scBank = (t) => String(t).split(/[,、\n\t]+/).map(x => x.trim()).filter(Boolean);
 
 const EXS_MAX = 15;   // v764 拍考卷一次最多幾頁（Alan：8 頁不夠）。⚠ aiReadExamSheet 裡的上限要一起改
 
@@ -7802,7 +7825,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
                   </>}
                   {st.kind === 'order' && <>
                     <input value={st.zh} onChange={e => updStep(i, { zh: e.target.value })} placeholder="中文句子"/>
-                    <input value={st.words.join(' ')} onChange={e => updStep(i, { words: e.target.value.split(/\s+/).filter(Boolean) })} placeholder="正確的英文句子（空格分開，學生看到會打散）"/>
+                    <SyncedField canon={st.words.join(' ')} toCanon={t => _scWords(t).join(' ')} onText={t => updStep(i, { words: _scWords(t) })} placeholder="正確的英文句子（空格分開，學生看到會打散）"/>
                   </>}
                   {/* ══ v471：三種會動的講解，老師一樣要看得到也改得動 ══ */}
                   {st.kind === 'timeline' && <>
@@ -8000,7 +8023,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
                   <span className="gq-row-n">{i + 1}</span>
                   <div className="gq-row-f">
                     <div><label>正確順序（用空白分開每一塊）</label>
-                      <input value={(x.words || []).join(' ')} onChange={e => upd('ord', i, { words: e.target.value.split(/\s+/).filter(Boolean) })}/></div>
+                      <SyncedField canon={(x.words || []).join(' ')} toCanon={t => _scWords(t).join(' ')} onText={t => upd('ord', i, { words: _scWords(t) })}/></div>
                     <div className="gq-row-2">
                       <div><label>提示（可空白）</label><input value={x.hint || ''} onChange={e => upd('ord', i, { hint: e.target.value })}/></div>
                       <div><label>解說</label><input value={x.explain || ''} onChange={e => upd('ord', i, { explain: e.target.value })}/></div>

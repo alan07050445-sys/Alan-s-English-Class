@@ -1074,10 +1074,12 @@ function EditorModal({
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"
-    }, "\u53E5\u5B50\uFF08\u4E00\u884C\u4E00\u53E5\uFF0C\u7528\u7A7A\u767D\u5206\u958B\u6BCF\u4E00\u584A\uFF1B\u6A19\u9EDE\u8DDF\u8457\u524D\u9762\u90A3\u500B\u5B57\uFF09"), /*#__PURE__*/React.createElement("textarea", {
+    }, "\u53E5\u5B50\uFF08\u4E00\u884C\u4E00\u53E5\uFF0C\u7528\u7A7A\u767D\u5206\u958B\u6BCF\u4E00\u584A\uFF1B\u6A19\u9EDE\u8DDF\u8457\u524D\u9762\u90A3\u500B\u5B57\uFF09"), /*#__PURE__*/React.createElement(SyncedField, {
+      multiline: true,
       rows: 8,
-      value: (form.orderQuestions || []).map(q => (q.words || []).join(' ')).join('\n'),
-      onChange: e => update('orderQuestions', e.target.value.split('\n').map(l => l.trim()).filter(Boolean).map((l, i) => {
+      canon: (form.orderQuestions || []).map(q => (q.words || []).join(' ')).join('\n'),
+      toCanon: t => t.split('\n').map(l => _scWords(l).join(' ')).filter(Boolean).join('\n'),
+      onText: t => update('orderQuestions', t.split('\n').map(l => l.trim()).filter(Boolean).map((l, i) => {
         var old = (form.orderQuestions || [])[i] || {};
         return {
           id: old.id || 'o' + Date.now() + i,
@@ -1134,31 +1136,40 @@ function EditorModal({
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"
-    }, "\u5167\u5BB9\uFF08\u4EC0\u9EBC\u6642\u5019\u7528\uFF0F\u5F62\u5F0F\u8868\uFF0F\u63D0\u793A\u8A5E\uFF0F\u5E38\u898B\u932F\u8AA4\uFF0F\u793A\u7BC4\u984C\uFF0F\u5C0F\u8A66\u8EAB\u624B\uFF09"), /*#__PURE__*/React.createElement("textarea", {
-      rows: 16,
-      style: {
-        fontFamily: 'var(--mono, monospace)',
-        fontSize: 13,
-        lineHeight: 1.8
-      },
-      value: JSON.stringify({
-        uses: form.uses || [],
-        forms: form.forms || [],
-        clues: form.clues || [],
-        mistakes: form.mistakes || [],
-        examples: form.examples || [],
-        check: form.check || []
-      }, null, 2),
-      onChange: e => {
-        try {
-          var o = JSON.parse(e.target.value);
-          setForm(prev => ({
-            ...prev,
-            ...o
-          }));
-        } catch (err) {/* 打到一半還不是合法 JSON——先不動，不會存壞 */}
-      }
-    }), /*#__PURE__*/React.createElement("div", {
+    }, "\u5167\u5BB9\uFF08\u4EC0\u9EBC\u6642\u5019\u7528\uFF0F\u5F62\u5F0F\u8868\uFF0F\u63D0\u793A\u8A5E\uFF0F\u5E38\u898B\u932F\u8AA4\uFF0F\u793A\u7BC4\u984C\uFF0F\u5C0F\u8A66\u8EAB\u624B\uFF09"), (() => {
+      var ks = ['uses', 'forms', 'clues', 'mistakes', 'examples', 'check'];
+      var show = src => JSON.stringify(Object.fromEntries(ks.map(k => [k, src[k] || []])), null, 2);
+      var canon = show(form);
+      return /*#__PURE__*/React.createElement(SyncedField, {
+        multiline: true,
+        rows: 16,
+        style: {
+          fontFamily: 'var(--mono, monospace)',
+          fontSize: 13,
+          lineHeight: 1.8
+        },
+        canon: canon,
+        toCanon: t => {
+          try {
+            return show({
+              ...form,
+              ...JSON.parse(t)
+            });
+          } catch (err) {
+            return canon;
+          }
+        },
+        onText: t => {
+          try {
+            var o = JSON.parse(t);
+            setForm(prev => ({
+              ...prev,
+              ...o
+            }));
+          } catch (err) {/* 打到一半還不是合法 JSON——先不動，不會存壞（框裡的字照樣留著） */}
+        }
+      });
+    })(), /*#__PURE__*/React.createElement("div", {
       className: "field-help"
     }, "\u683C\u5F0F\u4E0D\u5C0D\u6642\u4E0D\u6703\u5B58\u9032\u53BB\uFF08\u756B\u9762\u4E0A\u7684\u5B57\u7167\u6A23\u53EF\u4EE5\u7E7C\u7E8C\u6253\uFF09\u3002", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("code", null, "uses"), " \u4EC0\u9EBC\u6642\u5019\u7528 \xB7 ", /*#__PURE__*/React.createElement("code", null, "forms"), " \u5F62\u5F0F\u8868 \xB7 ", /*#__PURE__*/React.createElement("code", null, "clues"), " \u63D0\u793A\u8A5E \xB7", /*#__PURE__*/React.createElement("code", null, "mistakes"), " \u5E38\u898B\u932F\u8AA4 \xB7 ", /*#__PURE__*/React.createElement("code", null, "examples"), " \u8001\u5E2B\u793A\u7BC4 \xB7 ", /*#__PURE__*/React.createElement("code", null, "check"), " \u5C0F\u8A66\u8EAB\u624B\uFF08answer \u662F\u9078\u9805\u7684\u5E8F\u865F\uFF0C0 \u958B\u59CB\uFF09"))) : form.type === "note" ? /*#__PURE__*/React.createElement("div", {
       className: "field"
@@ -9701,9 +9712,10 @@ function ClozeEditor({
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
-  }, "\uD83D\uDD24 Word Bank\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
-    value: (wordBank || []).join(', '),
-    onChange: e => onChangeWordBank(e.target.value.split(/[,、\n\t]+/).map(x => x.trim()).filter(Boolean)),
+  }, "\uD83D\uDD24 Word Bank\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement(SyncedField, {
+    canon: (wordBank || []).join(', '),
+    toCanon: t => _scBank(t).join(', '),
+    onText: t => onChangeWordBank(_scBank(t)),
     placeholder: "soar, prey, shade, feather, attract, distract, brittle, trap",
     style: {
       width: '100%',
@@ -10801,6 +10813,34 @@ function ExamPartBox({
     }
   }));
 }
+
+/* v766 🔴 「打字 → 解析成資料 → 再組回文字塞回框裡」的輸入框共用這一個。
+   以前：句子框每按一個鍵就 split/filter 再 join——空白、逗號、新的一行在還沒接上下一個字之前就被吃掉，
+   游標跳到最後（排順序、字塊句子、Word Bank、規則筆記的 JSON 都是）。
+   做法：框裡留「正在打的原文」；canon＝現在資料組出來的文字，toCanon(t)＝打了 t 之後資料會組出來的文字。
+   兩者一樣＝資料是我們自己改的，框照原文；不一樣（換單元、重新產生、別處改了）才改顯示資料。 */
+function SyncedField({
+  canon,
+  toCanon,
+  onText,
+  multiline,
+  ...rest
+}) {
+  var [raw, setRaw] = useS(canon);
+  var last = React.useRef(canon);
+  var Tag = multiline ? 'textarea' : 'input';
+  return /*#__PURE__*/React.createElement(Tag, _extends({}, rest, {
+    value: canon === last.current ? raw : canon,
+    onChange: e => {
+      var t = e.target.value;
+      last.current = toCanon(t);
+      setRaw(t);
+      onText(t);
+    }
+  }));
+}
+var _scWords = t => String(t).split(/\s+/).filter(Boolean);
+var _scBank = t => String(t).split(/[,、\n\t]+/).map(x => x.trim()).filter(Boolean);
 var EXS_MAX = 15; // v764 拍考卷一次最多幾頁（Alan：8 頁不夠）。⚠ aiReadExamSheet 裡的上限要一起改
 
 function ExamScanModal({
@@ -12160,10 +12200,11 @@ function GrammarNotesModal({
       zh: e.target.value
     }),
     placeholder: "\u4E2D\u6587\u53E5\u5B50"
-  }), /*#__PURE__*/React.createElement("input", {
-    value: st.words.join(' '),
-    onChange: e => updStep(i, {
-      words: e.target.value.split(/\s+/).filter(Boolean)
+  }), /*#__PURE__*/React.createElement(SyncedField, {
+    canon: st.words.join(' '),
+    toCanon: t => _scWords(t).join(' '),
+    onText: t => updStep(i, {
+      words: _scWords(t)
     }),
     placeholder: "\u6B63\u78BA\u7684\u82F1\u6587\u53E5\u5B50\uFF08\u7A7A\u683C\u5206\u958B\uFF0C\u5B78\u751F\u770B\u5230\u6703\u6253\u6563\uFF09"
   })), st.kind === 'timeline' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("input", {
@@ -12586,10 +12627,11 @@ function GrammarNotesModal({
     className: "gq-row-n"
   }, i + 1), /*#__PURE__*/React.createElement("div", {
     className: "gq-row-f"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "\u6B63\u78BA\u9806\u5E8F\uFF08\u7528\u7A7A\u767D\u5206\u958B\u6BCF\u4E00\u584A\uFF09"), /*#__PURE__*/React.createElement("input", {
-    value: (x.words || []).join(' '),
-    onChange: e => upd('ord', i, {
-      words: e.target.value.split(/\s+/).filter(Boolean)
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "\u6B63\u78BA\u9806\u5E8F\uFF08\u7528\u7A7A\u767D\u5206\u958B\u6BCF\u4E00\u584A\uFF09"), /*#__PURE__*/React.createElement(SyncedField, {
+    canon: (x.words || []).join(' '),
+    toCanon: t => _scWords(t).join(' '),
+    onText: t => upd('ord', i, {
+      words: _scWords(t)
     })
   })), /*#__PURE__*/React.createElement("div", {
     className: "gq-row-2"
