@@ -1,0 +1,24 @@
+// v782：老師端「全班 progress」只連一條線；變動密集時節流
+import fs from 'fs';
+const src = fs.readFileSync(new URL('../data.js', import.meta.url), 'utf8');
+const a = src.indexOf('const _allStu'), b = src.indexOf('function _subscribeAllStudentsRaw');
+let pass = 0, fail = 0;
+const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++; console.log('  ❌', m); } };
+ok('找得到共用訂閱的程式', a > 0 && b > a);
+let raw = 0, offs = 0, push = null;
+const mk = new Function('_subscribeAllStudentsRaw', 'setTimeout', 'clearTimeout', 'Date', src.slice(a, b) + '; return subscribeAllStudents;');
+let now = 1000; const timers = [];
+const fakeDate = { now: () => now };
+const sub = mk((cb) => { raw++; push = cb; return () => { offs++; push = null; }; }, (f, ms) => { timers.push({ f, at: now + ms }); return timers.length; }, () => { timers.length = 0; }, fakeDate);
+const got1 = [], got2 = [];
+const u1 = sub(x => got1.push(x)), u2 = sub(x => got2.push(x));
+ok('⭐ 兩個地方訂閱，只連一條線', raw === 1);
+push(['A']); ok('第一次資料立刻兩邊都收到', got1.length === 1 && got2.length === 1);
+push(['B']); push(['C']); ok('⭐ 1.2 秒內連續變動不會每次都重畫', got1.length === 1 && timers.length === 1);
+now += 1300; timers.forEach(t => t.f()); timers.length = 0; ok('⭐ 最後一次的資料一定會送到', got1.length === 2 && got1[1][0] === 'C');
+const got3 = []; sub(x => got3.push(x)); ok('晚來的訂閱者立刻拿到目前的資料', got3.length === 1 && got3[0][0] === 'C');
+u1(); u2(); ok('還有人訂著就不斷線', offs === 0);
+console.log('');
+fs.existsSync && 0;
+console.log(fail ? `\n❌ t-v782：${pass} 過 / ${fail} 失敗` : `\n✅ t-v782：${pass} 過 / 0 失敗`);
+process.exit(fail ? 1 : 0);

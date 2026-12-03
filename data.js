@@ -973,7 +973,27 @@ function subscribeMyProgress(uid, callback) {
 }
 
 // Subscribe to ALL students' progress (teacher dashboard only)
+/* v782：老師首頁的小卡和後台各自訂一份「全班 progress」＝同一份資料下載兩次、每個學生寫一筆就兩邊各重畫一次。
+   改成共用一條連線（有人訂才連、全部退訂才斷），而且變動很密的時候最多每 1.2 秒通知一次（第一次與最後一次一定會送到）。 */
+const _allStu = { cbs: [], off: null, last: null, timer: null, lastAt: 0 };
 function subscribeAllStudents(callback) {
+  _allStu.cbs.push(callback);
+  if (_allStu.last) { try { callback(_allStu.last); } catch (e) { console.warn('subscribeAllStudents', e); } }
+  if (!_allStu.off) {
+    const fire = () => { _allStu.timer = null; _allStu.lastAt = Date.now(); _allStu.cbs.slice().forEach(f => { try { f(_allStu.last); } catch (e) { console.warn('subscribeAllStudents', e); } }); };
+    _allStu.off = _subscribeAllStudentsRaw(all => {
+      const first = !_allStu.last; _allStu.last = all;
+      const wait = _allStu.lastAt + 1200 - Date.now();
+      if (first || wait <= 0) { clearTimeout(_allStu.timer); fire(); }
+      else if (!_allStu.timer) _allStu.timer = setTimeout(fire, wait);
+    });
+  }
+  return () => {
+    _allStu.cbs = _allStu.cbs.filter(f => f !== callback);
+    if (!_allStu.cbs.length && _allStu.off) { try { _allStu.off(); } catch (e) {} _allStu.off = null; _allStu.last = null; clearTimeout(_allStu.timer); _allStu.timer = null; _allStu.lastAt = 0; }
+  };
+}
+function _subscribeAllStudentsRaw(callback) {
   return _db.collection('progress').onSnapshot(snap => {
     const all = [];
     snap.forEach(doc => {
