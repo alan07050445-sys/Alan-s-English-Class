@@ -1541,7 +1541,8 @@ function spawnPageWave(ttl) {
     var veil = document.createElement('div');
     veil.className = 'pw-veil';
     root.appendChild(veil);
-    B.forEach(b => {
+    var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); // v783：觸控裝置（iPad）泡泡減半，少畫一半的陰影與模糊
+    (coarse ? B.filter((_, i) => i % 2 === 0) : B).forEach(b => {
       var sp = document.createElement('span');
       sp.className = 'pwb';
       sp.style.left = b[0] + '%';

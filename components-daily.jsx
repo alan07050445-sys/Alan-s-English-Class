@@ -184,6 +184,7 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
   const [open, setOpen] = useDl(false);
   const [showAll, setShowAll] = useDl(false);
   const [round, setRound] = useDl(1);
+  const mountedAt = useDlR(Date.now());
   const [mixOpen, setMixOpen] = useDl(false);
   const today = useDlM(() => DC.dayKey(Date.now()), []);
 
@@ -319,7 +320,7 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
           <div className="dl-card-t">{todayDone && round === 1 ? '✅ 今天的練習完成了' : '📅 今天的練習'}{isTeacher && <em>（老師預覽・只存這台電腦）</em>}</div>
           <div className="dl-card-s">約 {s.estimatedMinutes} 分鐘・共 {s.questionIds.length} 題{round > 1 ? `（第 ${round} 輪）` : ''}{sections ? `　${sections}` : ''}</div>
         </div>
-        <button className="dl-start" onClick={() => { setMixOpen(false); setOpen(true); }}>
+        <button className="dl-start" onClick={() => { if (Date.now() - mountedAt.current < 800) return; setMixOpen(false); setOpen(true); }}>   {/* v783：剛進頁面 0.8 秒內的點擊多半是上一頁穿透過來的，不開始練習 */}
           {finished ? (round > 1 ? '看結果' : '看今天的結果') : (ans ? `繼續今天的練習（${ans}/${s.questionIds.length}）` : '開始今天的練習')}
         </button>
         {todayDone && <button className="dl-more" onClick={() => { setMixOpen(false); setRound(nextRound()); setOpen(true); }}>再練一輪</button>}

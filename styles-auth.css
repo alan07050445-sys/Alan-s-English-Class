@@ -5407,7 +5407,9 @@ button.lldm-spk:active { transform: scale(.92); }
 .pw {
   position: fixed; inset: 0;
   z-index: 2000; /* v252: 要蓋過老師後台（.dash-overlay z-200 起跳的各層）與所有 modal */
-  pointer-events: none;
+  /* v783：轉場期間要「擋住」點擊。以前是 none → iPad 卡的時候，轉場還沒演完、新頁面已經在底下，
+     孩子連點（或延遲的點擊）就穿透到新頁面的按鈕，直接進了題目。整段最多 1.9 秒，到時間一定會移除。 */
+  pointer-events: auto; touch-action: none;
   overflow: hidden;
 }
 .pw-veil {

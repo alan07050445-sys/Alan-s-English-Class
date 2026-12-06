@@ -358,6 +358,7 @@ function DailyLobby({
   var [open, setOpen] = useDl(false);
   var [showAll, setShowAll] = useDl(false);
   var [round, setRound] = useDl(1);
+  var mountedAt = useDlR(Date.now());
   var [mixOpen, setMixOpen] = useDl(false);
   var today = useDlM(() => DC.dayKey(Date.now()), []);
   var flush = () => {
@@ -691,10 +692,11 @@ function DailyLobby({
   }, "\u7D04 ", s.estimatedMinutes, " \u5206\u9418\u30FB\u5171 ", s.questionIds.length, " \u984C", round > 1 ? `（第 ${round} 輪）` : '', sections ? `　${sections}` : '')), /*#__PURE__*/React.createElement("button", {
     className: "dl-start",
     onClick: () => {
+      if (Date.now() - mountedAt.current < 800) return;
       setMixOpen(false);
       setOpen(true);
     }
-  }, finished ? round > 1 ? '看結果' : '看今天的結果' : ans ? `繼續今天的練習（${ans}/${s.questionIds.length}）` : '開始今天的練習'), todayDone && /*#__PURE__*/React.createElement("button", {
+  }, "   ", finished ? round > 1 ? '看結果' : '看今天的結果' : ans ? `繼續今天的練習（${ans}/${s.questionIds.length}）` : '開始今天的練習'), todayDone && /*#__PURE__*/React.createElement("button", {
     className: "dl-more",
     onClick: () => {
       setMixOpen(false);
