@@ -17,7 +17,7 @@ ok('⭐⭐ 只有老師看得到', (() => {
    /* 學生不該有「幫我出一份考卷」這種入口。 */
    const i = app.indexOf("className={'ask-fab'");
    const before = app.slice(Math.max(0, i - 260), i);
-   return i > 0 && /\{isTeacher && window\.AskPanel && !askOpen && \(/.test(before); })());
+   return i > 0 && /\{isTeacher && !classMode && window\.AskPanel && !askOpen && \(/.test(before); })());   // v784：上課模式時老師端也收起
 ok('⭐ 面板打開時就把按鈕收起來（兩個釘在同一個角落）', (() => {
    const i = app.indexOf("className={'ask-fab'");
    return /!askOpen/.test(app.slice(Math.max(0, i - 260), i)); })());

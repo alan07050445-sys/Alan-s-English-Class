@@ -371,6 +371,9 @@ function Header({
   starBalance,
   onShowStars,
   // v342: 集點
+  classMode,
+  onToggleClassMode,
+  // v784: 上課模式（只有老師會傳）
   weeks,
   onGoWeek // v446：找單元／跳到有內容的那一週
 }) {
@@ -486,7 +489,13 @@ function Header({
     }
   }))), /*#__PURE__*/React.createElement("div", {
     className: "header-auth"
-  }, /*#__PURE__*/React.createElement(FullscreenBtn, null), user && onShowMistakes && mistakesCount > 0 && /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement(FullscreenBtn, null), onToggleClassMode && /*#__PURE__*/React.createElement("button", {
+    className: 'fs-btn cls-mode' + (classMode ? ' on' : ''),
+    onClick: onToggleClassMode,
+    "aria-pressed": !!classMode,
+    title: classMode ? '上課模式中：點一下把吉祥物、小助手、鈴鐺叫回來' : '上課模式：收起吉祥物、小助手、鈴鐺',
+    "aria-label": classMode ? '關閉上課模式' : '開啟上課模式'
+  }, classMode ? '🙈' : '👀'), user && onShowMistakes && mistakesCount > 0 && /*#__PURE__*/React.createElement("button", {
     className: "mistakes-btn",
     onClick: onShowMistakes,
     title: `錯題本 · ${mistakesCount} 題等你複習`,

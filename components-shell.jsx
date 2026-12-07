@@ -183,6 +183,7 @@ function Header({
   grade, onSwitchGrade,
   compactLobby,
   starBalance, onShowStars,   // v342: 集點
+  classMode, onToggleClassMode,   // v784: 上課模式（只有老師會傳）
   weeks, onGoWeek,            // v446：找單元／跳到有內容的那一週
 }) {
   // v442：編輯列的「⋯ 更多」預設收起來（其他老師最常用的是三顆一鍵生成）
@@ -268,6 +269,11 @@ function Header({
             <div className="header-auth">
               {/* v388: 全螢幕——放最前面，學生老師都用得到 */}
               <FullscreenBtn/>
+              {onToggleClassMode && (
+                <button className={'fs-btn cls-mode' + (classMode ? ' on' : '')} onClick={onToggleClassMode} aria-pressed={!!classMode}
+                  title={classMode ? '上課模式中：點一下把吉祥物、小助手、鈴鐺叫回來' : '上課模式：收起吉祥物、小助手、鈴鐺'}
+                  aria-label={classMode ? '關閉上課模式' : '開啟上課模式'}>{classMode ? '🙈' : '👀'}</button>
+              )}
               {/* v394: 錯題本入口——v319 把 📕 拿掉之後，app.jsx 仍然一直傳 onShowMistakes，
                   但 Header 沒有任何地方會呼叫它 ＝ mistakesOpen 永遠是 false ＝
                   學生答錯的題目一直在收集、卻永遠打不開來複習。把入口加回來。

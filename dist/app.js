@@ -754,14 +754,28 @@ function App() {
      真正該讓開的只有「在工作的畫面」：編輯模式與老師後台（表格、按鈕密集）。
      一般的學習畫面（大廳／練習）跟學生看到的一樣，牠就該在。
      逃生門保留：localStorage.setItem('alan-mx-teacher','1') ＝ 連工作畫面也要牠。 */
+  /* v784 上課模式（Alan：「上課時小朋友會一直亂按」）：老師端一鍵收起吉祥物、小助手、鈴鐺。記在這台裝置。 */
+  var [classMode, setClassMode] = useAppState(() => {
+    try {
+      return localStorage.getItem('alan-class-mode') === '1';
+    } catch (e) {
+      return false;
+    }
+  });
+  var toggleClassMode = () => setClassMode(v => {
+    try {
+      if (v) localStorage.removeItem('alan-class-mode');else localStorage.setItem('alan-class-mode', '1');
+    } catch (e) {}
+    return !v;
+  });
   useAppEffect(() => {
     var escape = false;
     try {
       escape = localStorage.getItem('alan-mx-teacher') === '1';
     } catch (e) {}
     var teacherWorking = window.isAdminUser(user) && (editMode || dashOpen) && !escape;
-    window.__mxAllow = !!user && !teacherWorking;
-  }, [user, adminVer, editMode, dashOpen]);
+    window.__mxAllow = !!user && !teacherWorking && !(classMode && window.isAdminUser(user));
+  }, [user, adminVer, editMode, dashOpen, classMode]);
 
   // ── Loading screen state ────────────────────────────
   // showLoader stays true until auth resolves + 480ms (fade-out animation time)
@@ -4831,6 +4845,8 @@ function App() {
   }, !catView && !editMode && window.FestSnow && /*#__PURE__*/React.createElement(window.FestSnow, {
     fixed: true
   }), /*#__PURE__*/React.createElement(window.Header, {
+    classMode: classMode,
+    onToggleClassMode: isTeacher ? toggleClassMode : null,
     week: week,
     weekOrder: viewOrder,
     weekIdx: weekIdx,
@@ -5207,7 +5223,7 @@ function App() {
     streak: localStreak.count || (user && userProfile.streak ? userProfile.streak.count : 0)
   })))), (!catView || editMode) && /*#__PURE__*/React.createElement(window.Footer, {
     onOpenGuide: () => setTourOpen(true)
-  }), isTeacher && window.AskPanel && !askOpen && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+  }), isTeacher && !classMode && window.AskPanel && !askOpen && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     className: 'ask-fab' + (catView || editMode ? ' with-nav' : ''),
     onClick: () => setAskOpen(true),
     title: "\u8DDF\u5C0F\u52A9\u624B\u8AAA\u4E00\u53E5\u8A71",
