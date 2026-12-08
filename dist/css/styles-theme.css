@@ -736,10 +736,10 @@
 .tt-cele-title {
   font-family: 'Lora', 'Noto Serif TC', Georgia, serif;
   font-size: 24px; font-weight: 700;
-  color: var(--ink, #15130e);
+  color: #15130e;   /* v786：底固定是奶油色，字不能跟著節慶深色主題的 --ink 變淺 */
   margin-bottom: 8px;
 }
-.tt-cele-sub { font-size: 15px; color: var(--ink-2, #5c554a); margin-bottom: 20px; }
+.tt-cele-sub { font-size: 15px; color: #5c554a; margin-bottom: 20px; }
 @media (prefers-reduced-motion: no-preference) {
   .tt-cele { animation: tt-cele-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
 }

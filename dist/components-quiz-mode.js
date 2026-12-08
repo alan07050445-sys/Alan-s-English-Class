@@ -8509,7 +8509,10 @@ function TodayTasks({
     }, e.tasks.map(t => renderRow(t, e.name))));
   })), allDone && /*#__PURE__*/React.createElement("div", {
     className: "tt-alldone"
-  }, "\uD83C\uDF89 \u4ECA\u5929\u7684\u4F5C\u696D\u90FD\u5B8C\u6210\u4E86\uFF0C\u592A\u68D2\u4E86\uFF01"), cele && /*#__PURE__*/React.createElement("div", {
+  }, "\uD83C\uDF89 \u4ECA\u5929\u7684\u4F5C\u696D\u90FD\u5B8C\u6210\u4E86\uFF0C\u592A\u68D2\u4E86\uFF01"), cele && ReactDOM.createPortal(
+  /*#__PURE__*/
+  /* v786：放到 body——任務卡本身會讓 fixed 變成相對於卡片，按鈕跑出畫面外 */
+  React.createElement("div", {
     className: "tt-cele-overlay",
     onClick: () => setCele(false)
   }, /*#__PURE__*/React.createElement("div", {
@@ -8525,7 +8528,7 @@ function TodayTasks({
   }, "\u5B8C\u6210 ", tasks.length, " \u9805", celeAvg != null ? ` · 平均 ${celeAvg} 分` : '', "\uFF0C\u660E\u5929\u898B\uFF01"), /*#__PURE__*/React.createElement("button", {
     className: "qm-btn primary",
     onClick: () => setCele(false)
-  }, "\u592A\u68D2\u4E86 \u2713"))));
+  }, "\u592A\u68D2\u4E86 \u2713"))), document.body));
 }
 function WeeklyContactBook({
   week,

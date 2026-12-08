@@ -7008,7 +7008,7 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
       )}
       {allDone && <div className="tt-alldone">🎉 今天的作業都完成了，太棒了！</div>}
       {/* v268: 一天的收尾儀式 */}
-      {cele && (
+      {cele && ReactDOM.createPortal(   /* v786：放到 body——任務卡本身會讓 fixed 變成相對於卡片，按鈕跑出畫面外 */
         <div className="tt-cele-overlay" onClick={() => setCele(false)}>
           <div className="tt-cele" onClick={e => e.stopPropagation()}>
             <div className="tt-cele-emoji" aria-hidden="true">🎉</div>
@@ -7018,8 +7018,8 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
             </div>
             <button className="qm-btn primary" onClick={() => setCele(false)}>太棒了 ✓</button>
           </div>
-        </div>
-      )}
+        </div>,
+        document.body)}
     </section>
   );
 }
