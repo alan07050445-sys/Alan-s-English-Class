@@ -5154,7 +5154,8 @@ function App() {
       }
     });
     /* v776 每日練習：有開的人，大廳最上面是「開始今天的練習」，原本的任務清單收在它下面（沒開／還沒載入就是原樣） */
-    return dailyOn && dailyReady && window.DailyLobby ? /*#__PURE__*/React.createElement(window.DailyLobby, {
+    /* v785：老師開上課模式時，「今天的練習」預覽卡和 🧪 重置按鈕也收起來（只剩原本的任務清單） */
+    return dailyOn && dailyReady && window.DailyLobby && !(classMode && isTeacher) ? /*#__PURE__*/React.createElement(window.DailyLobby, {
       user: user,
       isTeacher: isTeacher,
       weeks: weeks,
