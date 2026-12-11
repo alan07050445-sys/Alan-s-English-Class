@@ -4752,8 +4752,13 @@ function GuidedReadingIntro({
   var linkedFc = item.linkedFlashcardId ? (linkPool && linkPool.length ? linkPool : catItems || []).find(it => it.id === item.linkedFlashcardId && it.type === 'flashcard' && (it.cards || []).length > 0) : null;
   var must = !!blockedBy; // v364: 設了「必須」而且還沒把學習模式跑完
   return /*#__PURE__*/React.createElement("div", {
-    className: "qm-intro"
-  }, /*#__PURE__*/React.createElement("div", {
+    className: 'qm-intro' + (item.grCover ? ' has-cover' : '')
+  }, item.grCover ? /*#__PURE__*/React.createElement("img", {
+    className: "gr-cover",
+    src: item.grCover,
+    alt: "",
+    decoding: "async"
+  }) /* v787：有封面就用封面，沒有才用 📖 */ : /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-icon"
   }, "\uD83D\uDCD6"), /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-title"
@@ -5844,7 +5849,7 @@ function GuidedReadingPlayer({
     className: "gr-peek-seg"
   }, mode === 'final' && segs.length > 1 && /*#__PURE__*/React.createElement("div", {
     className: "gr-seg-label"
-  }, "\u7B2C ", i + 1, " \u6BB5"), renderSegContent(seg)))), renderQuestion())), dict && /*#__PURE__*/React.createElement("div", {
+  }, "\u7B2C ", i + 1, " \u6BB5"), renderSegContent(seg)))), renderQuestion())), dict && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
     ref: popRef,
     className: 'gr-word-pop' + (dict.pos ? ' anch' : ''),
     role: "dialog",
@@ -5874,7 +5879,7 @@ function GuidedReadingPlayer({
     className: "gr-word-loading"
   }, "\u67E5\u8A62\u4E2D\u2026") : dict.text.split('\n').map(l => l.trim()).filter(Boolean).map((l, i) => /*#__PURE__*/React.createElement("div", {
     key: i
-  }, l)))));
+  }, l)))), document.body));
 }
 
 /* ══════════════════════════════════════════════════════
@@ -5980,6 +5985,17 @@ function SyllableDivPlayer({
   }, "\u8ACB\u5728\u7DE8\u8F2F\u6A21\u5F0F\u4E2D\u65B0\u589E\u55AE\u5B57\u8207\u5207\u6CD5"));
   var letters = current ? current.word.replace(/\s+/g, '').split('') : [];
   var correctCuts = current ? parseSyllableCuts(current.answer) : new Set();
+
+  // v787: 切音節也能聽發音——按喇叭才唸（答對後不自動重唸）
+  var say = () => {
+    try {
+      var f = window.speakTTS || window.speakText;
+      if (f) f(current.word, {
+        lang: 'en-US',
+        rate: 0.82
+      });
+    } catch (e) {}
+  };
   var toggleCut = gapIdx => {
     if (submitted) return;
     setCuts(prev => {
@@ -6122,7 +6138,12 @@ function SyllableDivPlayer({
     }
   }, /*#__PURE__*/React.createElement("div", {
     className: "qm-question-hint"
-  }, submitted ? isWordCorrect ? '✓ 切對了！' : '✗ 看看正確的切割位置' : '點擊字母之間的縫隙來切割音節')), /*#__PURE__*/React.createElement("div", {
+  }, submitted ? isWordCorrect ? '✓ 切對了！' : '✗ 看看正確的切割位置' : '點擊字母之間的縫隙來切割音節'), /*#__PURE__*/React.createElement("button", {
+    className: "qm-listen-btn sd-listen",
+    onClick: say,
+    title: "\u807D\u9019\u500B\u5B57",
+    "aria-label": "\u64AD\u653E\u767C\u97F3"
+  }, "\uD83D\uDD0A \u807D\u767C\u97F3")), /*#__PURE__*/React.createElement("div", {
     key: idx,
     className: "sd-word-display qm-question-swap"
   }, letters.map((letter, i) => {
@@ -11038,6 +11059,19 @@ var DM_HUES = ['#2E4F7E', '#7A4FA8', '#1F7A8C', '#4C5BA8', '#5E6B7A', '#8A4F7A']
      ③ 看老師示範（有答案、有解說的範例題）  ④ 小試身手（即時回饋，答完才算完成）
    ══════════════════════════════════════════════════════════════ */
 /* v428：教學卡有 steps（✏️ 出文法做的）→ 一步一步的互動教學；沒有 → 原本的教學卡（五大時態） */
+/* v787: 教學換到下一步時回到開頭。只捲 window 沒有用——寬螢幕上真正在捲的是 .qm-quiz-area，
+   上一步捲到底按「下一步」，新的一頁會直接停在下面（看不到第一題） */
+function lessonToTop() {
+  try {
+    document.querySelectorAll('.qm-quiz-area').forEach(a => {
+      a.scrollTop = 0;
+    });
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  } catch (e) {}
+}
 function LessonPlayer(props) {
   var it = props.item;
   if (!(it && Array.isArray(it.steps) && it.steps.length)) return /*#__PURE__*/React.createElement(LessonPlayerClassic, props);
@@ -11279,12 +11313,7 @@ function StepLesson({
   var next = () => {
     setSi(i => i + 1);
     setSt({});
-    try {
-      window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-      });
-    } catch (e) {}
+    lessonToTop();
   };
   var solved = !cur || isTeach(cur) || !!st.ok;
   useQME(() => {
@@ -11825,14 +11854,7 @@ function LessonPlayerClassic({
     setSi(i => Math.max(0, Math.min(steps.length - 1, i + d)));
     scrollToTopSoon();
   };
-  var scrollToTopSoon = () => {
-    try {
-      window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-      });
-    } catch (e) {}
-  };
+  var scrollToTopSoon = () => lessonToTop();
   var finish = () => {
     var n = Math.max(1, checks.length);
     saveQuizModeCompletion(progressKey, item, {

@@ -494,6 +494,8 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
               linkedFcRequired={!!form.linkedFcRequired}
               onChangeRequired={v => update("linkedFcRequired", v || undefined)}
               audioUrl={form.grAudioUrl || ''}
+              cover={form.grCover || ''}
+              onChangeCover={v => update("grCover", v || undefined)}
               onChangeAudio={v => update("grAudioUrl", v || undefined)}
               segments={form.grSegments || []}
               onChange={segs => update("grSegments", segs)}
@@ -4102,7 +4104,7 @@ function GrQuestionsEditor({ qs, onChange, impOpen, onToggleImp, impText, onImpT
 /* ── GuidedReadingEditor 分段閱讀（v276；v277 照片＋裁切；v278 PDF；v281 綜合題）──
    段落 = { id, text, img?:{url, ar, y0, y1}, questions:[{kind:'mc',q,options[4],answer} | {kind:'short',q,keyPoints}] }
    grFinal = 全部讀完後的整篇綜合題（同題目格式）；img 只存裁切範圍，不產生新圖檔 */
-function GuidedReadingEditor({ itemId, itemTitle, itemGroup, onSideItems, sideItems, requiresId, onChangeRequires, catItems, weekItems, linkedFlashcardId, onChangeLinked, linkedFcRequired, onChangeRequired, audioUrl, onChangeAudio, segments, onChange, finalQs, onChangeFinal }) {
+function GuidedReadingEditor({ itemId, itemTitle, itemGroup, onSideItems, sideItems, requiresId, onChangeRequires, catItems, weekItems, linkedFlashcardId, onChangeLinked, linkedFcRequired, onChangeRequired, audioUrl, onChangeAudio, cover, onChangeCover, segments, onChange, finalQs, onChangeFinal }) {
   // v364: 單字卡多半在「單字」分類，只找同分類會找不到 → 改看整週所有分類
   const fcOptions = (((weekItems && weekItems.length) ? weekItems : (catItems || []))
     .filter(it => it.type === 'flashcard' && (it.cards || []).length > 0));
@@ -4440,6 +4442,19 @@ function grParseBulk(text, segCount) {
       if (!wl.words.length) return undefined;
       return await window.saveReadingWords(wl);
     } catch (e) { return undefined; }
+  };
+
+  const coverRef = React.useRef(null);
+  const pickCover = async (e) => {
+    const f = Array.from(e.target.files || []).find(x => /^image\//.test(x.type));
+    e.target.value = '';
+    if (!f) return;
+    setUpErr(''); setUploading('上傳封面中…');
+    try {
+      const { blob } = await shrinkPhoto(f);
+      onChangeCover(await window.uploadReadingPhoto(itemId || 'gr', blob));
+    } catch (err) { setUpErr('封面上傳失敗：' + ((err && err.message) || err)); }
+    setUploading('');
   };
 
   const pickPhotos = async (e) => {
@@ -4944,6 +4959,22 @@ function grParseBulk(text, segCount) {
       <input ref={pdfRef} type="file" accept="application/pdf,.pdf" style={{display:'none'}} onChange={pickPdf}/>
       <input ref={reOcrRef} type="file" accept="image/*" style={{display:'none'}} onChange={pickReOcr}/>
       <input ref={audioRef} type="file" accept="audio/*,.mp3,.m4a" style={{display:'none'}} onChange={pickAudio}/>
+      <input ref={coverRef} type="file" accept="image/*" style={{display:'none'}} onChange={pickCover}/>
+
+      {/* v787: 開始閱讀頁的封面（課本／文章封面照）——學生進來先看到封面，比一排說明字好看 */}
+      <div style={{display:'flex',alignItems:'center',gap:8,margin:'0 0 10px',flexWrap:'wrap'}}>
+        {cover ? (
+          <>
+            <img src={cover} alt="封面" style={{height:46,borderRadius:6,border:'1px solid var(--border)'}}/>
+            <span style={{fontSize:12,color:'#2e7d32',fontWeight:700}}>🖼 封面 ✓</span>
+            <button className="btn ghost" style={{fontSize:11,padding:'3px 8px'}} disabled={!!uploading} onClick={() => coverRef.current && coverRef.current.click()}>換一張</button>
+            <button className="btn ghost" style={{fontSize:11,padding:'3px 8px',color:'var(--accent)'}} onClick={() => onChangeCover('')}>✕ 移除</button>
+          </>
+        ) : (
+          <button className="btn ghost" style={{fontSize:11,padding:'5px 10px'}} disabled={!!uploading} onClick={() => coverRef.current && coverRef.current.click()}
+            title="學生按進分段閱讀時，開始頁會顯示這張封面">🖼 上傳封面照（選填）</button>
+        )}
+      </div>
 
       {/* v289: 課文音檔——有音檔時學生閱讀頁播它（課本配音的抑揚頓挫），沒有才用機器語音 */}
       <div style={{display:'flex',alignItems:'center',gap:8,margin:'0 0 10px',flexWrap:'wrap'}}>

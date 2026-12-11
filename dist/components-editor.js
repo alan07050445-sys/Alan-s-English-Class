@@ -669,6 +669,8 @@ function EditorModal({
       linkedFcRequired: !!form.linkedFcRequired,
       onChangeRequired: v => update("linkedFcRequired", v || undefined),
       audioUrl: form.grAudioUrl || '',
+      cover: form.grCover || '',
+      onChangeCover: v => update("grCover", v || undefined),
       onChangeAudio: v => update("grAudioUrl", v || undefined),
       segments: form.grSegments || [],
       onChange: segs => update("grSegments", segs),
@@ -6050,6 +6052,8 @@ function GuidedReadingEditor({
   onChangeRequired,
   audioUrl,
   onChangeAudio,
+  cover,
+  onChangeCover,
   segments,
   onChange,
   finalQs,
@@ -6502,6 +6506,23 @@ function GuidedReadingEditor({
     } catch (e) {
       return undefined;
     }
+  };
+  var coverRef = React.useRef(null);
+  var pickCover = async e => {
+    var f = Array.from(e.target.files || []).find(x => /^image\//.test(x.type));
+    e.target.value = '';
+    if (!f) return;
+    setUpErr('');
+    setUploading('上傳封面中…');
+    try {
+      var {
+        blob
+      } = await shrinkPhoto(f);
+      onChangeCover(await window.uploadReadingPhoto(itemId || 'gr', blob));
+    } catch (err) {
+      setUpErr('封面上傳失敗：' + (err && err.message || err));
+    }
+    setUploading('');
   };
   var pickPhotos = async e => {
     var files = Array.from(e.target.files || []).filter(f => /^image\//.test(f.type));
@@ -7236,7 +7257,62 @@ function GuidedReadingEditor({
       display: 'none'
     },
     onChange: pickAudio
+  }), /*#__PURE__*/React.createElement("input", {
+    ref: coverRef,
+    type: "file",
+    accept: "image/*",
+    style: {
+      display: 'none'
+    },
+    onChange: pickCover
   }), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 8,
+      margin: '0 0 10px',
+      flexWrap: 'wrap'
+    }
+  }, cover ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("img", {
+    src: cover,
+    alt: "\u5C01\u9762",
+    style: {
+      height: 46,
+      borderRadius: 6,
+      border: '1px solid var(--border)'
+    }
+  }), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 12,
+      color: '#2e7d32',
+      fontWeight: 700
+    }
+  }, "\uD83D\uDDBC \u5C01\u9762 \u2713"), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    style: {
+      fontSize: 11,
+      padding: '3px 8px'
+    },
+    disabled: !!uploading,
+    onClick: () => coverRef.current && coverRef.current.click()
+  }, "\u63DB\u4E00\u5F35"), /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    style: {
+      fontSize: 11,
+      padding: '3px 8px',
+      color: 'var(--accent)'
+    },
+    onClick: () => onChangeCover('')
+  }, "\u2715 \u79FB\u9664")) : /*#__PURE__*/React.createElement("button", {
+    className: "btn ghost",
+    style: {
+      fontSize: 11,
+      padding: '5px 10px'
+    },
+    disabled: !!uploading,
+    onClick: () => coverRef.current && coverRef.current.click(),
+    title: "\u5B78\u751F\u6309\u9032\u5206\u6BB5\u95B1\u8B80\u6642\uFF0C\u958B\u59CB\u9801\u6703\u986F\u793A\u9019\u5F35\u5C01\u9762"
+  }, "\uD83D\uDDBC \u4E0A\u50B3\u5C01\u9762\u7167\uFF08\u9078\u586B\uFF09")), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',

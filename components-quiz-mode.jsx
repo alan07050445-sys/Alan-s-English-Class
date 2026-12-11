@@ -3963,8 +3963,10 @@ function GuidedReadingIntro({ item, onStart, resumeAt, onRestart, catItems, link
     : null;
   const must = !!blockedBy;   // v364: 設了「必須」而且還沒把學習模式跑完
   return (
-    <div className="qm-intro">
-      <div className="qm-intro-icon">📖</div>
+    <div className={'qm-intro' + (item.grCover ? ' has-cover' : '')}>
+      {item.grCover
+        ? <img className="gr-cover" src={item.grCover} alt="" decoding="async" />   /* v787：有封面就用封面，沒有才用 📖 */
+        : <div className="qm-intro-icon">📖</div>}
       <div className="qm-intro-title">{item.title}</div>
       <div className="qm-intro-meta">{segs.length > 1 ? `${segs.length} 段文章 · ` : ''}{total ? `${total} 題` : '純閱讀 · 沒有題目'}</div>
       <div className="qm-intro-rules">
@@ -4815,7 +4817,8 @@ function GuidedReadingPlayer({ item, progressKey, onBack, onBackToTasks, onNextT
       </div>{/* end .gr-page */}
 
       {/* v287: 點字查義小卡（點單字出現；自動唸一次，可再按 🔊） */}
-      {dict && (
+      {/* v787：搬到 body——外層 .qm-quiz-swap 有 transform，fixed 會變成相對它、再被 .qm-quiz-area 的捲動框切掉右半（影片裡的「破圖」） */}
+      {dict && ReactDOM.createPortal(
         <div ref={popRef} className={'gr-word-pop' + (dict.pos ? ' anch' : '')} role="dialog" aria-label={`單字 ${dict.word}`}
           style={dict.pos ? { left: dict.pos.x, top: dict.pos.y, bottom: 'auto', transform: dict.pos.above ? 'translate(-50%, -100%)' : 'translateX(-50%)' } : undefined}>
           <div className="gr-word-pop-head">
@@ -4829,7 +4832,8 @@ function GuidedReadingPlayer({ item, progressKey, onBack, onBackToTasks, onNextT
               ? <span className="gr-word-loading">查詢中…</span>
               : dict.text.split('\n').map(l => l.trim()).filter(Boolean).map((l, i) => <div key={i}>{l}</div>)}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>
@@ -4918,6 +4922,9 @@ function SyllableDivPlayer({ item, progressKey, onBack, onBackToTasks, onNextTas
 
   const letters      = current ? current.word.replace(/\s+/g, '').split('') : [];
   const correctCuts  = current ? parseSyllableCuts(current.answer) : new Set();
+
+  // v787: 切音節也能聽發音——按喇叭才唸（答對後不自動重唸）
+  const say = () => { try { const f = window.speakTTS || window.speakText; if (f) f(current.word, { lang: 'en-US', rate: 0.82 }); } catch (e) {} };
 
   const toggleCut = (gapIdx) => {
     if (submitted) return;
@@ -5025,6 +5032,7 @@ function SyllableDivPlayer({ item, progressKey, onBack, onBackToTasks, onNextTas
         <div className="qm-question-hint">
           {submitted ? (isWordCorrect ? '✓ 切對了！' : '✗ 看看正確的切割位置') : '點擊字母之間的縫隙來切割音節'}
         </div>
+        <button className="qm-listen-btn sd-listen" onClick={say} title="聽這個字" aria-label="播放發音">🔊 聽發音</button>
       </div>
 
       {/* Interactive word display */}
@@ -9082,6 +9090,15 @@ const DM_HUES = ['#2E4F7E', '#7A4FA8', '#1F7A8C', '#4C5BA8', '#5E6B7A', '#8A4F7A
      ③ 看老師示範（有答案、有解說的範例題）  ④ 小試身手（即時回饋，答完才算完成）
    ══════════════════════════════════════════════════════════════ */
 /* v428：教學卡有 steps（✏️ 出文法做的）→ 一步一步的互動教學；沒有 → 原本的教學卡（五大時態） */
+/* v787: 教學換到下一步時回到開頭。只捲 window 沒有用——寬螢幕上真正在捲的是 .qm-quiz-area，
+   上一步捲到底按「下一步」，新的一頁會直接停在下面（看不到第一題） */
+function lessonToTop() {
+  try {
+    document.querySelectorAll('.qm-quiz-area').forEach(a => { a.scrollTop = 0; });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) {}
+}
+
 function LessonPlayer(props) {
   const it = props.item;
   if (!(it && Array.isArray(it.steps) && it.steps.length)) return <LessonPlayerClassic {...props}/>;
@@ -9230,7 +9247,7 @@ function StepLesson({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
   const sound = (ok) => { if (window.playSound) window.playSound(ok ? 'correct' : 'wrong'); };
   const say = (t) => { try { (window.speakTTS || window.speakText)(t, { lang: 'en-US', rate: 0.85 }); } catch (e) {} };
   const markFirst = (ok) => setFirstOk(f => (si in f ? f : { ...f, [si]: ok }));
-  const next = () => { setSi(i => i + 1); setSt({}); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+  const next = () => { setSi(i => i + 1); setSt({}); lessonToTop(); };
   const solved = !cur || isTeach(cur) || !!st.ok;
 
   useQME(() => {
@@ -9610,7 +9627,7 @@ function LessonPlayerClassic({ item, progressKey, onBack, onBackToTasks, onNextT
   const rightN   = checks.filter((c, i) => picked[i] === c.answer).length;
 
   const go = (d) => { setSi(i => Math.max(0, Math.min(steps.length - 1, i + d))); scrollToTopSoon(); };
-  const scrollToTopSoon = () => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+  const scrollToTopSoon = () => lessonToTop();
 
   const finish = () => {
     const n = Math.max(1, checks.length);

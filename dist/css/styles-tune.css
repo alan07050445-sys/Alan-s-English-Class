@@ -3688,6 +3688,13 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
   }
 }
 
+/* v787：配對「交卷後」每個字兩側各多一個 ✓／✗（約 37px），欄距卻沒跟著縮——
+   寬度不夠，右邊的解釋被擠成一行一兩個字、整題往下長（1440 寬的筆電最明顯）。
+   只在 graded 時把欄距減掉那兩個符號佔的寬度，交卷前的版面（v476–478 調過的）完全不動。 */
+@media (min-width: 761px) {
+  .dm-wrap.graded { column-gap: calc(clamp(120px, 22vw, 380px) - 74px); }
+}
+
 /* v477：「沿用一份過去」／「搬過去」二選一 */
 .qm-copy-mode { display: flex; gap: 8px; margin: 2px 0 12px; }
 .qm-copy-mode-b { flex: 1 1 0; min-height: 44px; padding: 9px 10px; border-radius: 12px;
@@ -4873,3 +4880,21 @@ textarea.ta-input.long { display: block; width: 100%; resize: none; }   /* v761�
 .uh-status { margin: 14px auto 0; max-width: 480px; font-size: 14px; font-weight: 700; color: #7a5a00; background: #fdf6e0; border: 1px solid #ecd999; border-radius: 10px; padding: 10px 14px; }
 .uh-thumb-del:disabled { display: none; }
 @media (pointer: coarse) { .uh-thumb { width: 112px; height: 112px; } .uh-thumb-del { width: 44px; height: 44px; top: 2px; right: 2px; touch-action: manipulation; } }
+
+/* ══ v787（Alan：「電腦版單字卡改成左邊圖片、右邊中文和例句，整個格子再往下放大一點點」）══
+   桌機（滑鼠）橫式、高度夠：卡片背面有圖時改左圖右字（原本只有矮畫面＝iPad 有工具列才這樣）。
+   觸控平板（pointer:coarse）維持 v738 的上下排和大字，不動。格子 560→580（還在作答區裡，不會多出捲軸）。 */
+@media (pointer: fine) and (min-width: 901px) and (orientation: landscape) and (min-height: 761px) {
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) {
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: auto auto;
+    align-content: center; align-items: center; justify-items: stretch; column-gap: 32px; text-align: left;
+    padding: 16px 32px;
+  }
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-back-img-wrap { grid-column: 1; grid-row: 1 / span 2; margin: 0; align-self: center; max-height: none; }
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-back-img-wrap img { max-height: min(380px, 52vh); }
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-zh { grid-column: 2; grid-row: 1; align-self: end; text-align: left; font-size: 34px; line-height: 1.2; margin-bottom: 10px; }
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-example { grid-column: 2; grid-row: 2; align-self: start; text-align: left; font-size: 21px; line-height: 1.5; max-width: none; -webkit-line-clamp: 5; }
+}
+@media (pointer: fine) and (min-width: 901px) and (orientation: landscape) and (min-height: 800px) {
+  .fc-player.fc-p-card { height: 580px !important; min-height: 580px; }
+}
