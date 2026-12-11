@@ -5106,6 +5106,7 @@ function App() {
     weekOrder: viewOrder,
     range: weekRangeOf(week, weekId, new Date()),
     pacing: pacing,
+    grade: grade,
     user: user,
     isTeacher: isTeacher,
     progressItems: myProgressItems,
@@ -5163,6 +5164,7 @@ function App() {
       allItems: allItems,
       qmProg: qmProgress,
       weekId: weekId,
+      planRange: viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) ? weekRangeOf(week, weekId, new Date()) : null /* v793：這週才標「今天」 */,
       categories: activeCategories,
       onOpenTask: (cat, itemId) => {
         setCatView({

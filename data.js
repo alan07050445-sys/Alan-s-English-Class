@@ -7528,6 +7528,8 @@ const AUTO_STAR_KIND = {
   // ③ 沒有分數可言的：做完就給
   lesson: 'done5',      // 教學卡：讀完 +5（v383 原本就是這樣）
   upload: 'done10',     // 上傳作業：拍照交上來就是完成 +10
+  // ④ v793 🚀 挑戰題（AI 現場出、每天最多 2 輪）：80 分以上 +3——鼓勵挑戰，但不要比正式作業好賺
+  challenge: 'chal3',
 };
 const AUTO_STAR_RULES = {
   flashcard: '學習＋測驗（選擇題）完成 +10；測驗的手寫題也全部答完再 +20',
@@ -7551,6 +7553,7 @@ const AUTO_STAR_RULES = {
   essay: '平均 3 星 +10／4 星 +20',
   'story-mountain': '平均 3 星 +10／4 星 +20',
   bonus: '本週作業全部達標：+10（超過 5 個 +15、超過 8 個 +20）',
+  challenge: '🚀 挑戰題 80 分以上 +3（每天最多 2 輪）',
 };
 // 分數取百分比。⚠ 兩種來源格式不同，一定要講清楚是哪一種：
 //   學生端 qmProgress → { score, total } 是「分數/總分」（例 4/5 星）
@@ -7588,6 +7591,7 @@ function autoStarsForItem(item, prog, cloudShape) {
   if (!kind) return 0;                       // 真的認不得的型別才是 0（例如舊資料沒存型別）
   if (kind === 'done5')  return 5;           // v383: 教學卡讀完就給，重點是讓他先看
   if (kind === 'done10') return prog.done ? 10 : 0;
+  if (kind === 'chal3')  return (pct != null && pct >= 80) ? 3 : 0;   // v793 挑戰題
   if (kind === 'stars')  { if (pct == null) return 0; return pct >= 80 ? 20 : (pct >= 60 ? 10 : 0); }
   // 'pct'
   if (pct == null) {

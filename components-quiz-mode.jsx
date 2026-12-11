@@ -498,7 +498,7 @@ function QmDoneNavBtns({ onBack, onBackToTasks, onNextTask, backLabel, seconds }
         </button>
       ) : null}
       {onBackToTasks ? (
-        <button className={'qm-btn ' + (onNextTask ? 'secondary' : 'primary')} onClick={onBackToTasks}>回今天的任務</button>
+        <button className={'qm-btn ' + (onNextTask ? 'secondary' : 'primary')} onClick={onBackToTasks}>回本週作業</button>
       ) : (
         <button className={'qm-btn ' + (onNextTask ? 'secondary' : 'primary')} onClick={onBack}>{backLabel || '← 返回'}</button>
       )}
@@ -2321,7 +2321,7 @@ function FlashcardStandalone({ item, progressKey, isHomework, onDone, cloudModes
         )}
         <button className="qm-fc-start-btn" onClick={finish} disabled={!ready}
           title={ready ? undefined : '學習和測驗兩個模式都跑完才能完成'}>
-          {ready ? `✓ 完成練習${isHomework ? ' · 回今天的任務' : ''}` : '🔒 完成練習'}
+          {ready ? `✓ 完成練習${isHomework ? ' · 回本週作業' : ''}` : '🔒 完成練習'}
         </button>
       </div>
       <window.FlashcardPlayer item={item}
@@ -6628,6 +6628,22 @@ function tpOrderTasks(items, categories) {
   const art = {}; qmGroupByArticle(items).forEach((g, gi) => (g.single ? [g.single] : g.items).forEach(it => { art[it.id] = gi; }));
   return items.slice().sort((a, b) => rank(a) - rank(b) || (art[a.id] || 0) - (art[b.id] || 0) || qmItemRank(a) - qmItemRank(b));
 }
+/* 上下兩張卡（今天做這個／本週作業）共用同一份順序與「今天那幾個」——v793 Alan：「本週作業要非常明確排列」 */
+function tpComputePlan({ week, weekId, allItems, categories, qmProg, range, now }) {
+  const TP = window.TodayPlanCore; if (!TP) return null;
+  const hw = (week && week.homework) || {};
+  const playable = (allItems || []).filter(it => getQuizItems([it]).length > 0);
+  const assigned = playable.filter(it => hw[it.id]);
+  const list = tpOrderTasks(assigned.length ? assigned : playable, categories);   // 老師沒指定作業：整週的單元
+  const tasks = list.map(it => { const p = (qmProg || {})[`${weekId}_${it.id}`]; return { id: it.id, it, done: !!(p && p.done), doneAt: p && p.done ? (p.ts || 0) : 0 }; });
+  const r = TP.planToday({ tasks, now, range });
+  const todayKey = TP.dayKey(now);
+  const doneTodayList = tasks.filter(t => t.done && t.doneAt && TP.dayKey(t.doneAt) === todayKey);
+  const todo = tasks.filter(t => !t.done).slice(0, Math.max(0, r.quota - r.doneToday));
+  const today = doneTodayList.concat(todo);
+  return { ...r, tasks, today, todayIds: new Set(today.map(t => t.id)), order: new Map(tasks.map((t, i) => [t.id, i])),
+    next: tasks.find(t => !t.done) || null, assignedMode: assigned.length > 0 };
+}
 function useMyAttempts(user, isTeacher) {
   const [list, setList] = useQM([]);
   useQME(() => {
@@ -6642,26 +6658,113 @@ function useMyAttempts(user, isTeacher) {
   }, [user && user.uid, isTeacher]);
   return list;
 }
-function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrder, range, pacing, user, isTeacher, progressItems, cloudDaily, onOpenTask, onOpenPastTask }) {
+/* ══ v793 🚀 挑戰更難的 ═════════════════════════════════════════════════════
+   本週作業全部做完才出現。AI 用這週的字與文法出 10 題、難一級的選擇題，
+   程式檢查＋AI 不看答案自己解一次，對不上的題目丟掉（見 challenge.js）。
+   一題一題作答、馬上看對錯（跟錯題複習同一種作答方式）；可以按「這題怪怪的」回報給老師。
+   ⚠ 老師預覽不存任何東西、不算次數上限。 */
+async function chalGenerate({ grade, src }) {
+  const CC = window.ChallengeCore;
+  const model = (typeof GN_MODEL !== 'undefined' && GN_MODEL) || 'claude-haiku-4-5';
+  const p = CC.makePrompt({ grade, src });
+  const qs = await window._aiAsk({ model, max_tokens: 3500, system: p.system, messages: [{ role: 'user', content: p.user }] },
+    (d) => { const r = CC.parse(d && d.content && d.content[0] && d.content[0].text); return r.length ? r : null; }, 60000);
+  const sp = CC.solvePrompt(qs);
+  const ans = await window._aiAsk({ model, max_tokens: 400, system: sp.system, messages: [{ role: 'user', content: sp.user }] },
+    (d) => CC.parseSolved(d && d.content && d.content[0] && d.content[0].text, qs.length), 40000).catch(() => null);
+  return CC.keepSolved(qs, ans).slice(0, CC.WANT);
+}
+function chalStartedKey(uid, ts) { return 'alan-chal-started:' + (uid || 'anon') + ':' + window.ChallengeCore.dayStamp(ts); }
+function ChallengePlayer({ week, weekId, grade, round, isTeacher, onClose }) {
+  const CC = window.ChallengeCore;
+  const [st, setSt] = useQM({ phase: 'loading', qs: [], err: '' });
+  const [idx, setIdx] = useQM(0);
+  const [picked, setPicked] = useQM(null);
+  const [right, setRight] = useQM(0);
+  const [wrong, setWrong] = useQM([]);
+  const [flagged, setFlagged] = useQM({});
+  const [tick, setTick] = useQM(0);
+  const keyRef = React.useRef(CC.keyOf(weekId, Date.now(), round));
+  useQME(() => {
+    let dead = false;
+    setSt({ phase: 'loading', qs: [], err: '' }); setIdx(0); setPicked(null); setRight(0); setWrong([]);
+    const u = window._currentUser;
+    if (!isTeacher) { try { const k = chalStartedKey(u && u.uid, Date.now()); localStorage.setItem(k, String((+localStorage.getItem(k) || 0) + 1)); } catch (e) {} }
+    chalGenerate({ grade, src: CC.sourceOf(week) })
+      .then(qs => { if (dead) return; if (qs.length < CC.MIN_OK) setSt({ phase: 'error', qs: [], err: '這次 AI 出的題目檢查沒過關，為了不給你錯的題目，先不出。等一下再試一次。' });
+        else setSt({ phase: 'quiz', qs: qs.map(q => CC.shuffle(q, keyRef.current)), err: '' }); })
+      .catch(e => { if (!dead) setSt({ phase: 'error', qs: [], err: 'AI 現在沒有回應（' + ((e && e.message) || '連線問題').slice(0, 60) + '），等一下再試。' }); });
+    return () => { dead = true; };
+  }, [tick]);
+  const q = st.qs[idx];
+  const choose = (i) => {
+    if (picked != null || !q) return;
+    setPicked(i);
+    if (i === q.answer) setRight(r => r + 1);
+    else setWrong(w => w.concat([{ q: q.q, answer: q.options[q.answer] }]));
+  };
+  const flag = () => {
+    if (!q || flagged[idx]) return;
+    setFlagged(f => ({ ...f, [idx]: true }));
+    if (!isTeacher && window.recordAttempt) window.recordAttempt(keyRef.current + '-flag', { title: q.q, type: 'challenge-flag' },
+      { wrongQuestions: [{ q: q.q, options: q.options.join(' / '), answer: q.options[q.answer], picked: picked != null ? q.options[picked] : '' }] });
+  };
+  const next = () => {
+    if (idx + 1 < st.qs.length) { setIdx(idx + 1); setPicked(null); return; }
+    const total = st.qs.length;
+    if (!isTeacher) saveQuizModeCompletion(keyRef.current, { id: keyRef.current, title: '🚀 挑戰題', type: 'challenge' }, { score: right, total, wrongQuestions: wrong });
+    setSt(s => ({ ...s, phase: 'done' }));
+  };
+  const body = (() => {
+    if (st.phase === 'loading') return (<div className="dl-done"><div className="dl-big">🚀</div><h2>正在出挑戰題…</h2><div className="dl-reward dl-note">用這週教過的單字和文法出 10 題比較難的，大約 20 秒。</div></div>);
+    if (st.phase === 'error') return (<div className="dl-done"><div className="dl-big">🙈</div><h2>這次沒出成功</h2><div className="dl-reward dl-note">{st.err}</div>
+      <div className="dl-acts"><button className="dl-btn" onClick={onClose}>回大廳</button></div></div>);
+    if (st.phase === 'done') {
+      const total = st.qs.length, pct = Math.round(right / total * 100);
+      return (<div className="dl-done"><div className="dl-big">{pct >= 80 ? '🏆' : '💪'}</div><h2>挑戰完成！</h2>
+        <div className="dl-score"><b>{right}</b> / {total} 題答對</div>
+        <div className="dl-reward">{isTeacher ? '（老師預覽：不存紀錄、不給星星）' : pct >= 80 ? '⭐ 80 分以上，+3 顆星！' : '再挑戰一次，80 分以上就有 3 顆星。'}</div>
+        <div className="dl-acts"><button className="dl-btn primary" onClick={onClose}>回大廳</button></div></div>);
+    }
+    return (<>
+      <div className="dl-top"><span>🚀 挑戰題・第 <b>{idx + 1}</b> / {st.qs.length} 題</span><span className="dl-tag">比作業難一點</span>
+        <button className="dl-x" onClick={onClose}>離開（這一輪不算）</button></div>
+      <div className="dl-bar"><i style={{ width: Math.round(idx / st.qs.length * 100) + '%' }}/></div>
+      <div className="dl-q">
+        <div className="dl-qtext">{q.q}</div>
+        <div className="dl-opts">
+          {q.options.map((o, i) => {
+            const state = picked == null ? '' : (i === q.answer ? ' good' : (picked === i ? ' bad' : ''));
+            return <button key={i} className={'dl-opt' + state} disabled={picked != null} onClick={() => choose(i)}><span className="dl-no">{i + 1}</span>{o}</button>;
+          })}
+        </div>
+        {picked != null && (
+          <div className={'dl-fb ' + (picked === q.answer ? 'good' : 'bad')}>
+            {picked === q.answer ? '✅ 答對了！' : <>❌ 正確答案：<b>{q.options[q.answer]}</b></>}
+            {q.explain && <div className="dl-exp">{q.explain}</div>}
+          </div>
+        )}
+        <div className="dl-foot">
+          <button className="dl-btn ghost" disabled={!!flagged[idx]} onClick={flag}>{flagged[idx] ? '已經告訴老師了' : '🤔 這題怪怪的'}</button>
+          <span className="dl-sp"/>
+          {picked != null && <button className="dl-btn primary" autoFocus onClick={next}>{idx + 1 >= st.qs.length ? '完成 ✓' : '下一題 →'}</button>}
+        </div>
+      </div>
+    </>);
+  })();
+  return ReactDOM.createPortal(<div className="dl-ov"><div className="dl-panel">{body}</div></div>, document.body);
+}
+
+function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrder, range, pacing, grade, user, isTeacher, progressItems, cloudDaily, onOpenTask, onOpenPastTask }) {
   const TP = window.TodayPlanCore;
   const attempts = useMyAttempts(user, isTeacher);
   const [misOpen, setMisOpen] = useQM(false);
   const [misLoading, setMisLoading] = useQM(false);
+  const [chal, setChal] = useQM(0);           // 0＝沒開；>0＝第幾輪
   const now = Date.now();
   const catOf = (id) => (categories || []).find(c => c.id === id);
-  const plan = useQMM(() => {
-    if (!TP) return null;
-    const hw = (week && week.homework) || {};
-    const playable = (allItems || []).filter(it => getQuizItems([it]).length > 0);
-    const assigned = playable.filter(it => hw[it.id]);
-    const list = tpOrderTasks(assigned.length ? assigned : playable, categories);   // 老師沒指定作業：整週的單元
-    const tasks = list.map(it => { const p = (qmProg || {})[`${weekId}_${it.id}`]; return { id: it.id, it, done: !!(p && p.done), doneAt: p && p.done ? (p.ts || 0) : 0 }; });
-    const r = TP.planToday({ tasks, now, range });
-    const todayKey = TP.dayKey(now);
-    const doneTodayList = tasks.filter(t => t.done && t.doneAt && TP.dayKey(t.doneAt) === todayKey);
-    const todo = tasks.filter(t => !t.done).slice(0, Math.max(0, r.quota - r.doneToday));
-    return { ...r, tasks, today: doneTodayList.concat(todo), next: tasks.find(t => !t.done) || null, assignedMode: assigned.length > 0 };
-  }, [week, weekId, allItems, categories, qmProg, range && +range.start]);
+  const plan = useQMM(() => tpComputePlan({ week, weekId, allItems, categories, qmProg, range, now }),
+    [week, weekId, allItems, categories, qmProg, range && +range.start]);
   const exams = useQMM(() => (TP && pacing ? TP.nextExams(pacing, weekId) : []), [pacing, weekId]);
   const weak = useQMM(() => (TP ? TP.weakSkills(attempts) : []), [attempts]);
   const review = useQMM(() => {
@@ -6680,6 +6783,11 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
   const hasMistakes = useQMM(() => Object.values(progressItems || {}).some(p => p && Array.isArray(p.wrongQuestions) && p.wrongQuestions.length), [progressItems]);
   const days = useQMM(() => (TP ? TP.activeDays(qmProg, attempts, now) : 0), [qmProg, attempts]);
   if (!plan || !plan.total) return null;
+  /* 🚀 挑戰：本週作業全部做完才有；每天最多 2 輪（存檔的輪數與「開始過」的次數取大的——中途離開再重開也算一次，不然可以一直叫 AI 出題） */
+  const CC = window.ChallengeCore;
+  const chalSrcOk = !!(CC && window._aiAsk && CC.enough(CC.sourceOf(week)));
+  const chalUsed = CC ? Math.max(CC.roundsToday(qmProg, weekId, now), (() => { try { return +localStorage.getItem(chalStartedKey(user && user.uid, now)) || 0; } catch (e) { return 0; } })()) : 0;
+  const chalLeft = isTeacher ? CC && CC.MAX_PER_DAY : Math.max(0, ((CC && CC.MAX_PER_DAY) || 0) - chalUsed);
 
   const open = (t) => { const c = t.cat || catOf(t.it._cat); if (c) onOpenTask(c, t.id); };
   const openMistakes = () => {
@@ -6691,8 +6799,10 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
   };
   /* 同一課有好幾個單元，標題幾乎一樣——主字放題型（配對連線、拼字…），小字放課名（去掉「 · 字義選擇」這種尾巴） */
   const typeZh = (it) => QM_TYPE_ZH[it.type] || '';
-  const label = (it) => typeZh(it) || it.title || '';
-  const lesson = (it) => typeZh(it) ? String(it.title || '').replace(/\s*[·・|｜]\s*[^·・|｜]*$/, '').trim() : '';
+  const lessonRaw = (it) => String(it.title || '').replace(/\s*[·・|｜]\s*[^·・|｜]*$/, '').trim();
+  /* v793：主字跟下面「本週作業」同一個稱呼（qmShortLabel：字義選擇、配對連線…），不是籠統的題型名 */
+  const label = (it) => { const l = lessonRaw(it); const s = l && l !== it.title ? qmShortLabel(it, l) : ''; return (s && s !== it.title ? s : '') || typeZh(it) || it.title || ''; };
+  const lesson = (it) => typeZh(it) ? lessonRaw(it) : '';
   const exam = exams[0];
   const examText = exams.length ? exams.map(x => (x.side === 'it' ? '外師 ' : '中師 ') + x.name).join('、') + ' ' + TP.examWhen(exam.in) : '';
   const weakText = weak.slice(0, 2).map(w => (window.skillName && window.skillName(w.skill)) || w.skill).filter(Boolean).join('、');
@@ -6712,7 +6822,7 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
             <div className="tp-chips">
               {plan.today.map((t, i) => (
                 <button key={t.id} className={'tp-chip' + (t.done ? ' on' : '') + (plan.next && t.id === plan.next.id ? ' cur' : '')} onClick={() => open(t)}>
-                  <span className="tp-chk" aria-hidden="true">{t.done ? '✓' : i + 1}</span>
+                  <span className="tp-chk" aria-hidden="true">{t.done ? '✓' : (plan.order.has(t.id) ? plan.order.get(t.id) + 1 : i + 1)}</span>
                   <span className="tp-chip-t">{label(t.it)}</span>
                   {lesson(t.it) && <em className="tp-chip-l">{lesson(t.it)}</em>}
                 </button>
@@ -6726,6 +6836,9 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
               {plan.todayDone ? '再多做一個 →' : nextResume ? `▶ 繼續 · 第 ${nextResume.deckPos + 1} 題` : '▶ 開始'}
             </button>
           )}
+          {plan.allDone && chalSrcOk && (chalLeft > 0
+            ? <button className="tp-go tp-chal" onClick={() => setChal(chalUsed + 1)}>🚀 挑戰更難的<em>今天還可以 {chalLeft} 輪</em></button>
+            : <div className="tp-exam">🚀 今天的挑戰做完了，明天再來</div>)}
           {(plan.todayDone || plan.allDone) && hasMistakes && (
             <button className="tp-go" onClick={openMistakes} disabled={misLoading}>{misLoading ? '準備題目中…' : '🔁 複習做錯的題目'}</button>
           )}
@@ -6750,6 +6863,7 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
         </div>
       )}
       {weakText && <div className="tp-weak">最近要加強：<b>{weakText}</b></div>}
+      {chal > 0 && <ChallengePlayer week={week} weekId={weekId} grade={grade} round={chal} isTeacher={isTeacher} onClose={() => setChal(0)}/>}
       {misOpen && window.DailyMistakeReview && (
         <window.DailyMistakeReview user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={weekOrder} weekId={weekId}
           progressItems={progressItems} cloudDaily={cloudDaily} onClose={() => setMisOpen(false)}/>
@@ -6763,7 +6877,7 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
    點一條直達該單元；做到一半顯示「繼續」；完成打勾。
    （老師編輯模式仍用下面的 WeeklyContactBook 來釘作業/寫給家長的話）
 ══════════════════════════════════════════════════════ */
-function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, weeks, weekOrder, onOpenPastTask, syncing }) {
+function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, weeks, weekOrder, onOpenPastTask, syncing, planRange }) {
   /* 🔴 v509（Alan：「一樣預設都是合起來的，不然太長了，小朋友自己點開即可；
        以及如果跳出頁面再回來，一樣要合起來」）
      ⚠ v505 我修錯地方了：Alan 給的圖是**側欄**，我就只改了側欄的 qm-ugroup，
@@ -6883,6 +6997,16 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
      （getResume 內含「一週後過期」的時間判斷，改成 memo 後會凍結在 memo 建立那一刻——
        實務上沒差，沒有人會停在大廳一整週。） */
   const resumeMap = useQMM(() => loadResumeMap(), [qmProg, weekId]);
+  /* v793（Alan：「本週作業就是要非常明確排列出來」）：跟上面「今天做這個」同一份順序——
+     每一列有編號 1、2、3…；今天那幾個標「今天」；下一個要做的那列加框。
+     ⚠ 只有「這一週」（planRange 有值）才標今天；看舊週次只有編號。 */
+  const tp = useQMM(() => {
+    const hwItems = (allItems || []).filter(it => hw[it.id] && getQuizItems([it]).length > 0);
+    const order = new Map(tpOrderTasks(hwItems, categories).map((it, i) => [it.id, i]));
+    const plan = planRange ? tpComputePlan({ week, weekId, allItems, categories, qmProg, range: planRange, now: new Date() }) : null;
+    const usable = !!(plan && plan.assignedMode);
+    return { order, today: usable ? plan.todayIds : new Set(), next: usable && plan.next ? plan.next.id : null };
+  }, [hw, allItems, categories, week, weekId, qmProg, planRange && +planRange.start]);
   const { tasks, flat } = useQMM(() => {
     const itemById = {};
     (allItems || []).forEach(it => { itemById[it.id] = it; });
@@ -6936,7 +7060,9 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
       const i = (categories || []).findIndex(c => c.id === (t.cat && t.cat.id));
       return i < 0 ? 99 : i;
     };
+    const ordOf = (t) => { const v = tp.order.get(t.id); return v == null ? 9999 : v; };
     const sortRows = (a, b) =>
+      (ordOf(a) - ordOf(b)) ||   // v793：跟「今天做這個」同一個順序
       (catRank(a) - catRank(b)) ||
       (qmItemRank(a.it) - qmItemRank(b.it)) ||
       String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'));
@@ -6955,15 +7081,16 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
       if (e.group) flat.push(e);
       else e.tasks.forEach(t => flat.push({ group: false, name: null, tasks: [t] }));
     });
+    /* v793：照編號排（做完的留在原位、打勾）——以前「做完的整組沉到最下面」，編號就會跳來跳去 */
+    const minOrd = (e) => Math.min.apply(null, e.tasks.map(ordOf));
     flat.sort((a, b) => {
-      const ad = a.tasks.every(t => t.done) ? 1 : 0, bd = b.tasks.every(t => t.done) ? 1 : 0;
-      if (ad !== bd) return ad - bd;
+      if (minOrd(a) !== minOrd(b)) return minOrd(a) - minOrd(b);
       const adu = String((a.tasks.find(t => !t.done) || a.tasks[0]).dueDate || '9999');
       const bdu = String((b.tasks.find(t => !t.done) || b.tasks[0]).dueDate || '9999');
       return adu.localeCompare(bdu);
     });
     return { tasks, flat };
-  }, [hw, allItems, qmProg, weekId, categories, resumeMap]);
+  }, [hw, allItems, qmProg, weekId, categories, resumeMap, tp]);
   const dueText = (d) => {
     if (!d) return null;
     const diff = Math.ceil((new Date(d + 'T00:00:00') - new Date()) / 86400000);
@@ -6998,8 +7125,8 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
     const due = dueText(t.dueDate);
     return (
       // v302: 任務列改成「完成打勾＋百分比徽章＋再練一次」的樣式（Alan 喜歡的圖4）
-      <button key={t.id} className={`tt-row${t.done ? ' tt-done' : ''}${groupName ? ' in-group' : ''}`} onClick={() => t.cat && onOpenTask(t.cat, t.id)}>
-        <span className={`tt-check${t.done ? ' on' : ''}`} aria-hidden="true">{t.done ? '✓' : ''}</span>
+      <button key={t.id} className={`tt-row${t.done ? ' tt-done' : ''}${groupName ? ' in-group' : ''}${tp.next === t.id ? ' tt-next' : ''}`} onClick={() => t.cat && onOpenTask(t.cat, t.id)}>
+        <span className={`tt-check${t.done ? ' on' : ''}`} aria-hidden="true">{t.done ? '✓' : (tp.order.has(t.id) ? tp.order.get(t.id) + 1 : '')}</span>
         {t.it.type === 'upload'
           ? <span className="tt-ic tt-ic-upload" aria-hidden="true">📎</span>
           : <CatIcon catId={t.cat ? t.cat.id : 'vocab'} className="tt-ic"/>}
@@ -7007,6 +7134,7 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
           <b className="tt-name">
             {rowLabel(t, groupName)}
             {t.done && t.pct != null && <span className="tt-pct">{t.pct}%</span>}
+            {!t.done && tp.today.has(t.id) && <span className="tt-today">{tp.next === t.id ? '今天・下一個' : '今天'}</span>}
           </b>
           <span className="tt-meta">
             {t.it.type === 'upload' ? '上傳作業 · 拍照繳交' : t.cat ? (t.cat.titleZh || t.cat.title) : ''}
@@ -7031,9 +7159,9 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
   };
 
   return (
-    <section className="tt" aria-label="今天的任務">
+    <section className="tt" aria-label="本週作業">
       <div className="tt-head">
-        <span className="tt-title">📌 今天的任務</span>
+        <span className="tt-title">📌 本週作業</span>   {/* v793（Alan）：上面已經有「今天做這個」，這張改名，免得以為是兩份功課 */}
         {tasks.length > 0 && !allDone && <span className="tt-count">完成 {doneN} / {tasks.length}</span>}
       </div>
       {note && <div className="tt-note">💬 老師的話：{note}</div>}
@@ -7136,7 +7264,7 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
             const gKey  = 'g:' + (e.name || i);
             const open  = !!ttOpen[gKey];
             return (
-              <div className={`tt-group${open ? ' open' : ''}`} key={`g${i}`}>
+              <div className={`tt-group${open ? ' open' : ''}${e.tasks.some(t => tp.next === t.id) ? ' tt-next' : ''}`} key={`g${i}`}>
                 <button
                   className="tt-group-name"
                   onClick={() => setTtOpen(o => ({ ...o, [gKey]: !open }))}
@@ -7144,7 +7272,12 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
                 >
                   <span className={`tt-group-chev${open ? ' open' : ''}`} aria-hidden="true">▸</span>
                   <span className="tt-group-ico" aria-hidden="true">📄</span>
-                  <span className="tt-group-title">{e.name}</span>
+                  <span className="tt-group-title">{(() => {
+                    /* v793：收起來也看得出這組是第幾個到第幾個、裡面有沒有今天要做的 */
+                    const ns = e.tasks.map(t => tp.order.get(t.id)).filter(v => v != null);
+                    return ns.length ? <span className="tt-group-no">{Math.min(...ns) + 1}{ns.length > 1 ? '–' + (Math.max(...ns) + 1) : ''}</span> : null;
+                  })()}{e.name}</span>
+                  {e.tasks.some(t => !t.done && tp.today.has(t.id)) && <span className="tt-today">今天</span>}
                   {gAll
                     ? <span className="tt-group-count all-done">✓ 全部完成</span>
                     : <span className="tt-group-count">{gDone} / {e.tasks.length}</span>}
@@ -7160,13 +7293,13 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
           })}
         </div>
       )}
-      {allDone && <div className="tt-alldone">🎉 今天的作業都完成了，太棒了！</div>}
+      {allDone && <div className="tt-alldone">🎉 本週作業都完成了，太棒了！</div>}
       {/* v268: 一天的收尾儀式 */}
       {cele && ReactDOM.createPortal(   /* v786：放到 body——任務卡本身會讓 fixed 變成相對於卡片，按鈕跑出畫面外 */
         <div className="tt-cele-overlay" onClick={() => setCele(false)}>
           <div className="tt-cele" onClick={e => e.stopPropagation()}>
             <div className="tt-cele-emoji" aria-hidden="true">🎉</div>
-            <div className="tt-cele-title">任務全部完成！</div>
+            <div className="tt-cele-title">本週作業全部完成！</div>
             <div className="tt-cele-sub">
               完成 {tasks.length} 項{celeAvg != null ? ` · 平均 ${celeAvg} 分` : ''}，明天見！
             </div>

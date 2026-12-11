@@ -5607,7 +5607,34 @@ function TodayBoard({
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit'
-  }) : '—'))))));
+  }) : '—'))))), (() => {
+    var flags = students.flatMap(st => (att[st.uid] || []).filter(x => x.type === 'challenge-flag').map(x => ({
+      st,
+      x
+    }))).sort((a, b) => b.x.at - a.x.at).slice(0, 20);
+    if (!flags.length) return null;
+    return /*#__PURE__*/React.createElement("div", {
+      className: "tb-flags"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "tb-h"
+    }, "\uD83E\uDD14 \u5B78\u751F\u89BA\u5F97\u602A\u602A\u7684\u6311\u6230\u984C\uFF08\u6700\u8FD1 14 \u5929\uFF09"), flags.map(({
+      st,
+      x
+    }, k) => {
+      var w = (x.wrong || [])[0] || {};
+      return /*#__PURE__*/React.createElement("div", {
+        key: k,
+        className: "tb-flag"
+      }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, friendlyName(st)), /*#__PURE__*/React.createElement("em", null, new Date(x.at).toLocaleString('zh-TW', {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }))), /*#__PURE__*/React.createElement("div", null, w.q || x.title), /*#__PURE__*/React.createElement("div", {
+        className: "tb-muted"
+      }, "\u9078\u9805\uFF1A", w.options || '—', "\uFF5CAI \u7684\u7B54\u6848\uFF1A", /*#__PURE__*/React.createElement("b", null, w.answer || '—'), w.picked ? `｜學生選：${w.picked}` : ''));
+    }));
+  })());
 }
 function StudentDetail({
   student,

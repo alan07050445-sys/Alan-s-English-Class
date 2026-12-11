@@ -1001,3 +1001,4 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 .tb-tbl td em { font-style: normal; color: #a39a86; font-size: 12px; }
 .tb-tbl tr.tb-no td:nth-child(2) { color: #a24a16; font-weight: 700; }
 @media (max-width: 760px) { .tb-top { grid-template-columns: 1fr; } .tb-tbl { font-size: 13px; }}
+.tb-flags { margin-top: 16px; padding: 12px 14px; border: 1px solid #f0c987; background: #fffaf0; border-radius: 12px; }

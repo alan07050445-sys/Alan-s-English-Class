@@ -4326,6 +4326,21 @@ function TodayBoard({ students, gradeData, gradeOf }) {
           ))}
         </tbody>
       </table>
+      {/* v793：🚀 挑戰題被學生按「這題怪怪的」——AI 出的題目，老師看一眼對不對 */}
+      {(() => {
+        const flags = students.flatMap(st => (att[st.uid] || []).filter(x => x.type === 'challenge-flag').map(x => ({ st, x }))).sort((a, b) => b.x.at - a.x.at).slice(0, 20);
+        if (!flags.length) return null;
+        return (
+          <div className="tb-flags">
+            <div className="tb-h">🤔 學生覺得怪怪的挑戰題（最近 14 天）</div>
+            {flags.map(({ st, x }, k) => { const w = (x.wrong || [])[0] || {}; return (
+              <div key={k} className="tb-flag">
+                <div><b>{friendlyName(st)}</b><em>{new Date(x.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</em></div>
+                <div>{w.q || x.title}</div>
+                <div className="tb-muted">選項：{w.options || '—'}｜AI 的答案：<b>{w.answer || '—'}</b>{w.picked ? `｜學生選：${w.picked}` : ''}</div>
+              </div>); })}
+          </div>);
+      })()}
     </div>
   );
 }

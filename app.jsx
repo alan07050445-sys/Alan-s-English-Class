@@ -3697,7 +3697,7 @@ function App() {
                   老師開上課模式時收起來（投影給全班看的時候不需要個人份量） */}
               {!editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher) && (
                 <window.TodayPlan week={week} weekId={weekId} allItems={allItems} categories={activeCategories} qmProg={qmProgress}
-                  weeks={weeks} weekOrder={viewOrder} range={weekRangeOf(week, weekId, new Date())} pacing={pacing}
+                  weeks={weeks} weekOrder={viewOrder} range={weekRangeOf(week, weekId, new Date())} pacing={pacing} grade={grade}
                   user={user} isTeacher={isTeacher} progressItems={myProgressItems} cloudDaily={myDaily}
                   onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
                   onOpenPastTask={(wid, cat, itemId) => {
@@ -3738,6 +3738,7 @@ function App() {
                     allItems={allItems}
                     qmProg={qmProgress}
                     weekId={weekId}
+                    planRange={(viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks)) ? weekRangeOf(week, weekId, new Date()) : null}   /* v793：這週才標「今天」 */
                     categories={activeCategories}
                     onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
                     /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */
