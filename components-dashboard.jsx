@@ -3476,6 +3476,7 @@ function TeacherDashboard({ onClose, weeks, weekOrder, grade }) {
     : undefined), []);
   const NAV = [
     { id: 'overview', ico: '🚦', label: '總覽', sub: '完成度與常錯題', sec: '每天用' },
+    { id: 'today',    ico: '📅', label: '今日概況', sub: '誰還沒做・全班弱點', sec: '每天用' },   // v792
     { id: 'roster',   ico: '👥', label: '學生名單', sub: '帳號管理',     sec: '每天用' },
     /* v496（Alan：「我是一對一…要寫這次上課這位小朋友掌握度幾 percentage、
        以及有什麼功課、以及下次上課進度」）*/
@@ -3572,7 +3573,9 @@ function TeacherDashboard({ onClose, weeks, weekOrder, grade }) {
 
           {/* Body */}
           <div className="dash-body tdash-content">
-          {tab === 'roster' ? (
+          {tab === 'today' ? (
+            <window.Boom where="今日概況"><TodayBoard students={visibleStudents} gradeData={gradeData} gradeOf={gradeOfStu}/></window.Boom>
+          ) : tab === 'roster' ? (
             <RosterManager/>
           ) : tab === 'lessons' ? (
             /* v502：包一層，壞掉時顯示錯誤而不是整頁白掉 */
@@ -4258,6 +4261,75 @@ function PhotoViewer({ files, start, title, onClose, children }) {
   );
 }
 
+/* ══ v792 📅 今日概況（Alan 2026-12-12：「我不用每天排」——但要看得到誰今天還沒做、全班哪裡弱）══
+   每位學生用「他自己年級、今天所在的那一週」算：本週作業做了幾個、今天做了幾個。
+   觀念弱點來自作答紀錄 progress/{uid}/attempts（v789 起才開始記，越久越準）。 */
+function TodayBoard({ students, gradeData, gradeOf }) {
+  const TP = window.TodayPlanCore;
+  const [att, setAtt] = useDash({});          // uid → 最近 14 天的作答紀錄
+  const [loading, setLoading] = useDash(true);
+  const uids = students.map(s => s.uid).filter(Boolean).join(',');
+  useDashE(() => {
+    let dead = false; setLoading(true);
+    const since = Date.now() - 14 * 86400000;
+    const db = window.firebase.firestore();
+    Promise.all(students.filter(s => s.uid).map(s =>
+      db.collection('progress').doc(s.uid).collection('attempts').where('at', '>=', since).orderBy('at', 'desc').limit(200).get()
+        .then(q => [s.uid, q.docs.map(d => d.data())]).catch(() => [s.uid, []])))
+      .then(rows => { if (!dead) { setAtt(Object.fromEntries(rows)); setLoading(false); } });
+    return () => { dead = true; };
+  }, [uids]);
+  if (!TP) return null;
+  const today = TP.dayKey(Date.now());
+  const rows = students.map(s => {
+    const g = gradeOf(s); const gd = g && gradeData[g];
+    const wid = gd && gd.order.length ? dashCurrentWeekId(gd.weeks, gd.order) : null;
+    const w = wid && gd.weeks[wid];
+    const its = s.items || {};
+    const pr = (id) => its[`${wid}_${id}`] || null;
+    const hwIds = w ? Object.keys(w.homework || {}).filter(id => Object.values(w.items || {}).some(l => (l || []).some(it => it && it.id === id && window.getQuizItems([it]).length))) : [];
+    const done = hwIds.filter(id => { const p = pr(id); return p && p.done; }).length;
+    const doneToday = Object.values(its).filter(p => p && p.done && TP.dayKey(+p.done) === today).length;
+    const a = att[s.uid] || [];
+    const triedToday = a.some(x => TP.dayKey(x.at) === today);
+    const weak = TP.weakSkills(a)[0] || null;
+    return { s, g, done, total: hwIds.length, doneToday, today: doneToday > 0 || triedToday, weak, last: s.updatedAt || 0 };
+  }).sort((x, y) => (x.today ? 1 : 0) - (y.today ? 1 : 0) || (x.total ? x.done / x.total : 1) - (y.total ? y.done / y.total : 1));
+  const allAtt = Object.values(att).flat();
+  const classWeak = TP.skillStats(allAtt).filter(x => x.pct < 85).slice(0, 6).map(x => ({
+    ...x, who: students.filter(s => (att[s.uid] || []).some(a => a.skill === x.skill)).length }));
+  const nToday = rows.filter(r => r.today).length;
+  const nm = (id) => (window.skillName && window.skillName(id)) || id;
+  return (
+    <div className="tb">
+      <div className="tb-top">
+        <div className="tb-big"><div><b>{nToday}</b> / {rows.length}</div><span>今天有練習的學生</span></div>
+        <div className="tb-weak">
+          <div className="tb-h">全班最近 14 天最弱的觀念</div>
+          {loading ? <div className="tb-muted">讀取作答紀錄中…</div>
+            : classWeak.length ? classWeak.map(x => (
+              <div key={x.skill} className="tb-wk"><span>{nm(x.skill)}</span><em>平均 {x.pct} 分 · {x.who} 人 · {x.n} 次</em></div>))
+            : <div className="tb-muted">作答紀錄還不夠（12/11 起才開始記；單元有標觀念才算得出來）。</div>}
+        </div>
+      </div>
+      <table className="tb-tbl">
+        <thead><tr><th>學生</th><th>今天</th><th>本週作業</th><th>最近要加強</th><th>最後上線</th></tr></thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.s.uid} className={r.today ? '' : 'tb-no'}>
+              <td>{friendlyName(r.s)}{r.g && <em> {r.g.toUpperCase()}</em>}</td>
+              <td>{r.today ? `✓ 做了 ${r.doneToday} 個` : '還沒'}</td>
+              <td>{r.total ? `${r.done} / ${r.total}` : '—'}</td>
+              <td>{r.weak ? `${nm(r.weak.skill)}（${r.weak.pct} 分）` : '—'}</td>
+              <td>{r.last ? new Date(r.last).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function StudentDetail({ student, allItems, weeks, weekOrder, selWeekId, onBack }) {
   const [reportOpen, setReportOpen] = useDash(false);
   const [wrongOpen, setWrongOpen] = useDash(null); // v251: 展開中的錯題單元 id
@@ -4660,4 +4732,4 @@ function DailyPreviewModal({ weeks, weekOrder, weekId, grade, onClose }) {
     </div>, document.body);
 }
 
-Object.assign(window, { TeacherDashboard, ExamMarking, LessonLog, HwRemind, dashCurrentWeekId, DailyPreviewModal });   // 後兩個匯出給對照頁單獨跑
+Object.assign(window, { TeacherDashboard, ExamMarking, LessonLog, HwRemind, dashCurrentWeekId, DailyPreviewModal, TodayBoard });   // 後兩個匯出給對照頁單獨跑

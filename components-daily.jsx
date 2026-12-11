@@ -27,7 +27,8 @@ function DlFlashcardView({ item, onCardView, onDone, doneLabel, onClose, allView
   );
 }
 
-function DailyPlayer({ session, pool, groups, weeks, daily, onUpdate, onClose, onFinish, live, checkinState, isTeacher, round }) {
+function DailyPlayer({ session, pool, groups, weeks, daily, onUpdate, onClose, onFinish, live, checkinState, isTeacher, round, kind }) {
+  const mis = kind === 'mistake';   // v792 錯題複習：完成畫面與標題換字，不領星星
   const DC = window.DailyCore, DP = window.DailyPool, DS = window.DailyStore;
   const qById = useDlM(() => { const m = {}; (pool || []).forEach(q => { m[q.questionId] = q; }); return m; }, [pool]);
   const items = session.items || [];
@@ -100,16 +101,17 @@ function DailyPlayer({ session, pool, groups, weeks, daily, onUpdate, onClose, o
     return (
       <div className="dl-ov"><div className="dl-panel dl-done">
         <div className="dl-big">🎉</div>
-        <h2>{(session.round || 1) >= 90 ? '綜合複習完成！' : ((session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！')}</h2>
+        <h2>{mis ? '錯題複習完成！' : (session.round || 1) >= 90 ? '綜合複習完成！' : ((session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！')}</h2>
         <div className="dl-score"><b>{sum.correct}</b> / {sum.total} 題答對</div>
-        {(session.round || 1) === 1 && !isTeacher && (
+        {!mis && (session.round || 1) === 1 && !isTeacher && (
           <div className="dl-reward">{finishInfo && finishInfo.lit ? '⭐ 今天已點亮，簽到星星已經幫你記下來了！' : (finishInfo && finishInfo.alreadyLit ? '✅ 今天已經點亮了' : '正在記錄…')}</div>
         )}
-        {(session.round || 1) === 1 && isTeacher && <div className="dl-reward dl-note">（老師預覽：不會點亮簽到、也不寫雲端）</div>}
-        {(session.round || 1) > 1 && <div className="dl-reward dl-note">{(session.round || 1) >= 90 ? '這是複習以前幾週的字，不會領星星；你的熟練度照樣更新。' : '這一輪是額外練習，不會再領星星；你的熟練度照樣更新。'}</div>}
+        {!mis && (session.round || 1) === 1 && isTeacher && <div className="dl-reward dl-note">（老師預覽：不會點亮簽到、也不寫雲端）</div>}
+        {mis && <div className="dl-reward dl-note">錯題複習不領星星；答對的題目之後會隔久一點再出現，答錯的明天再練。</div>}
+        {!mis && (session.round || 1) > 1 && <div className="dl-reward dl-note">{(session.round || 1) >= 90 ? '這是複習以前幾週的字，不會領星星；你的熟練度照樣更新。' : '這一輪是額外練習，不會再領星星；你的熟練度照樣更新。'}</div>}
         {sum.tomorrowReviewCount > 0 && <div className="dl-tmr">明天會再複習 {sum.tomorrowReviewCount} 個還不太熟的字。</div>}
         <div className="dl-acts">
-          {(session.round || 1) < 90 && <button className="dl-btn primary" onClick={() => onClose('again')}>再練一輪（不會再領星星）</button>}
+          {(mis || (session.round || 1) < 90) && <button className="dl-btn primary" onClick={() => onClose('again')}>{mis ? '再練一輪錯題' : '再練一輪（不會再領星星）'}</button>}
           <button className="dl-btn" onClick={() => onClose()}>回大廳</button>
         </div>
       </div></div>
@@ -130,7 +132,7 @@ function DailyPlayer({ session, pool, groups, weeks, daily, onUpdate, onClose, o
   return (
     <div className="dl-ov"><div className="dl-panel">
       <div className="dl-top">
-        <span>{(session.round || 1) >= 90 ? '綜合複習・' : ((session.round || 1) > 1 ? `再練一輪・` : '')}第 <b>{idx + 1}</b> / {total} 題</span>
+        <span>{mis ? '錯題複習・' : (session.round || 1) >= 90 ? '綜合複習・' : ((session.round || 1) > 1 ? `再練一輪・` : '')}第 <b>{idx + 1}</b> / {total} 題</span>
         <span className="dl-tag">{DL_REASON[cur.reason] || '練習'}</span>
         <button className="dl-x" onClick={onClose}>離開（進度會存）</button>
       </div>
@@ -338,4 +340,79 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
   );
 }
 
-Object.assign(window, { DailyLobby, DailyPlayer });
+/* ══ v792 🔁 錯題複習（Alan 2026-12-12：今日任務做完之後「複習做錯的題目」）══════════════
+   大廳最上面的 TodayPlan 點了才載入這支檔案、才掛上這個元件。
+   • 只出「做錯過的」和「到了該複習的」——不混老師作業、本週新內容、確認題、挑戰題。
+   • 範圍：正在看的這一週往前 8 週（題目池同 DailyLobby 的綜合複習）。
+   • 存法跟今天的練習一樣（progress/{uid}.daily；老師只存本機）。round 80～89＝錯題複習，不領星星、不影響簽到。 */
+const DL_MIS = 80;
+function DailyMistakeReview({ user, isTeacher, weeks, weekOrder, weekId, progressItems, cloudDaily, onClose }) {
+  const DC = window.DailyCore, DP = window.DailyPool, DS = window.DailyStore;
+  const uid = (user && user.uid) || 'anon';
+  const live = !isTeacher;
+  const [daily, setDaily] = useDl(() => DS.loadLocal(uid));
+  const dailyRef = useDlR(daily);
+  const cloudRef = useDlR(DS.emptyDaily());
+  const timer = useDlR(0);
+  const today = useDlM(() => DC.dayKey(Date.now()), []);
+  const flush = () => {
+    if (!live || !window.firebase || !user) return;
+    const local = dailyRef.current;
+    DS.saveCloud({ db: window.firebase.firestore(), FieldValue: window.firebase.firestore.FieldValue, uid, cloud: cloudRef.current, local })
+      .then(r => { if (r && r.written) cloudRef.current = local; }).catch(e => console.warn('daily save', e));
+  };
+  const update = (fn) => {
+    const next = DS.pruneDaily(fn(dailyRef.current), { now: Date.now() });
+    dailyRef.current = next; setDaily(next); DS.saveLocal(uid, next);
+    if (live) { clearTimeout(timer.current); timer.current = setTimeout(flush, 800); }
+  };
+  useDlE(() => () => { clearTimeout(timer.current); flush(); }, []);
+  useDlE(() => {
+    if (cloudDaily === undefined || cloudDaily === null) return;
+    cloudRef.current = DS.normalizeDaily(cloudDaily);
+    const m = DS.mergeDaily(dailyRef.current, cloudDaily);
+    dailyRef.current = m; setDaily(m); DS.saveLocal(uid, m);
+  }, [cloudDaily]);
+
+  const pool = useDlM(() => DP.buildQuestionPool({ weeks, weekOrder, currentWeekId: weekId }), [weeks, weekOrder, weekId]);
+  const groups = useDlM(() => DP.flashcardGroups({ weeks, weekOrder, currentWeekId: weekId }), [weeks, weekOrder, weekId]);
+  const [round, setRound] = useDl(() => {
+    for (let r = DL_MIS; r < DL_MIS + 9; r++) { const s = DS.getSession(daily, today, r); if (!s || !s.completed) return r; }
+    return DL_MIS + 9;
+  });
+  const built = useDlM(() => {
+    if (!pool.length) return null;
+    const ids = new Set(pool.map(q => q.skillId));
+    const endT = DC.endOfDay(Date.now());
+    const mistakes = DP.mistakeSkills({ progressItems: progressItems || {}, pool });
+    /* 只把「需要加強」或「到期」的知識點交給選題——其他熟練的字不會被拿去當確認題湊數 */
+    const sk = {};
+    Object.keys(daily.skills || {}).forEach(id => {
+      if (!ids.has(id)) return;
+      const s = DC.normalizeSkill(daily.skills[id], id);
+      if (s.needsSupport || (s.nextReviewAt && s.nextReviewAt <= endT)) sk[id] = daily.skills[id];
+    });
+    if (!mistakes.length && !Object.keys(sk).length) return { empty: true };
+    return DS.ensureSession(daily, { weekId: '', seedKey: uid + '|mis', skillProgress: sk, mistakes, questionPool: pool, currentWeek: [], assignments: [],
+      today, count: 9, flashcardsToLearn: [], quotas: { main: 0, review: 1, confirm: 0, challenge: 0 } }, round);
+  }, [pool, daily, progressItems, round, today]);
+  useDlE(() => { if (built && built.created) update(() => built.daily); }, [built && built.created, round]);
+
+  const shell = (body) => ReactDOM.createPortal(<div className="dl-ov"><div className="dl-panel dl-done">{body}</div></div>, document.body);
+  if (!built || built.empty || !built.session || !built.session.questionIds.length) {
+    return shell(<>
+      <div className="dl-big">🎉</div>
+      <h2>目前沒有要複習的錯題</h2>
+      <div className="dl-reward dl-note">做錯的題目、到了該複習的單字會自動收集到這裡。</div>
+      <div className="dl-acts"><button className="dl-btn primary" onClick={onClose}>回大廳</button></div>
+    </>);
+  }
+  const sess = DS.getSession(daily, today, round) || built.session;
+  return ReactDOM.createPortal(
+    <DailyPlayer key={'mis' + round} session={sess} pool={pool} groups={groups} weeks={weeks} daily={daily} onUpdate={update}
+      isTeacher={isTeacher} live={live} kind="mistake" onFinish={() => Promise.resolve({ lit: false, alreadyLit: false })}
+      onClose={(act) => { if (act === 'again' && round < DL_MIS + 9) setRound(round + 1); else onClose(); }}/>,
+    document.body);
+}
+
+Object.assign(window, { DailyLobby, DailyPlayer, DailyMistakeReview });

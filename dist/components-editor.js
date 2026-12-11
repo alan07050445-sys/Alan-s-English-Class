@@ -543,17 +543,27 @@ function EditorModal({
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"
-    }, "\u89C0\u5FF5\u6A19\u7C64\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("select", {
-      value: form.skill || "",
-      onChange: e => update("skill", e.target.value)
-    }, /*#__PURE__*/React.createElement("option", {
-      value: ""
-    }, "\u2014 \u4E0D\u6A19 \u2014"), window.skillsFor(cat).map(([id, zh]) => /*#__PURE__*/React.createElement("option", {
-      key: id,
-      value: id
-    }, zh))), /*#__PURE__*/React.createElement("div", {
+    }, "\u89C0\u5FF5\u6A19\u7C64\uFF08\u9078\u586B\uFF09"), (() => {
+      /* v792：沒選的時候顯示系統猜的那一個（交卷記紀錄時會自動用它）；
+         已經標了、但不在這一類清單裡的（例：字詞分類裡的單字卡標「字義」）也要列出來，不然看起來像沒標 */
+      var auto = window.suggestSkill ? window.suggestSkill(cat, {
+        ...form,
+        skill: ''
+      }) : '';
+      var list = window.skillsFor(cat);
+      var extra = form.skill && !list.some(([id]) => id === form.skill) ? [[form.skill, window.skillName && window.skillName(form.skill) || form.skill]] : [];
+      return /*#__PURE__*/React.createElement("select", {
+        value: form.skill || "",
+        onChange: e => update("skill", e.target.value)
+      }, /*#__PURE__*/React.createElement("option", {
+        value: ""
+      }, auto ? `— 自動：${window.skillName && window.skillName(auto) || auto} —` : '— 不標 —'), extra.concat(list).map(([id, zh]) => /*#__PURE__*/React.createElement("option", {
+        key: id,
+        value: id
+      }, zh)));
+    })(), /*#__PURE__*/React.createElement("div", {
       className: "field-help"
-    }, "\u4E4B\u5F8C\u7528\u4F86\u770B\u5B78\u751F\u54EA\u500B\u89C0\u5FF5\u6BD4\u8F03\u5F31\u3002")), /*#__PURE__*/React.createElement("div", {
+    }, "\u4E4B\u5F8C\u7528\u4F86\u770B\u5B78\u751F\u54EA\u500B\u89C0\u5FF5\u6BD4\u8F03\u5F31\u3002\u4E0D\u9078\u5C31\u7528\u300C\u81EA\u52D5\u300D\u90A3\u4E00\u500B\u3002")), /*#__PURE__*/React.createElement("div", {
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"

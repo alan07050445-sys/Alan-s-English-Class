@@ -4915,3 +4915,62 @@ textarea.ta-input.long { display: block; width: 100%; resize: none; }   /* v761�
   .fc-p-card .fc-back .fc-zh { font-size: 60px; }
   .fc-p-card .fc-back .fc-example { font-size: 39px; }
 }
+
+/* ══ v792 ▶ 今天做這個（大廳最上面那一條）══════════════════════════════
+   Alan：「學生一上線就知道今天要幹嘛」。白卡、跟今天的任務同一套邊框；
+   左邊：今天的份量＋今天那幾個；右邊：一顆大按鈕＋本週進度＋Formative。 */
+.tp {
+  background: #fff; border: 1.5px solid var(--border, #e5dfc8); border-radius: var(--radius-md, 14px);
+  padding: 16px 20px 14px; margin: 14px 0 0; box-shadow: 0 8px 22px rgba(21, 19, 14, 0.05);
+}
+.tp.done { border-color: #b9d3b0; }
+.tp-row { display: flex; gap: 18px; align-items: flex-start; justify-content: space-between; }
+.tp-main { min-width: 0; flex: 1; }
+.tp-kick { font-size: 11.5px; letter-spacing: .08em; font-weight: 800; color: #9a6b4f; }
+.tp-kick em { font-style: normal; font-weight: 600; letter-spacing: 0; color: #a39a86; margin-left: 6px; }
+.tp-title { font-size: 22px; font-weight: 800; color: #5a2418; margin: 2px 0 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.tp-sub { font-size: 13.5px; font-weight: 600; color: #8a7f6a; }
+.tp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tp-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 40px;
+  border: 1.5px solid #eadfca; background: #fbf8f1; color: #3d3428; border-radius: 999px;
+  padding: 6px 14px 6px 7px; font-size: 14px; font-weight: 700; cursor: pointer; text-align: left;
+}
+.tp-chip:hover { border-color: #d6b98f; }
+.tp-chip.cur { border-color: #5a2418; background: #fff; box-shadow: 0 0 0 3px rgba(90, 36, 24, .08); }
+.tp-chip.on { background: #eef6ea; border-color: #c8dfbf; color: #4b6a41; }
+.tp-chip-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+.tp-chip em { font-style: normal; font-weight: 600; font-size: 12px; color: #9a8f78; white-space: nowrap; }
+.tp-chk {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: #f1e7d6; color: #7a5a3c; font-size: 12.5px; font-weight: 800;
+}
+.tp-chip.on .tp-chk { background: #6f9a5f; color: #fff; }
+.tp-chip.cur .tp-chk { background: #5a2418; color: #fff; }
+.tp-side { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 210px; }
+.tp-go {
+  border: 0; border-radius: 14px; background: #5a2418; color: #fff; font-size: 17px; font-weight: 800;
+  min-height: 52px; padding: 0 22px; cursor: pointer; box-shadow: 0 10px 22px -14px rgba(90, 36, 24, .9);
+}
+.tp-go:hover { filter: brightness(1.08); }
+.tp-go.soft { background: #f4ece0; color: #5a2418; box-shadow: none; }
+.tp-go:disabled { opacity: .6; cursor: default; }
+.tp-meta { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #7d725e; }
+.tp-meta b { color: #5a2418; }
+.tp-exam { font-size: 13px; font-weight: 700; color: #7d725e; background: #f7f2e8; border-radius: 10px; padding: 6px 10px; text-align: center; }
+.tp-exam.near { background: #fdecd9; color: #a24a16; }
+.tp-bar { height: 6px; border-radius: 99px; background: #efe8da; margin: 12px 0 0; overflow: hidden; }
+.tp-bar i { display: block; height: 100%; background: #8aa47c; border-radius: 99px; transition: width .4s; }
+.tp-review { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #eadfca; }
+.tp-review > b { color: #a24a16; font-size: 14.5px; }
+.tp-review > span { font-size: 13px; color: #8a7f6a; margin-right: 2px; }
+.tp-weak { margin-top: 10px; font-size: 13px; color: #8a7f6a; }
+.tp-weak b { color: #5a2418; }
+@media (max-width: 760px) {
+  .tp { padding: 14px 14px 12px; }
+  .tp-row { flex-direction: column; gap: 12px; }
+  .tp-side { width: 100%; min-width: 0; }
+  .tp-title { font-size: 20px; }
+  .tp-chip-t { max-width: 230px; }
+}
+.tp-chip em.tp-chip-l { overflow: hidden; text-overflow: ellipsis; max-width: 220px; }

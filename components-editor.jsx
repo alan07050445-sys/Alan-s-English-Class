@@ -363,11 +363,20 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
           {window.skillsFor && (
             <div className="field">
               <label className="field-label">觀念標籤（選填）</label>
-              <select value={form.skill || ""} onChange={e => update("skill", e.target.value)}>
-                <option value="">— 不標 —</option>
-                {window.skillsFor(cat).map(([id, zh]) => <option key={id} value={id}>{zh}</option>)}
-              </select>
-              <div className="field-help">之後用來看學生哪個觀念比較弱。</div>
+              {(() => {
+                /* v792：沒選的時候顯示系統猜的那一個（交卷記紀錄時會自動用它）；
+                   已經標了、但不在這一類清單裡的（例：字詞分類裡的單字卡標「字義」）也要列出來，不然看起來像沒標 */
+                const auto = window.suggestSkill ? window.suggestSkill(cat, { ...form, skill: '' }) : '';
+                const list = window.skillsFor(cat);
+                const extra = form.skill && !list.some(([id]) => id === form.skill) ? [[form.skill, (window.skillName && window.skillName(form.skill)) || form.skill]] : [];
+                return (
+                  <select value={form.skill || ""} onChange={e => update("skill", e.target.value)}>
+                    <option value="">{auto ? `— 自動：${(window.skillName && window.skillName(auto)) || auto} —` : '— 不標 —'}</option>
+                    {extra.concat(list).map(([id, zh]) => <option key={id} value={id}>{zh}</option>)}
+                  </select>
+                );
+              })()}
+              <div className="field-help">之後用來看學生哪個觀念比較弱。不選就用「自動」那一個。</div>
             </div>
           )}
 

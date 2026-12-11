@@ -34,6 +34,41 @@
   }
   const skillName = (id) => NAMES[id] || '';
 
+  /* v792 沒標觀念的單元，從分類＋標題＋題型猜一個（Alan：出新單元不用每次手選）。
+     規則跟 12/12 幫舊單元補標的那張表一樣；猜不到就回空字串（寧可不標，也不要標錯）。
+     綜合考卷（Formative）一張混很多觀念，不猜。 */
+  const VOCAB_BY_TYPE = { flashcard: 'v_meaning', 'def-match': 'v_meaning', quiz: 'v_meaning', matching: 'v_meaning',
+    spelling: 'v_spelling', fillblank: 'v_usage', cloze: 'v_usage', 'writing-practice': 'v_usage' };
+  const TITLE_RULES = [
+    [/formative|summative/i, ''],
+    [/compound sentence|conjunction|合句|連接詞/i, 'g_compound_sentence'],
+    [/comparative|superlative|比較級|最高級/i, 'g_adjective_compare'],
+    [/時間頻率|frequency adverb|adverbs? of frequency/i, 'g_adverb_frequency'],
+    [/adverb|副詞/i, 'g_adverb'],
+    [/subject.?verb/i, 'g_other'],
+    [/pronoun|代名詞/i, 'g_pronoun'],
+    [/possessive|所有格/i, 'g_possessive'],
+    [/plural|單複數/i, 'g_noun_plural'],
+    [/countable|可數/i, 'g_noun_countable'],
+    [/past tense|過去式/i, 'g_past'],
+    [/present continuous|progressive|進行式/i, 'g_present_continuous'],
+    [/future|未來式/i, 'g_future'],
+    [/suffix|字尾/i, 'w_suffix'], [/prefix|字首/i, 'w_prefix'], [/\broots?\b|字根/i, 'w_root'],
+    [/vowel team/i, 'w_vowel_team'], [/\bvce\b/i, 'w_vce'], [/vccc?v|syllable|音節/i, 'w_syllable'],
+    [/unseen reading/i, 'r_general'],
+  ];
+  const READING_BY_TYPE = { 'guided-reading': 'r_general', 'reading-skill': 'r_text_structure', 'short-answer': 'r_writing', essay: 'r_writing', 'story-mountain': 'r_sequence' };
+  function suggestSkill(cat, item) {
+    if (!item) return '';
+    if (item.skill) return String(item.skill);
+    const t = String(item.title || ''), ty = String(item.type || '');
+    if (cat === 'vocab' || cat === 'ltvocab') return VOCAB_BY_TYPE[ty] || '';
+    if (cat === 'reading') return READING_BY_TYPE[ty] || '';
+    for (const [re, id] of TITLE_RULES) if (re.test(t)) return id;
+    if (cat === 'word') return VOCAB_BY_TYPE[ty] || '';   // 字詞分類裡的單字練習（例：Feathers 那批）
+    return '';
+  }
+
   const cut = (v) => String(v).slice(0, 200);
   function slimWrong(list) {
     return (Array.isArray(list) ? list : []).slice(0, 40).map(w => {
@@ -61,7 +96,7 @@
         unitKey: String(unitKey),
         title: cut((item && item.title) || ''),
         type: String((item && item.type) || ''),
-        skill: String((item && item.skill) || ''),
+        skill: String((item && (item.skill || suggestSkill(item._cat, item))) || ''),   // v792：沒標的用猜的
         score: typeof score === 'number' && isFinite(score) ? score : null,   // 答對幾題
         total: typeof total === 'number' && isFinite(total) ? total : null,
         wrong: slimWrong(wrongQuestions),
@@ -71,5 +106,5 @@
     } catch (e) { return null; }
   }
 
-  Object.assign(window, { SKILLS, skillsFor, skillName, recordAttempt });
+  Object.assign(window, { SKILLS, skillsFor, skillName, recordAttempt, suggestSkill });
 })();

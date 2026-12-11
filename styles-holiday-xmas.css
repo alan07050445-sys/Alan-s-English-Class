@@ -1795,3 +1795,6 @@ html.fest-xmas .cloze-footer { background: #132143; box-shadow: 0 -10px 22px -14
 html.fest-xmas .fc-test-choice.selected { border-color: #FFD27A; box-shadow: 0 0 0 2px #FFD27A; background: rgba(255,210,122,.24); color: #FFF3D6; font-weight: 800; }
 
 /* v763: 考卷交卷後「答對／答錯」的字——亮色版的深綠深紅在深底上看不到 */
+
+/* v792 今天做這個：跟今天的任務同一種卡片樣子 */
+html.fest-xmas .tp { border-color: rgba(28,53,102,.18); box-shadow: 0 16px 36px -30px rgba(18,32,68,.8); }

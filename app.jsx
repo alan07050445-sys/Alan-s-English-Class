@@ -3693,6 +3693,20 @@ function App() {
                   </svg>
                 </div>
               )}
+              {/* v792 ▶ 今天做這個（Alan：「學生一上線就知道今天要幹嘛」）：只在今天所在的那一週出現；
+                  老師開上課模式時收起來（投影給全班看的時候不需要個人份量） */}
+              {!editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher) && (
+                <window.TodayPlan week={week} weekId={weekId} allItems={allItems} categories={activeCategories} qmProg={qmProgress}
+                  weeks={weeks} weekOrder={viewOrder} range={weekRangeOf(week, weekId, new Date())} pacing={pacing}
+                  user={user} isTeacher={isTeacher} progressItems={myProgressItems} cloudDaily={myDaily}
+                  onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
+                  onOpenPastTask={(wid, cat, itemId) => {
+                    const idx = viewOrder.indexOf(wid);
+                    if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }
+                    setCatView({ ...cat, itemId });
+                    scrollPageToTop();
+                  }}/>
+              )}
               {!editMode && !isSummerLib && (isTeacher || (rpProg && rpProg.published)) && window.ReviewPathCard && (
                 <window.ReviewPathCard rp={rpProg} isTeacher={isTeacher} onOpen={() => setRpOpen(true)} onEdit={() => setRpEdit(true)}/>
               )}

@@ -8044,6 +8044,225 @@ function WeekHero({
 }
 
 /* ══════════════════════════════════════════════════════
+   v792 ▶ 今天做這個（Alan 2026-12-12：「我希望學生一上線就知道今天要幹嘛」）
+   版面不動，只在大廳最上面加一條：今天的份量、一顆開始按鈕、本週進度、Formative 倒數、
+   今天做完之後的錯題複習、考前一週的考前複習、最近要加強的觀念。
+   計算都在 today-plan.js（有測試）；這裡只負責排順序與畫面。
+   ⚠ 只在「這一週＝今天所在的那一週」才出現——學生翻到別週看，份量算出來沒有意義。
+══════════════════════════════════════════════════════ */
+var TP_CAT_ORDER = ['vocab', 'ltvocab', 'word', 'grammar', 'reading', 'mock']; // 單字 → 字詞 → 文法 → 閱讀 → 考卷
+function tpOrderTasks(items, categories) {
+  var rank = it => {
+    var i = TP_CAT_ORDER.indexOf(it._cat);
+    return i < 0 ? 50 + (categories || []).findIndex(c => c.id === it._cat) : i;
+  };
+  var art = {};
+  qmGroupByArticle(items).forEach((g, gi) => (g.single ? [g.single] : g.items).forEach(it => {
+    art[it.id] = gi;
+  }));
+  return items.slice().sort((a, b) => rank(a) - rank(b) || (art[a.id] || 0) - (art[b.id] || 0) || qmItemRank(a) - qmItemRank(b));
+}
+function useMyAttempts(user, isTeacher) {
+  var [list, setList] = useQM([]);
+  useQME(() => {
+    setList([]);
+    if (!user || isTeacher || !window.firebase) return;
+    var dead = false;
+    window.firebase.firestore().collection('progress').doc(user.uid).collection('attempts').where('at', '>=', Date.now() - 60 * 86400000).orderBy('at', 'desc').limit(300).get().then(s => {
+      if (!dead) setList(s.docs.map(d => d.data()));
+    }).catch(e => console.warn('attempts', e && e.code));
+    return () => {
+      dead = true;
+    };
+  }, [user && user.uid, isTeacher]);
+  return list;
+}
+function TodayPlan({
+  week,
+  weekId,
+  allItems,
+  categories,
+  qmProg,
+  weeks,
+  weekOrder,
+  range,
+  pacing,
+  user,
+  isTeacher,
+  progressItems,
+  cloudDaily,
+  onOpenTask,
+  onOpenPastTask
+}) {
+  var TP = window.TodayPlanCore;
+  var attempts = useMyAttempts(user, isTeacher);
+  var [misOpen, setMisOpen] = useQM(false);
+  var [misLoading, setMisLoading] = useQM(false);
+  var now = Date.now();
+  var catOf = id => (categories || []).find(c => c.id === id);
+  var plan = useQMM(() => {
+    if (!TP) return null;
+    var hw = week && week.homework || {};
+    var playable = (allItems || []).filter(it => getQuizItems([it]).length > 0);
+    var assigned = playable.filter(it => hw[it.id]);
+    var list = tpOrderTasks(assigned.length ? assigned : playable, categories); // 老師沒指定作業：整週的單元
+    var tasks = list.map(it => {
+      var p = (qmProg || {})[`${weekId}_${it.id}`];
+      return {
+        id: it.id,
+        it,
+        done: !!(p && p.done),
+        doneAt: p && p.done ? p.ts || 0 : 0
+      };
+    });
+    var r = TP.planToday({
+      tasks,
+      now,
+      range
+    });
+    var todayKey = TP.dayKey(now);
+    var doneTodayList = tasks.filter(t => t.done && t.doneAt && TP.dayKey(t.doneAt) === todayKey);
+    var todo = tasks.filter(t => !t.done).slice(0, Math.max(0, r.quota - r.doneToday));
+    return {
+      ...r,
+      tasks,
+      today: doneTodayList.concat(todo),
+      next: tasks.find(t => !t.done) || null,
+      assignedMode: assigned.length > 0
+    };
+  }, [week, weekId, allItems, categories, qmProg, range && +range.start]);
+  var exams = useQMM(() => TP && pacing ? TP.nextExams(pacing, weekId) : [], [pacing, weekId]);
+  var weak = useQMM(() => TP ? TP.weakSkills(attempts) : [], [attempts]);
+  var review = useQMM(() => {
+    if (!TP || !exams.length || exams[0].in > 1) return [];
+    var term = qmTermKey(weekId);
+    var units = [];
+    (weekOrder || []).forEach(wid => {
+      var w = weeks && weeks[wid];
+      if (!w || !w.items || w.archived) return;
+      if (term && qmTermKey(wid) && qmTermKey(wid) !== term) return;
+      Object.keys(w.items).forEach(cid => (w.items[cid] || []).forEach(it => units.push({
+        wid,
+        id: it.id,
+        it,
+        cat: catOf(cid),
+        skill: it.skill || '',
+        homework: !!(w.homework || {})[it.id],
+        playable: getQuizItems([it]).length > 0
+      })));
+    });
+    var range2 = exams.reduce((a, x) => ({
+      from: Math.min(a.from, x.from),
+      to: Math.max(a.to, x.to)
+    }), {
+      from: 99,
+      to: 0
+    });
+    return TP.examReview({
+      units,
+      range: range2,
+      qmProg,
+      weak,
+      limit: 3
+    });
+  }, [exams, weeks, weekOrder, weekId, qmProg, weak]);
+  var hasMistakes = useQMM(() => Object.values(progressItems || {}).some(p => p && Array.isArray(p.wrongQuestions) && p.wrongQuestions.length), [progressItems]);
+  var days = useQMM(() => TP ? TP.activeDays(qmProg, attempts, now) : 0, [qmProg, attempts]);
+  if (!plan || !plan.total) return null;
+  var open = t => {
+    var c = t.cat || catOf(t.it._cat);
+    if (c) onOpenTask(c, t.id);
+  };
+  var openMistakes = () => {
+    if (misLoading) return;
+    if (window.DailyMistakeReview) {
+      setMisOpen(true);
+      return;
+    }
+    if (!window.loadDailyBundle) return;
+    setMisLoading(true);
+    window.loadDailyBundle().then(() => setMisOpen(true)).catch(e => console.warn('daily bundle', e)).finally(() => setMisLoading(false));
+  };
+  /* 同一課有好幾個單元，標題幾乎一樣——主字放題型（配對連線、拼字…），小字放課名（去掉「 · 字義選擇」這種尾巴） */
+  var typeZh = it => QM_TYPE_ZH[it.type] || '';
+  var label = it => typeZh(it) || it.title || '';
+  var lesson = it => typeZh(it) ? String(it.title || '').replace(/\s*[·・|｜]\s*[^·・|｜]*$/, '').trim() : '';
+  var exam = exams[0];
+  var examText = exams.length ? exams.map(x => (x.side === 'it' ? '外師 ' : '中師 ') + x.name).join('、') + ' ' + TP.examWhen(exam.in) : '';
+  var weakText = weak.slice(0, 2).map(w => window.skillName && window.skillName(w.skill) || w.skill).filter(Boolean).join('、');
+  var resume = plan.next ? loadResumeMap() : null;
+  var nextResume = plan.next && resume ? resumeFromMap(resume, `${weekId}_${plan.next.id}`, null) : null;
+  return /*#__PURE__*/React.createElement("section", {
+    className: 'tp' + (plan.todayDone ? ' done' : ''),
+    "aria-label": "\u4ECA\u5929\u505A\u9019\u500B"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tp-row"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tp-main"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tp-kick"
+  }, "TODAY \xB7 \u4ECA\u5929\u505A\u9019\u500B", isTeacher && /*#__PURE__*/React.createElement("em", null, "\uFF08\u8001\u5E2B\u9810\u89BD\uFF1A\u5B78\u751F\u770B\u5230\u7684\u662F\u81EA\u5DF1\u7684\u9032\u5EA6\uFF09")), /*#__PURE__*/React.createElement("div", {
+    className: "tp-title"
+  }, plan.allDone ? '這週的都完成了 🎉' : plan.todayDone ? '今天的份量完成了 ✓' : `今天做 ${plan.quota} 個`, !plan.allDone && /*#__PURE__*/React.createElement("span", {
+    className: "tp-sub"
+  }, plan.todayDone ? `今天完成 ${plan.doneToday} 個，想多做可以繼續` : `已完成 ${plan.doneToday} 個`)), plan.today.length > 0 && !plan.allDone && /*#__PURE__*/React.createElement("div", {
+    className: "tp-chips"
+  }, plan.today.map((t, i) => /*#__PURE__*/React.createElement("button", {
+    key: t.id,
+    className: 'tp-chip' + (t.done ? ' on' : '') + (plan.next && t.id === plan.next.id ? ' cur' : ''),
+    onClick: () => open(t)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "tp-chk",
+    "aria-hidden": "true"
+  }, t.done ? '✓' : i + 1), /*#__PURE__*/React.createElement("span", {
+    className: "tp-chip-t"
+  }, label(t.it)), lesson(t.it) && /*#__PURE__*/React.createElement("em", {
+    className: "tp-chip-l"
+  }, lesson(t.it)))))), /*#__PURE__*/React.createElement("div", {
+    className: "tp-side"
+  }, !plan.allDone && plan.next && /*#__PURE__*/React.createElement("button", {
+    className: 'tp-go' + (plan.todayDone ? ' soft' : ''),
+    onClick: () => open(plan.next)
+  }, plan.todayDone ? '再多做一個 →' : nextResume ? `▶ 繼續 · 第 ${nextResume.deckPos + 1} 題` : '▶ 開始'), (plan.todayDone || plan.allDone) && hasMistakes && /*#__PURE__*/React.createElement("button", {
+    className: "tp-go",
+    onClick: openMistakes,
+    disabled: misLoading
+  }, misLoading ? '準備題目中…' : '🔁 複習做錯的題目'), /*#__PURE__*/React.createElement("div", {
+    className: "tp-meta"
+  }, /*#__PURE__*/React.createElement("span", null, "\u672C\u9031 ", /*#__PURE__*/React.createElement("b", null, plan.done), " / ", plan.total, plan.assignedMode ? '' : '（整週單元）'), /*#__PURE__*/React.createElement("span", null, "\u9019 7 \u5929\u7DF4\u4E86 ", /*#__PURE__*/React.createElement("b", null, days), " \u5929")), examText && /*#__PURE__*/React.createElement("div", {
+    className: 'tp-exam' + (exam.in <= 1 ? ' near' : '')
+  }, "\uD83D\uDCDD ", examText))), /*#__PURE__*/React.createElement("div", {
+    className: "tp-bar",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("i", {
+    style: {
+      width: Math.round(plan.done / plan.total * 100) + '%'
+    }
+  })), review.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "tp-review"
+  }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCDD \u8003\u524D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, "\u7BC4\u570D\u5167\u5206\u6578\u6700\u4F4E\u3001\u6700\u9700\u8981\u52A0\u5F37\u7684\uFF1A"), review.map(u => /*#__PURE__*/React.createElement("button", {
+    key: u.wid + u.id,
+    className: "tp-chip",
+    onClick: () => u.cat && onOpenPastTask && onOpenPastTask(u.wid, u.cat, u.id)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "tp-chip-t"
+  }, label(u.it)), lesson(u.it) && /*#__PURE__*/React.createElement("em", {
+    className: "tp-chip-l"
+  }, lesson(u.it)), /*#__PURE__*/React.createElement("em", null, u.pct != null ? `上次 ${u.pct} 分` : '還沒做')))), weakText && /*#__PURE__*/React.createElement("div", {
+    className: "tp-weak"
+  }, "\u6700\u8FD1\u8981\u52A0\u5F37\uFF1A", /*#__PURE__*/React.createElement("b", null, weakText)), misOpen && window.DailyMistakeReview && /*#__PURE__*/React.createElement(window.DailyMistakeReview, {
+    user: user,
+    isTeacher: isTeacher,
+    weeks: weeks,
+    weekOrder: weekOrder,
+    weekId: weekId,
+    progressItems: progressItems,
+    cloudDaily: cloudDaily,
+    onClose: () => setMisOpen(false)
+  }));
+}
+
+/* ══════════════════════════════════════════════════════
    今天的任務（v229）——學習頁主角：老師指定作業攤平成待辦清單，
    點一條直達該單元；做到一半顯示「繼續」；完成打勾。
    （老師編輯模式仍用下面的 WeeklyContactBook 來釘作業/寫給家長的話）
@@ -13664,6 +13883,7 @@ Object.assign(window, {
   GuidedReadingIntro,
   WeeklyContactBook,
   TodayTasks,
+  TodayPlan,
   GrowthReport,
   GrowthInlineCard,
   WeekSummaryTiles,

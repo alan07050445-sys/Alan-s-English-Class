@@ -4380,6 +4380,14 @@ function TeacherDashboard({
     sub: '完成度與常錯題',
     sec: '每天用'
   }, {
+    id: 'today',
+    ico: '📅',
+    label: '今日概況',
+    sub: '誰還沒做・全班弱點',
+    sec: '每天用'
+  },
+  // v792
+  {
     id: 'roster',
     ico: '👥',
     label: '學生名單',
@@ -4564,7 +4572,13 @@ function TeacherDashboard({
     size: 16
   }))), /*#__PURE__*/React.createElement("div", {
     className: "dash-body tdash-content"
-  }, tab === 'roster' ? /*#__PURE__*/React.createElement(RosterManager, null) : tab === 'lessons' ?
+  }, tab === 'today' ? /*#__PURE__*/React.createElement(window.Boom, {
+    where: "\u4ECA\u65E5\u6982\u6CC1"
+  }, /*#__PURE__*/React.createElement(TodayBoard, {
+    students: visibleStudents,
+    gradeData: gradeData,
+    gradeOf: gradeOfStu
+  })) : tab === 'roster' ? /*#__PURE__*/React.createElement(RosterManager, null) : tab === 'lessons' ?
   /*#__PURE__*/
   /* v502：包一層，壞掉時顯示錯誤而不是整頁白掉 */
   React.createElement(window.Boom, {
@@ -5502,6 +5516,99 @@ function PhotoViewer({
     className: "pv-foot"
   }, children)), document.body);
 }
+
+/* ══ v792 📅 今日概況（Alan 2026-12-12：「我不用每天排」——但要看得到誰今天還沒做、全班哪裡弱）══
+   每位學生用「他自己年級、今天所在的那一週」算：本週作業做了幾個、今天做了幾個。
+   觀念弱點來自作答紀錄 progress/{uid}/attempts（v789 起才開始記，越久越準）。 */
+function TodayBoard({
+  students,
+  gradeData,
+  gradeOf
+}) {
+  var TP = window.TodayPlanCore;
+  var [att, setAtt] = useDash({}); // uid → 最近 14 天的作答紀錄
+  var [loading, setLoading] = useDash(true);
+  var uids = students.map(s => s.uid).filter(Boolean).join(',');
+  useDashE(() => {
+    var dead = false;
+    setLoading(true);
+    var since = Date.now() - 14 * 86400000;
+    var db = window.firebase.firestore();
+    Promise.all(students.filter(s => s.uid).map(s => db.collection('progress').doc(s.uid).collection('attempts').where('at', '>=', since).orderBy('at', 'desc').limit(200).get().then(q => [s.uid, q.docs.map(d => d.data())]).catch(() => [s.uid, []]))).then(rows => {
+      if (!dead) {
+        setAtt(Object.fromEntries(rows));
+        setLoading(false);
+      }
+    });
+    return () => {
+      dead = true;
+    };
+  }, [uids]);
+  if (!TP) return null;
+  var today = TP.dayKey(Date.now());
+  var rows = students.map(s => {
+    var g = gradeOf(s);
+    var gd = g && gradeData[g];
+    var wid = gd && gd.order.length ? dashCurrentWeekId(gd.weeks, gd.order) : null;
+    var w = wid && gd.weeks[wid];
+    var its = s.items || {};
+    var pr = id => its[`${wid}_${id}`] || null;
+    var hwIds = w ? Object.keys(w.homework || {}).filter(id => Object.values(w.items || {}).some(l => (l || []).some(it => it && it.id === id && window.getQuizItems([it]).length))) : [];
+    var done = hwIds.filter(id => {
+      var p = pr(id);
+      return p && p.done;
+    }).length;
+    var doneToday = Object.values(its).filter(p => p && p.done && TP.dayKey(+p.done) === today).length;
+    var a = att[s.uid] || [];
+    var triedToday = a.some(x => TP.dayKey(x.at) === today);
+    var weak = TP.weakSkills(a)[0] || null;
+    return {
+      s,
+      g,
+      done,
+      total: hwIds.length,
+      doneToday,
+      today: doneToday > 0 || triedToday,
+      weak,
+      last: s.updatedAt || 0
+    };
+  }).sort((x, y) => (x.today ? 1 : 0) - (y.today ? 1 : 0) || (x.total ? x.done / x.total : 1) - (y.total ? y.done / y.total : 1));
+  var allAtt = Object.values(att).flat();
+  var classWeak = TP.skillStats(allAtt).filter(x => x.pct < 85).slice(0, 6).map(x => ({
+    ...x,
+    who: students.filter(s => (att[s.uid] || []).some(a => a.skill === x.skill)).length
+  }));
+  var nToday = rows.filter(r => r.today).length;
+  var nm = id => window.skillName && window.skillName(id) || id;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "tb"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tb-top"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tb-big"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, nToday), " / ", rows.length), /*#__PURE__*/React.createElement("span", null, "\u4ECA\u5929\u6709\u7DF4\u7FD2\u7684\u5B78\u751F")), /*#__PURE__*/React.createElement("div", {
+    className: "tb-weak"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tb-h"
+  }, "\u5168\u73ED\u6700\u8FD1 14 \u5929\u6700\u5F31\u7684\u89C0\u5FF5"), loading ? /*#__PURE__*/React.createElement("div", {
+    className: "tb-muted"
+  }, "\u8B80\u53D6\u4F5C\u7B54\u7D00\u9304\u4E2D\u2026") : classWeak.length ? classWeak.map(x => /*#__PURE__*/React.createElement("div", {
+    key: x.skill,
+    className: "tb-wk"
+  }, /*#__PURE__*/React.createElement("span", null, nm(x.skill)), /*#__PURE__*/React.createElement("em", null, "\u5E73\u5747 ", x.pct, " \u5206 \xB7 ", x.who, " \u4EBA \xB7 ", x.n, " \u6B21"))) : /*#__PURE__*/React.createElement("div", {
+    className: "tb-muted"
+  }, "\u4F5C\u7B54\u7D00\u9304\u9084\u4E0D\u5920\uFF0812/11 \u8D77\u624D\u958B\u59CB\u8A18\uFF1B\u55AE\u5143\u6709\u6A19\u89C0\u5FF5\u624D\u7B97\u5F97\u51FA\u4F86\uFF09\u3002"))), /*#__PURE__*/React.createElement("table", {
+    className: "tb-tbl"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "\u5B78\u751F"), /*#__PURE__*/React.createElement("th", null, "\u4ECA\u5929"), /*#__PURE__*/React.createElement("th", null, "\u672C\u9031\u4F5C\u696D"), /*#__PURE__*/React.createElement("th", null, "\u6700\u8FD1\u8981\u52A0\u5F37"), /*#__PURE__*/React.createElement("th", null, "\u6700\u5F8C\u4E0A\u7DDA"))), /*#__PURE__*/React.createElement("tbody", null, rows.map(r => /*#__PURE__*/React.createElement("tr", {
+    key: r.s.uid,
+    className: r.today ? '' : 'tb-no'
+  }, /*#__PURE__*/React.createElement("td", null, friendlyName(r.s), r.g && /*#__PURE__*/React.createElement("em", null, " ", r.g.toUpperCase())), /*#__PURE__*/React.createElement("td", null, r.today ? `✓ 做了 ${r.doneToday} 個` : '還沒'), /*#__PURE__*/React.createElement("td", null, r.total ? `${r.done} / ${r.total}` : '—'), /*#__PURE__*/React.createElement("td", null, r.weak ? `${nm(r.weak.skill)}（${r.weak.pct} 分）` : '—'), /*#__PURE__*/React.createElement("td", null, r.last ? new Date(r.last).toLocaleString('zh-TW', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }) : '—'))))));
+}
 function StudentDetail({
   student,
   allItems,
@@ -6009,5 +6116,6 @@ Object.assign(window, {
   LessonLog,
   HwRemind,
   dashCurrentWeekId,
-  DailyPreviewModal
+  DailyPreviewModal,
+  TodayBoard
 }); // 後兩個匯出給對照頁單獨跑

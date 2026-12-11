@@ -6616,6 +6616,149 @@ function WeekHero({ week, weekIdx, weekOrder, done, total, who, onPrevWeek, onNe
 }
 
 /* ══════════════════════════════════════════════════════
+   v792 ▶ 今天做這個（Alan 2026-12-12：「我希望學生一上線就知道今天要幹嘛」）
+   版面不動，只在大廳最上面加一條：今天的份量、一顆開始按鈕、本週進度、Formative 倒數、
+   今天做完之後的錯題複習、考前一週的考前複習、最近要加強的觀念。
+   計算都在 today-plan.js（有測試）；這裡只負責排順序與畫面。
+   ⚠ 只在「這一週＝今天所在的那一週」才出現——學生翻到別週看，份量算出來沒有意義。
+══════════════════════════════════════════════════════ */
+const TP_CAT_ORDER = ['vocab', 'ltvocab', 'word', 'grammar', 'reading', 'mock'];   // 單字 → 字詞 → 文法 → 閱讀 → 考卷
+function tpOrderTasks(items, categories) {
+  const rank = (it) => { const i = TP_CAT_ORDER.indexOf(it._cat); return i < 0 ? 50 + (categories || []).findIndex(c => c.id === it._cat) : i; };
+  const art = {}; qmGroupByArticle(items).forEach((g, gi) => (g.single ? [g.single] : g.items).forEach(it => { art[it.id] = gi; }));
+  return items.slice().sort((a, b) => rank(a) - rank(b) || (art[a.id] || 0) - (art[b.id] || 0) || qmItemRank(a) - qmItemRank(b));
+}
+function useMyAttempts(user, isTeacher) {
+  const [list, setList] = useQM([]);
+  useQME(() => {
+    setList([]);
+    if (!user || isTeacher || !window.firebase) return;
+    let dead = false;
+    window.firebase.firestore().collection('progress').doc(user.uid).collection('attempts')
+      .where('at', '>=', Date.now() - 60 * 86400000).orderBy('at', 'desc').limit(300).get()
+      .then(s => { if (!dead) setList(s.docs.map(d => d.data())); })
+      .catch(e => console.warn('attempts', e && e.code));
+    return () => { dead = true; };
+  }, [user && user.uid, isTeacher]);
+  return list;
+}
+function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrder, range, pacing, user, isTeacher, progressItems, cloudDaily, onOpenTask, onOpenPastTask }) {
+  const TP = window.TodayPlanCore;
+  const attempts = useMyAttempts(user, isTeacher);
+  const [misOpen, setMisOpen] = useQM(false);
+  const [misLoading, setMisLoading] = useQM(false);
+  const now = Date.now();
+  const catOf = (id) => (categories || []).find(c => c.id === id);
+  const plan = useQMM(() => {
+    if (!TP) return null;
+    const hw = (week && week.homework) || {};
+    const playable = (allItems || []).filter(it => getQuizItems([it]).length > 0);
+    const assigned = playable.filter(it => hw[it.id]);
+    const list = tpOrderTasks(assigned.length ? assigned : playable, categories);   // 老師沒指定作業：整週的單元
+    const tasks = list.map(it => { const p = (qmProg || {})[`${weekId}_${it.id}`]; return { id: it.id, it, done: !!(p && p.done), doneAt: p && p.done ? (p.ts || 0) : 0 }; });
+    const r = TP.planToday({ tasks, now, range });
+    const todayKey = TP.dayKey(now);
+    const doneTodayList = tasks.filter(t => t.done && t.doneAt && TP.dayKey(t.doneAt) === todayKey);
+    const todo = tasks.filter(t => !t.done).slice(0, Math.max(0, r.quota - r.doneToday));
+    return { ...r, tasks, today: doneTodayList.concat(todo), next: tasks.find(t => !t.done) || null, assignedMode: assigned.length > 0 };
+  }, [week, weekId, allItems, categories, qmProg, range && +range.start]);
+  const exams = useQMM(() => (TP && pacing ? TP.nextExams(pacing, weekId) : []), [pacing, weekId]);
+  const weak = useQMM(() => (TP ? TP.weakSkills(attempts) : []), [attempts]);
+  const review = useQMM(() => {
+    if (!TP || !exams.length || exams[0].in > 1) return [];
+    const term = qmTermKey(weekId);
+    const units = [];
+    (weekOrder || []).forEach(wid => {
+      const w = weeks && weeks[wid]; if (!w || !w.items || w.archived) return;
+      if (term && qmTermKey(wid) && qmTermKey(wid) !== term) return;
+      Object.keys(w.items).forEach(cid => (w.items[cid] || []).forEach(it => units.push({
+        wid, id: it.id, it, cat: catOf(cid), skill: it.skill || '', homework: !!(w.homework || {})[it.id], playable: getQuizItems([it]).length > 0 })));
+    });
+    const range2 = exams.reduce((a, x) => ({ from: Math.min(a.from, x.from), to: Math.max(a.to, x.to) }), { from: 99, to: 0 });
+    return TP.examReview({ units, range: range2, qmProg, weak, limit: 3 });
+  }, [exams, weeks, weekOrder, weekId, qmProg, weak]);
+  const hasMistakes = useQMM(() => Object.values(progressItems || {}).some(p => p && Array.isArray(p.wrongQuestions) && p.wrongQuestions.length), [progressItems]);
+  const days = useQMM(() => (TP ? TP.activeDays(qmProg, attempts, now) : 0), [qmProg, attempts]);
+  if (!plan || !plan.total) return null;
+
+  const open = (t) => { const c = t.cat || catOf(t.it._cat); if (c) onOpenTask(c, t.id); };
+  const openMistakes = () => {
+    if (misLoading) return;
+    if (window.DailyMistakeReview) { setMisOpen(true); return; }
+    if (!window.loadDailyBundle) return;
+    setMisLoading(true);
+    window.loadDailyBundle().then(() => setMisOpen(true)).catch(e => console.warn('daily bundle', e)).finally(() => setMisLoading(false));
+  };
+  /* 同一課有好幾個單元，標題幾乎一樣——主字放題型（配對連線、拼字…），小字放課名（去掉「 · 字義選擇」這種尾巴） */
+  const typeZh = (it) => QM_TYPE_ZH[it.type] || '';
+  const label = (it) => typeZh(it) || it.title || '';
+  const lesson = (it) => typeZh(it) ? String(it.title || '').replace(/\s*[·・|｜]\s*[^·・|｜]*$/, '').trim() : '';
+  const exam = exams[0];
+  const examText = exams.length ? exams.map(x => (x.side === 'it' ? '外師 ' : '中師 ') + x.name).join('、') + ' ' + TP.examWhen(exam.in) : '';
+  const weakText = weak.slice(0, 2).map(w => (window.skillName && window.skillName(w.skill)) || w.skill).filter(Boolean).join('、');
+  const resume = plan.next ? loadResumeMap() : null;
+  const nextResume = plan.next && resume ? resumeFromMap(resume, `${weekId}_${plan.next.id}`, null) : null;
+
+  return (
+    <section className={'tp' + (plan.todayDone ? ' done' : '')} aria-label="今天做這個">
+      <div className="tp-row">
+        <div className="tp-main">
+          <div className="tp-kick">TODAY · 今天做這個{isTeacher && <em>（老師預覽：學生看到的是自己的進度）</em>}</div>
+          <div className="tp-title">
+            {plan.allDone ? '這週的都完成了 🎉' : plan.todayDone ? '今天的份量完成了 ✓' : `今天做 ${plan.quota} 個`}
+            {!plan.allDone && <span className="tp-sub">{plan.todayDone ? `今天完成 ${plan.doneToday} 個，想多做可以繼續` : `已完成 ${plan.doneToday} 個`}</span>}
+          </div>
+          {plan.today.length > 0 && !plan.allDone && (
+            <div className="tp-chips">
+              {plan.today.map((t, i) => (
+                <button key={t.id} className={'tp-chip' + (t.done ? ' on' : '') + (plan.next && t.id === plan.next.id ? ' cur' : '')} onClick={() => open(t)}>
+                  <span className="tp-chk" aria-hidden="true">{t.done ? '✓' : i + 1}</span>
+                  <span className="tp-chip-t">{label(t.it)}</span>
+                  {lesson(t.it) && <em className="tp-chip-l">{lesson(t.it)}</em>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="tp-side">
+          {!plan.allDone && plan.next && (
+            <button className={'tp-go' + (plan.todayDone ? ' soft' : '')} onClick={() => open(plan.next)}>
+              {plan.todayDone ? '再多做一個 →' : nextResume ? `▶ 繼續 · 第 ${nextResume.deckPos + 1} 題` : '▶ 開始'}
+            </button>
+          )}
+          {(plan.todayDone || plan.allDone) && hasMistakes && (
+            <button className="tp-go" onClick={openMistakes} disabled={misLoading}>{misLoading ? '準備題目中…' : '🔁 複習做錯的題目'}</button>
+          )}
+          <div className="tp-meta">
+            <span>本週 <b>{plan.done}</b> / {plan.total}{plan.assignedMode ? '' : '（整週單元）'}</span>
+            <span>這 7 天練了 <b>{days}</b> 天</span>
+          </div>
+          {examText && <div className={'tp-exam' + (exam.in <= 1 ? ' near' : '')}>📝 {examText}</div>}
+        </div>
+      </div>
+      <div className="tp-bar" aria-hidden="true"><i style={{ width: Math.round(plan.done / plan.total * 100) + '%' }}/></div>
+      {review.length > 0 && (
+        <div className="tp-review">
+          <b>📝 考前複習</b><span>範圍內分數最低、最需要加強的：</span>
+          {review.map(u => (
+            <button key={u.wid + u.id} className="tp-chip" onClick={() => u.cat && onOpenPastTask && onOpenPastTask(u.wid, u.cat, u.id)}>
+              <span className="tp-chip-t">{label(u.it)}</span>
+              {lesson(u.it) && <em className="tp-chip-l">{lesson(u.it)}</em>}
+              <em>{u.pct != null ? `上次 ${u.pct} 分` : '還沒做'}</em>
+            </button>
+          ))}
+        </div>
+      )}
+      {weakText && <div className="tp-weak">最近要加強：<b>{weakText}</b></div>}
+      {misOpen && window.DailyMistakeReview && (
+        <window.DailyMistakeReview user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={weekOrder} weekId={weekId}
+          progressItems={progressItems} cloudDaily={cloudDaily} onClose={() => setMisOpen(false)}/>
+      )}
+    </section>
+  );
+}
+
+/* ══════════════════════════════════════════════════════
    今天的任務（v229）——學習頁主角：老師指定作業攤平成待辦清單，
    點一條直達該單元；做到一半顯示「繼續」；完成打勾。
    （老師編輯模式仍用下面的 WeeklyContactBook 來釘作業/寫給家長的話）
@@ -10971,4 +11114,4 @@ function ScaleLinePlayer({ item, progressKey, onBack, onBackToTasks, onNextTask 
   );
 }
 
-Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle });
+Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, TodayPlan, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle });

@@ -66,8 +66,10 @@ function DailyPlayer({
   live,
   checkinState,
   isTeacher,
-  round
+  round,
+  kind
 }) {
+  var mis = kind === 'mistake'; // v792 錯題複習：完成畫面與標題換字，不領星星
   var DC = window.DailyCore,
     DP = window.DailyPool,
     DS = window.DailyStore;
@@ -193,22 +195,24 @@ function DailyPlayer({
       className: "dl-panel dl-done"
     }, /*#__PURE__*/React.createElement("div", {
       className: "dl-big"
-    }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("h2", null, (session.round || 1) >= 90 ? '綜合複習完成！' : (session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！'), /*#__PURE__*/React.createElement("div", {
+    }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("h2", null, mis ? '錯題複習完成！' : (session.round || 1) >= 90 ? '綜合複習完成！' : (session.round || 1) > 1 ? '再練一輪完成！' : '今天的練習完成了！'), /*#__PURE__*/React.createElement("div", {
       className: "dl-score"
-    }, /*#__PURE__*/React.createElement("b", null, sum.correct), " / ", sum.total, " \u984C\u7B54\u5C0D"), (session.round || 1) === 1 && !isTeacher && /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("b", null, sum.correct), " / ", sum.total, " \u984C\u7B54\u5C0D"), !mis && (session.round || 1) === 1 && !isTeacher && /*#__PURE__*/React.createElement("div", {
       className: "dl-reward"
-    }, finishInfo && finishInfo.lit ? '⭐ 今天已點亮，簽到星星已經幫你記下來了！' : finishInfo && finishInfo.alreadyLit ? '✅ 今天已經點亮了' : '正在記錄…'), (session.round || 1) === 1 && isTeacher && /*#__PURE__*/React.createElement("div", {
+    }, finishInfo && finishInfo.lit ? '⭐ 今天已點亮，簽到星星已經幫你記下來了！' : finishInfo && finishInfo.alreadyLit ? '✅ 今天已經點亮了' : '正在記錄…'), !mis && (session.round || 1) === 1 && isTeacher && /*#__PURE__*/React.createElement("div", {
       className: "dl-reward dl-note"
-    }, "\uFF08\u8001\u5E2B\u9810\u89BD\uFF1A\u4E0D\u6703\u9EDE\u4EAE\u7C3D\u5230\u3001\u4E5F\u4E0D\u5BEB\u96F2\u7AEF\uFF09"), (session.round || 1) > 1 && /*#__PURE__*/React.createElement("div", {
+    }, "\uFF08\u8001\u5E2B\u9810\u89BD\uFF1A\u4E0D\u6703\u9EDE\u4EAE\u7C3D\u5230\u3001\u4E5F\u4E0D\u5BEB\u96F2\u7AEF\uFF09"), mis && /*#__PURE__*/React.createElement("div", {
+      className: "dl-reward dl-note"
+    }, "\u932F\u984C\u8907\u7FD2\u4E0D\u9818\u661F\u661F\uFF1B\u7B54\u5C0D\u7684\u984C\u76EE\u4E4B\u5F8C\u6703\u9694\u4E45\u4E00\u9EDE\u518D\u51FA\u73FE\uFF0C\u7B54\u932F\u7684\u660E\u5929\u518D\u7DF4\u3002"), !mis && (session.round || 1) > 1 && /*#__PURE__*/React.createElement("div", {
       className: "dl-reward dl-note"
     }, (session.round || 1) >= 90 ? '這是複習以前幾週的字，不會領星星；你的熟練度照樣更新。' : '這一輪是額外練習，不會再領星星；你的熟練度照樣更新。'), sum.tomorrowReviewCount > 0 && /*#__PURE__*/React.createElement("div", {
       className: "dl-tmr"
     }, "\u660E\u5929\u6703\u518D\u8907\u7FD2 ", sum.tomorrowReviewCount, " \u500B\u9084\u4E0D\u592A\u719F\u7684\u5B57\u3002"), /*#__PURE__*/React.createElement("div", {
       className: "dl-acts"
-    }, (session.round || 1) < 90 && /*#__PURE__*/React.createElement("button", {
+    }, (mis || (session.round || 1) < 90) && /*#__PURE__*/React.createElement("button", {
       className: "dl-btn primary",
       onClick: () => onClose('again')
-    }, "\u518D\u7DF4\u4E00\u8F2A\uFF08\u4E0D\u6703\u518D\u9818\u661F\u661F\uFF09"), /*#__PURE__*/React.createElement("button", {
+    }, mis ? '再練一輪錯題' : '再練一輪（不會再領星星）'), /*#__PURE__*/React.createElement("button", {
       className: "dl-btn",
       onClick: () => onClose()
     }, "\u56DE\u5927\u5EF3"))));
@@ -244,7 +248,7 @@ function DailyPlayer({
     className: "dl-panel"
   }, /*#__PURE__*/React.createElement("div", {
     className: "dl-top"
-  }, /*#__PURE__*/React.createElement("span", null, (session.round || 1) >= 90 ? '綜合複習・' : (session.round || 1) > 1 ? `再練一輪・` : '', "\u7B2C ", /*#__PURE__*/React.createElement("b", null, idx + 1), " / ", total, " \u984C"), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", null, mis ? '錯題複習・' : (session.round || 1) >= 90 ? '綜合複習・' : (session.round || 1) > 1 ? `再練一輪・` : '', "\u7B2C ", /*#__PURE__*/React.createElement("b", null, idx + 1), " / ", total, " \u984C"), /*#__PURE__*/React.createElement("span", {
     className: "dl-tag"
   }, DL_REASON[cur.reason] || '練習'), /*#__PURE__*/React.createElement("button", {
     className: "dl-x",
@@ -748,7 +752,167 @@ function DailyLobby({
     }
   }), document.body));
 }
+
+/* ══ v792 🔁 錯題複習（Alan 2026-12-12：今日任務做完之後「複習做錯的題目」）══════════════
+   大廳最上面的 TodayPlan 點了才載入這支檔案、才掛上這個元件。
+   • 只出「做錯過的」和「到了該複習的」——不混老師作業、本週新內容、確認題、挑戰題。
+   • 範圍：正在看的這一週往前 8 週（題目池同 DailyLobby 的綜合複習）。
+   • 存法跟今天的練習一樣（progress/{uid}.daily；老師只存本機）。round 80～89＝錯題複習，不領星星、不影響簽到。 */
+var DL_MIS = 80;
+function DailyMistakeReview({
+  user,
+  isTeacher,
+  weeks,
+  weekOrder,
+  weekId,
+  progressItems,
+  cloudDaily,
+  onClose
+}) {
+  var DC = window.DailyCore,
+    DP = window.DailyPool,
+    DS = window.DailyStore;
+  var uid = user && user.uid || 'anon';
+  var live = !isTeacher;
+  var [daily, setDaily] = useDl(() => DS.loadLocal(uid));
+  var dailyRef = useDlR(daily);
+  var cloudRef = useDlR(DS.emptyDaily());
+  var timer = useDlR(0);
+  var today = useDlM(() => DC.dayKey(Date.now()), []);
+  var flush = () => {
+    if (!live || !window.firebase || !user) return;
+    var local = dailyRef.current;
+    DS.saveCloud({
+      db: window.firebase.firestore(),
+      FieldValue: window.firebase.firestore.FieldValue,
+      uid,
+      cloud: cloudRef.current,
+      local
+    }).then(r => {
+      if (r && r.written) cloudRef.current = local;
+    }).catch(e => console.warn('daily save', e));
+  };
+  var update = fn => {
+    var next = DS.pruneDaily(fn(dailyRef.current), {
+      now: Date.now()
+    });
+    dailyRef.current = next;
+    setDaily(next);
+    DS.saveLocal(uid, next);
+    if (live) {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, 800);
+    }
+  };
+  useDlE(() => () => {
+    clearTimeout(timer.current);
+    flush();
+  }, []);
+  useDlE(() => {
+    if (cloudDaily === undefined || cloudDaily === null) return;
+    cloudRef.current = DS.normalizeDaily(cloudDaily);
+    var m = DS.mergeDaily(dailyRef.current, cloudDaily);
+    dailyRef.current = m;
+    setDaily(m);
+    DS.saveLocal(uid, m);
+  }, [cloudDaily]);
+  var pool = useDlM(() => DP.buildQuestionPool({
+    weeks,
+    weekOrder,
+    currentWeekId: weekId
+  }), [weeks, weekOrder, weekId]);
+  var groups = useDlM(() => DP.flashcardGroups({
+    weeks,
+    weekOrder,
+    currentWeekId: weekId
+  }), [weeks, weekOrder, weekId]);
+  var [round, setRound] = useDl(() => {
+    for (var r = DL_MIS; r < DL_MIS + 9; r++) {
+      var s = DS.getSession(daily, today, r);
+      if (!s || !s.completed) return r;
+    }
+    return DL_MIS + 9;
+  });
+  var built = useDlM(() => {
+    if (!pool.length) return null;
+    var ids = new Set(pool.map(q => q.skillId));
+    var endT = DC.endOfDay(Date.now());
+    var mistakes = DP.mistakeSkills({
+      progressItems: progressItems || {},
+      pool
+    });
+    /* 只把「需要加強」或「到期」的知識點交給選題——其他熟練的字不會被拿去當確認題湊數 */
+    var sk = {};
+    Object.keys(daily.skills || {}).forEach(id => {
+      if (!ids.has(id)) return;
+      var s = DC.normalizeSkill(daily.skills[id], id);
+      if (s.needsSupport || s.nextReviewAt && s.nextReviewAt <= endT) sk[id] = daily.skills[id];
+    });
+    if (!mistakes.length && !Object.keys(sk).length) return {
+      empty: true
+    };
+    return DS.ensureSession(daily, {
+      weekId: '',
+      seedKey: uid + '|mis',
+      skillProgress: sk,
+      mistakes,
+      questionPool: pool,
+      currentWeek: [],
+      assignments: [],
+      today,
+      count: 9,
+      flashcardsToLearn: [],
+      quotas: {
+        main: 0,
+        review: 1,
+        confirm: 0,
+        challenge: 0
+      }
+    }, round);
+  }, [pool, daily, progressItems, round, today]);
+  useDlE(() => {
+    if (built && built.created) update(() => built.daily);
+  }, [built && built.created, round]);
+  var shell = body => ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+    className: "dl-ov"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "dl-panel dl-done"
+  }, body)), document.body);
+  if (!built || built.empty || !built.session || !built.session.questionIds.length) {
+    return shell(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+      className: "dl-big"
+    }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("h2", null, "\u76EE\u524D\u6C92\u6709\u8981\u8907\u7FD2\u7684\u932F\u984C"), /*#__PURE__*/React.createElement("div", {
+      className: "dl-reward dl-note"
+    }, "\u505A\u932F\u7684\u984C\u76EE\u3001\u5230\u4E86\u8A72\u8907\u7FD2\u7684\u55AE\u5B57\u6703\u81EA\u52D5\u6536\u96C6\u5230\u9019\u88E1\u3002"), /*#__PURE__*/React.createElement("div", {
+      className: "dl-acts"
+    }, /*#__PURE__*/React.createElement("button", {
+      className: "dl-btn primary",
+      onClick: onClose
+    }, "\u56DE\u5927\u5EF3"))));
+  }
+  var sess = DS.getSession(daily, today, round) || built.session;
+  return ReactDOM.createPortal(/*#__PURE__*/React.createElement(DailyPlayer, {
+    key: 'mis' + round,
+    session: sess,
+    pool: pool,
+    groups: groups,
+    weeks: weeks,
+    daily: daily,
+    onUpdate: update,
+    isTeacher: isTeacher,
+    live: live,
+    kind: "mistake",
+    onFinish: () => Promise.resolve({
+      lit: false,
+      alreadyLit: false
+    }),
+    onClose: act => {
+      if (act === 'again' && round < DL_MIS + 9) setRound(round + 1);else onClose();
+    }
+  }), document.body);
+}
 Object.assign(window, {
   DailyLobby,
-  DailyPlayer
+  DailyPlayer,
+  DailyMistakeReview
 });

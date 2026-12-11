@@ -5096,7 +5096,40 @@ function App() {
     strokeLinejoin: "round"
   }, /*#__PURE__*/React.createElement("path", {
     d: "M5 9l7 7 7-7"
-  }))), !editMode && !isSummerLib && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
+  }))), !editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher) && /*#__PURE__*/React.createElement(window.TodayPlan, {
+    week: week,
+    weekId: weekId,
+    allItems: allItems,
+    categories: activeCategories,
+    qmProg: qmProgress,
+    weeks: weeks,
+    weekOrder: viewOrder,
+    range: weekRangeOf(week, weekId, new Date()),
+    pacing: pacing,
+    user: user,
+    isTeacher: isTeacher,
+    progressItems: myProgressItems,
+    cloudDaily: myDaily,
+    onOpenTask: (cat, itemId) => {
+      setCatView({
+        ...cat,
+        itemId
+      });
+      scrollPageToTop();
+    },
+    onOpenPastTask: (wid, cat, itemId) => {
+      var idx = viewOrder.indexOf(wid);
+      if (idx >= 0 && idx !== weekIdx) {
+        returnWeekRef.current = weekIdx;
+        setWeekIdx(idx);
+      }
+      setCatView({
+        ...cat,
+        itemId
+      });
+      scrollPageToTop();
+    }
+  }), !editMode && !isSummerLib && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
     rp: rpProg,
     isTeacher: isTeacher,
     onOpen: () => setRpOpen(true),
