@@ -392,6 +392,7 @@ function EditorModal({
   open,
   draft,
   weekId,
+  cat,
   catItems,
   weekItems,
   groupOptions,
@@ -538,7 +539,21 @@ function EditorModal({
       value: form.zh || "",
       onChange: e => update("zh", e.target.value),
       placeholder: "\u4F8B\uFF1A20 \u500B\u672C\u9031\u6838\u5FC3\u55AE\u5B57"
-    })), /*#__PURE__*/React.createElement("div", {
+    })), window.skillsFor && /*#__PURE__*/React.createElement("div", {
+      className: "field"
+    }, /*#__PURE__*/React.createElement("label", {
+      className: "field-label"
+    }, "\u89C0\u5FF5\u6A19\u7C64\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("select", {
+      value: form.skill || "",
+      onChange: e => update("skill", e.target.value)
+    }, /*#__PURE__*/React.createElement("option", {
+      value: ""
+    }, "\u2014 \u4E0D\u6A19 \u2014"), window.skillsFor(cat).map(([id, zh]) => /*#__PURE__*/React.createElement("option", {
+      key: id,
+      value: id
+    }, zh))), /*#__PURE__*/React.createElement("div", {
+      className: "field-help"
+    }, "\u4E4B\u5F8C\u7528\u4F86\u770B\u5B78\u751F\u54EA\u500B\u89C0\u5FF5\u6BD4\u8F03\u5F31\u3002")), /*#__PURE__*/React.createElement("div", {
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"

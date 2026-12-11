@@ -93,6 +93,18 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mx']);
     }
 
+    // ── 每次作答紀錄（skills.js 寫入）──────────────────────
+    // 學生只能「新增」自己的，不能改、不能刪；老師與本人可讀。
+    match /progress/{userId}/attempts/{attemptId} {
+      allow read: if request.auth != null
+                  && (request.auth.uid == userId || isTeacher());
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.data.at is number
+                    && request.resource.data.keys().hasOnly(['at', 'unitKey', 'title', 'type', 'skill', 'score', 'total', 'wrong'])
+                    && request.resource.data.wrong.size() <= 40;
+    }
+
     // ── 學生 XP / Streak / Badges（users 集合）──────────────
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null
@@ -101,8 +113,11 @@ service cloud.firestore {
     }
 
     // ── 班級名單（roster）──────────────────────────────────
+    // 以前是「只要登入就能讀」＝任何 Google 帳號都拿得到整份學生名單。
+    // 現在只有老師能讀整份；其他人最多讀到自己那一筆（docId＝email 小寫）。
     match /roster/{docId} {
-      allow read: if request.auth != null;
+      allow read: if isTeacher()
+                  || (request.auth != null && request.auth.token.email.lower() == docId);
       allow write: if isTeacher();
     }
 

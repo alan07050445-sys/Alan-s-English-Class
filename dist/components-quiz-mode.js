@@ -755,7 +755,12 @@ function saveQuizModeCompletion(progressKey, item, {
   };
   saveQMProg(prev);
   if (window._bumpQmProgress) window._bumpQmProgress(); // 大廳（今天的任務）即時刷新——所有題型都會走這裡
-
+  // 每一次交卷都記（考差的也記，下面的 keepOld 只管「最好成績」）
+  if (window.recordAttempt) window.recordAttempt(progressKey, item, {
+    score: localScore,
+    total: localTotal,
+    wrongQuestions
+  });
   var u = window._currentUser;
   if (u && !keepOld && window.saveProgressItem) {
     var payload = {

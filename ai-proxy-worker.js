@@ -29,17 +29,93 @@ const RETRY_WAIT = [250, 700, 1500];   // 毫秒；最多重試 3 次
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ── 🔒 誰可以用這個代理 ─────────────────────────────────────
+// 以前任何人知道網址就能用，花的是 Alan 的錢。現在認兩種身分：
+//   ① 網站上登入的人：帶 Firebase 登入憑證（Authorization: Bearer …）
+//   ② LINE 通知程式：帶通行密碼 x-proxy-key（兩個 Worker 都設同一個 PROXY_KEY）
+// Cloudflare 設定 → Variables：
+//   REQUIRE_AUTH = 1   才會真的擋人（沒設＝照舊放行，方便分階段切換）
+//   PROXY_KEY          LINE 程式用的通行密碼
+// ⚠ 任何 Google 帳號登入後都算通過，所以 Anthropic／OpenAI 後台的花費上限仍然要設。
+const PROJECT_ID = 'alan-s-english-class';
+const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const PER_MINUTE = 90;                 // 每人每分鐘上限（單一機房內的粗略煞車）
+const MAX_TOKENS_CAP = 32000;
+const MAX_BODY = 20 * 1024 * 1024;     // 考卷照片會很大
+let jwks = { at: 0, keys: [] };
+const hits = new Map();
+
+const b64urlBytes = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const b64urlJson = (s) => JSON.parse(new TextDecoder().decode(b64urlBytes(s)));
+
+async function googleKey(kid) {
+  const stale = Date.now() - jwks.at > 3600 * 1000;
+  if (stale || !jwks.keys.some((k) => k.kid === kid)) {
+    if (stale || Date.now() - jwks.at > 60 * 1000) {      // 亂塞 kid 不會讓我們狂抓
+      const r = await fetch(JWKS_URL);
+      if (r.ok) jwks = { at: Date.now(), keys: (await r.json()).keys || [] };
+    }
+  }
+  return jwks.keys.find((k) => k.kid === kid) || null;
+}
+
+// 通過回傳使用者 id，否則回傳 null
+async function verifyIdToken(token, now = Date.now()) {
+  try {
+    const [h, p, s] = String(token).split('.');
+    const head = b64urlJson(h), claim = b64urlJson(p);
+    const sec = Math.floor(now / 1000);
+    if (head.alg !== 'RS256' || claim.aud !== PROJECT_ID) return null;
+    if (claim.iss !== 'https://securetoken.google.com/' + PROJECT_ID) return null;
+    if (!claim.sub || claim.exp <= sec || claim.iat > sec + 300) return null;
+    const jwk = await googleKey(head.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const good = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlBytes(s), new TextEncoder().encode(h + '.' + p));
+    return good ? claim.sub : null;
+  } catch (e) { return null; }
+}
+
+async function whoIs(request, env) {
+  const key = request.headers.get('x-proxy-key');
+  if (key && env.PROXY_KEY && key === String(env.PROXY_KEY).trim()) return 'server';
+  const m = /^Bearer (.+)$/.exec(request.headers.get('authorization') || '');
+  return m ? verifyIdToken(m[1]) : null;
+}
+
+function tooMany(who, now = Date.now()) {
+  if (who === 'server') return false;
+  const slot = Math.floor(now / 60000);
+  const h = hits.get(who);
+  if (!h || h.slot !== slot) {
+    if (hits.size > 5000) hits.clear();
+    hits.set(who, { slot, n: 1 });
+    return false;
+  }
+  return ++h.n > PER_MINUTE;
+}
+
 export default {
   async fetch(request, env) {
     const cors = {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'content-type',
+      'Access-Control-Allow-Headers': 'content-type, authorization',
     };
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (request.method !== 'POST') return new Response('POST only', { status: 405, headers: cors });
 
     const url = new URL(request.url);
+    const deny = (status, type, message) => new Response(JSON.stringify({ error: { type, message } }), {
+      status, headers: { 'content-type': 'application/json', ...cors },
+    });
+
+    if (String(env.REQUIRE_AUTH || '') === '1') {
+      const who = await whoIs(request, env);
+      if (!who) return deny(401, 'login_required', '請先登入網站再使用');
+      if (tooMany(who)) return deny(429, 'rate_limited', '用得太快了，等一分鐘再試');
+    }
+    if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return deny(413, 'too_large', '內容太大');
 
     // 朗讀：OpenAI 真人語音（gpt-4o-mini-tts）——自然、有抑揚頓挫、標點會停頓
     if (url.pathname === '/tts') {
@@ -111,6 +187,12 @@ export default {
 
     // AI 出題／批改代理（Claude）
     const body = await request.text();
+    // 只准 Claude 的模型、單次輸出有上限——避免被拿去做別的事
+    let asked = null;
+    try { asked = JSON.parse(body); } catch (e) {}
+    if (!asked || !/^claude-/.test(String(asked.model || '')) || Number(asked.max_tokens) > MAX_TOKENS_CAP) {
+      return deny(400, 'bad_request', '不接受的請求');
+    }
     const headers = {
       'content-type': 'application/json',
       'accept': 'application/json',

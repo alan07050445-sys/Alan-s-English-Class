@@ -464,7 +464,9 @@ async function aiUnderstand(env, text, bound) {
   const timer = setTimeout(() => ctl.abort(), Number(env.AI_TIMEOUT_MS) || AI_TIMEOUT_MS);
   try {
     const res = await fetch(env.AI_ENDPOINT || AI_ENDPOINT, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctl.signal,
+      method: 'POST', signal: ctl.signal,
+      // AI 代理現在要驗身分；這支程式沒有學生登入，用 Cloudflare 上設定的通行密碼 PROXY_KEY
+      headers: { 'content-type': 'application/json', ...(env.PROXY_KEY ? { 'x-proxy-key': env.PROXY_KEY } : {}) },
       body: JSON.stringify({ model: AI_MODEL, max_tokens: 120, system: aiSystem(bound.map((c) => c.name)),
         messages: [{ role: 'user', content: String(text).slice(0, 300) }] }),
     });

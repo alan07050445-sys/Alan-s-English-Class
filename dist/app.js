@@ -5283,6 +5283,7 @@ function App() {
     open: editorOpen,
     draft: editorDraft,
     weekId: weekId,
+    cat: editorCat,
     catItems: editorCat ? week.items[editorCat] || [] : [],
     weekItems: weekAllItems,
     groupOptions: editorGroups,

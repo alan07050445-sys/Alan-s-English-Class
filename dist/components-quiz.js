@@ -196,6 +196,22 @@ function QuizPlayer({
     // Celebrate good scores with stars
     if (score.pct >= 70 && window.triggerStarBurst) window.triggerStarBurst();
     if (window.playSound) window.playSound(score.pct === 100 ? 'complete' : score.pct >= 60 ? 'complete' : 'wrong');
+    // 每一次交卷都記一筆（見 skills.js）
+    if (window.recordAttempt) {
+      var wrong = questions.map((q, i) => {
+        var pick = answers[i] !== undefined ? perms[i][answers[i]] : undefined;
+        return pick === q.answer ? null : {
+          q: q.q || q.question || q.prompt || '',
+          correct: String((q.options || [])[q.answer] ?? ''),
+          mine: String((q.options || [])[pick] ?? '')
+        };
+      }).filter(Boolean);
+      window.recordAttempt(item.id, item, {
+        score: score.correct,
+        total: score.total,
+        wrongQuestions: wrong
+      });
+    }
     // Save score to Firestore if user is logged in
     var _u = window._currentUser;
     if (_u && window.saveProgressItem) {

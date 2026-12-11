@@ -238,7 +238,7 @@ function edDraftSummary(form) {
   return bits.join('・') || '還沒有題目';
 }
 
-function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, onClose, onSave, onDelete }) {
+function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOptions, onClose, onSave, onDelete }) {
   const [form, setForm] = useS(draft);
   const [moreTypes, setMoreTypes] = useS(false);
   /* v540 📋 貼上整份考卷：null＝沒打開，否則 { text, res } */
@@ -359,6 +359,17 @@ function EditorModal({ open, draft, weekId, catItems, weekItems, groupOptions, o
               placeholder="例：20 個本週核心單字"
             />
           </div>
+
+          {window.skillsFor && (
+            <div className="field">
+              <label className="field-label">觀念標籤（選填）</label>
+              <select value={form.skill || ""} onChange={e => update("skill", e.target.value)}>
+                <option value="">— 不標 —</option>
+                {window.skillsFor(cat).map(([id, zh]) => <option key={id} value={id}>{zh}</option>)}
+              </select>
+              <div className="field-help">之後用來看學生哪個觀念比較弱。</div>
+            </div>
+          )}
 
           <div className="field">
             <label className="field-label">分組 · Group（文章名，選填）</label>
