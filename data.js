@@ -1688,32 +1688,24 @@ Scoring standard (5 stars):
 2★ = target word/prompt is attempted but usage/grammar/completeness is weak.
 1★ = missing the target word/prompt, wrong meaning, fragment, or too unclear.
 
-Reply bilingually in Traditional Chinese + simple English. Output ONLY these four sections.
-Every section must include BOTH Chinese and English, even when the score is 4★ or 5★.
-Do not output an English-only explanation. Do not output a Chinese-only explanation.
+Write all feedback in Traditional Chinese ONLY. Output ONLY these four sections.
+Do not add English explanations or translations. English is allowed only for the improved sentence, and for quoting a word from the student's sentence.
+Do not write labels such as "中文：" or "English:".
 
 【Score】
-Use exactly 5 star characters, e.g. ⭐⭐⭐☆☆ (3/5), then:
-中文：one short objective reason in Traditional Chinese.
-English: one short objective reason in simple English.
+Use exactly 5 star characters, e.g. ⭐⭐⭐☆☆ (3/5), then one short objective reason in Traditional Chinese.
 
 【Good Job】
-List 1-2 specific, factual things the student actually did well.
-Each bullet must include:
-中文：Traditional Chinese feedback.
-English: simple English feedback.
+List 1-2 specific, factual things the student actually did well, in Traditional Chinese.
 Do not say "good grammar" unless grammar is correct. Do not say "used the word well" unless "${word}" is used with the correct meaning.
 
 【To Improve】
-List 1-2 objective fixes.
-Each bullet must include:
-中文：Traditional Chinese feedback.
-English: simple English feedback.
+List 1-2 objective fixes in Traditional Chinese.
 Mention exact issues such as missing target word/prompt, wrong meaning, grammar error, fewer than 7 words, missing capital letter, missing punctuation, or not enough detail.
 
 【Better Version】
-English: Write one improved sentence using or answering "${word}" correctly. Keep the student's idea when possible. The sentence must be at least 7 words, natural, and suitable for elementary students.
-中文：Write a Traditional Chinese meaning/explanation of the improved sentence.`;
+First line: one improved English sentence using or answering "${word}" correctly. Keep the student's idea when possible. The sentence must be at least 7 words, natural, and suitable for elementary students.
+Second line: its Traditional Chinese meaning.`;
 
   const userMessage = `造句題目 / Target prompt：${word}\n${zhHint ? `中文提示：${zhHint}\n` : ''}${instruction ? `老師補充規則：${instruction}\n` : ''}\n學生句子：${sentence.trim()}`;
 

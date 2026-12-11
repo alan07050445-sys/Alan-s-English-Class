@@ -4898,3 +4898,20 @@ textarea.ta-input.long { display: block; width: 100%; resize: none; }   /* v761�
 @media (pointer: fine) and (min-width: 901px) and (orientation: landscape) and (min-height: 800px) {
   .fc-player.fc-p-card { height: 580px !important; min-height: 580px; }
 }
+
+/* ══ v790（Alan：「單字卡可以再往下延伸，讓單字以及文字更大，稍微就好」）══
+   橫式、高度夠的畫面：面板跟著視窗高度長（最高 660px，原本固定 580／600），正面單字和背面的中文、例句各大一點。 */
+@media (min-width: 901px) and (orientation: landscape) and (min-height: 800px) {
+  .fc-player.fc-p-card { height: clamp(580px, calc(100dvh - 235px), 660px) !important; min-height: 580px; }
+  html.focus-on .fc-player.fc-p-card { height: clamp(600px, calc(100dvh - 180px), 660px) !important; min-height: 600px; }
+  .fc-p-card .fc-flip-card .fc-term { font-size: clamp(72px, 7.2vw, 88px); }
+}
+@media (pointer: fine) and (min-width: 901px) and (orientation: landscape) and (min-height: 800px) {
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-back-img-wrap img { max-height: min(430px, 52vh); }
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-zh { font-size: 40px; }
+  .fc-p-card .fc-back:has(.fc-back-img-wrap) .fc-example { font-size: 24px; }
+}
+@media (pointer: coarse) and (min-width: 901px) and (max-width: 1400px) and (orientation: landscape) and (min-height: 800px) {
+  .fc-p-card .fc-back .fc-zh { font-size: 60px; }
+  .fc-p-card .fc-back .fc-example { font-size: 39px; }
+}

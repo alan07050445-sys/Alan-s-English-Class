@@ -853,7 +853,8 @@ function App() {
     }
   }, [revealReady]);
   var isTeacher = window.isAdminUser(user);
-  /* v776 每日練習（版本 C）：先只開給老師；學生要測試時在網址加 ?daily=1（會記住），?daily=0 關掉。
+  /* v776 每日練習。v790（Alan：「先隱藏，我們還用不到」）：老師也不自動顯示；
+     要看的時候在網址加 ?daily=1（會記住），?daily=0 關掉。
      沒開的人完全不會下載每日練習的檔案。 */
   var dailyOn = (() => {
     try {
@@ -865,7 +866,7 @@ function App() {
       if (t) {
         if (t[1] === '1') localStorage.setItem('alans-daily-test', '1');else localStorage.removeItem('alans-daily-test');
       }
-      return !!user && (isTeacher || localStorage.getItem('alans-daily-on') === '1');
+      return !!user && localStorage.getItem('alans-daily-on') === '1';
     } catch (e) {
       return false;
     }

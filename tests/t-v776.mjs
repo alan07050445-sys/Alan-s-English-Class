@@ -4,7 +4,7 @@ const rd = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const app = rd('app.jsx'), daily = rd('components-daily.jsx'), fc = rd('components-flashcard.jsx'), build = rd('tools/build-jsx.js');
 let pass = 0, fail = 0;
 const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++; console.log('  ❌', m); } };
-ok('⭐ 只有老師或開了旗標的帳號才載入每日練習檔案（dailyOn 才呼叫 loadDailyBundle）', /dailyOn = \(\(\) =>/.test(app) && /isTeacher \|\| localStorage\.getItem\('alans-daily-on'\) === '1'/.test(app) && /if \(!dailyOn \|\| dailyReady/.test(app));
+ok('⭐ 只有開了旗標的帳號才載入每日練習檔案（dailyOn 才呼叫 loadDailyBundle）', /dailyOn = \(\(\) =>/.test(app) && /localStorage\.getItem\('alans-daily-on'\) === '1'/.test(app) && /if \(!dailyOn \|\| dailyReady/.test(app));
 ok('⭐⭐ 沒開旗標／還沒載入：大廳還是原本的 TodayTasks（沒有 DailyLobby）', /\(dailyOn && dailyReady && window\.DailyLobby && !\(classMode && isTeacher\)\) \? \(/.test(app) && /\) : tasksEl;/.test(app));
 ok('原本的任務清單整個保留，收在「查看全部老師指定任務」裡面（children）', /查看全部老師指定任務/.test(daily) && /\{showAll && <div className="dl-all">\{children\}<\/div>\}/.test(daily));
 ok('雲端讀回的 daily 傳進大廳；沒回來（undefined）之前不組今天的練習', /setMyDaily\(daily \|\| null\)/.test(app) && /cloudDaily !== undefined/.test(daily));
