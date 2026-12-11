@@ -9,7 +9,7 @@
 
 /* ─── Firestore ─────────────────────────────────────────────────────────── */
 const _dbGR       = firebase.firestore();
-const _classDocGR = _dbGR.collection('class').doc('data_grammar');
+const _classDocGR = window.courseDoc('data_grammar');
 
 /* ─── Track id ──────────────────────────────────────────────────────────── */
 const GRAMMAR_TRACK = 'gr';

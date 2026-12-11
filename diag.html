@@ -93,6 +93,14 @@
       const r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) { $('cloud').innerHTML = '<span class="bad">雲端回應 ' + r.status + '</span>'; return; }
       const d = await r.json();
+      /* 課程拆週之後，週次清單在 data_g4__index（沒拆就沒有這份，回 404） */
+      const ri = await fetch(u.replace('data_g4?', 'data_g4__index?'), { cache: 'no-store' });
+      const idx = ri.ok ? ((await ri.json()).fields || {}) : {};
+      if ((idx.split || {}).booleanValue) {
+        const n = (((idx.weekIds || {}).arrayValue || {}).values || []).length;
+        $('cloud').innerHTML = '<span class="ok">連得到</span>（' + (Date.now() - t0) + ' 毫秒）<br>雲端 G4：<b>' + n + ' 週</b>（一週一份文件）';
+        return;
+      }
       const f = d.fields || {};
       const wk = (((f.weeks || {}).mapValue || {}).fields) || {};
       const order = ((((f.weekOrder || {}).arrayValue || {}).values) || []).map(v => v.stringValue);

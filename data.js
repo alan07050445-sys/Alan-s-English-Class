@@ -31,7 +31,11 @@ const _storage = firebase.storage();
    而且畫面上什麼都不會說。縮到 90 秒，寧可快點報錯讓老師重來。 */
 try { _storage.setMaxUploadRetryTime(90000); _storage.setMaxOperationRetryTime(60000); } catch (e) {}
 const _auth    = firebase.auth();
-const _classDoc = _db.collection('class').doc('data');
+// 課程內容：舊格式一份或按週多份，見 data-split.js
+// 真的網頁上沒載到 data-split.js 就直接報錯——寧可打不開，也不要把內容存到沒人讀的舊文件。
+// （測試環境沒有 document.currentScript，直接用原本的文件）
+if (!window.courseDoc && window.document && window.document.currentScript) throw new Error('data-split.js 沒有載入，請重新整理');
+const _courseRef = (id) => (window.courseDoc ? window.courseDoc(id) : _db.collection('class').doc(id));const _classDoc = _courseRef('data');
 
 // ── 🔑 擁有者信箱（v337）──────────────────────────────────────────────
 // 寫死＝永遠是管理者，不會被鎖在外面、也不會被別人移除。
@@ -812,28 +816,31 @@ function toYouTubeEmbed(url) {
 
 // ── Leaderboard (stored in Firestore under class/data as leaderboard.{itemId}) ──
 
+// 排行榜永遠在原本那份文件（不跟著課程拆週）
+const _leaderDoc = _db.collection('class').doc('data');
+
 // Add a new entry, keep top 20 sorted by score desc then time asc
 async function addLeaderboardEntry(itemId, entry) {
-  const snap = await _classDoc.get();
+  const snap = await _leaderDoc.get();
   const existing = (snap.exists && snap.data().leaderboard && snap.data().leaderboard[itemId]) || [];
   const merged = [...existing, entry];
   merged.sort((a, b) => b.score - a.score || a.time - b.time);
   const trimmed = merged.slice(0, 20);
-  await _classDoc.set({ leaderboard: { [itemId]: trimmed } }, { merge: true });
+  await _leaderDoc.set({ leaderboard: { [itemId]: trimmed } }, { merge: true });
 }
 
 // Delete entry by index in the stored array
 async function deleteLeaderboardEntry(itemId, entryIndex) {
-  const snap = await _classDoc.get();
+  const snap = await _leaderDoc.get();
   const existing = [...((snap.exists && snap.data().leaderboard && snap.data().leaderboard[itemId]) || [])];
   if (entryIndex < 0 || entryIndex >= existing.length) return;
   existing.splice(entryIndex, 1);
-  await _classDoc.set({ leaderboard: { [itemId]: existing } }, { merge: true });
+  await _leaderDoc.set({ leaderboard: { [itemId]: existing } }, { merge: true });
 }
 
 // Live-subscribe to leaderboard for one item. Returns unsubscribe fn.
 function subscribeLeaderboard(itemId, callback) {
-  return _classDoc.onSnapshot(snap => {
+  return _leaderDoc.onSnapshot(snap => {
     const entries = (snap.exists && snap.data().leaderboard && snap.data().leaderboard[itemId]) || [];
     callback(entries);
   });
@@ -7065,6 +7072,7 @@ function _weekItemCount(w) {
 async function scanHiddenSeedWeeks() {
   const out = {};
   for (const g of Object.keys(SEED_CLEANUP_LIST)) {
+    if (typeof window !== 'undefined' && window.courseSplit && await window.courseSplit.isSplit(_SEED_CLEANUP_DOCS[g])) continue;   // 已拆週：舊文件沒人讀了，不掃
     const snap = await _db.collection('class').doc(_SEED_CLEANUP_DOCS[g]).get({ source: 'server' });
     const d = snap.exists ? (snap.data() || {}) : {};
     const weeks = d.weeks || {}, order = Array.isArray(d.weekOrder) ? d.weekOrder : [];
@@ -7082,6 +7090,7 @@ async function purgeHiddenSeedWeeks(selection) {
   for (const g of Object.keys(SEED_CLEANUP_LIST)) {
     const ids = ((selection || {})[g] || []).filter(id => SEED_CLEANUP_LIST[g].indexOf(id) >= 0);
     if (!ids.length) continue;
+    if (typeof window !== 'undefined' && window.courseSplit && await window.courseSplit.isSplit(_SEED_CLEANUP_DOCS[g])) continue;
     const ref = _db.collection('class').doc(_SEED_CLEANUP_DOCS[g]);
     const done = await _db.runTransaction(async tx => {
       const snap = await tx.get(ref);
@@ -7191,7 +7200,8 @@ function cardFixCompute(weeks, groups) {
 async function scanCardFixes(groups) {
   const out = {};
   for (const g of Object.keys(CARD_FIX_DOCS)) {
-    const snap = await _db.collection('class').doc(CARD_FIX_DOCS[g]).get({ source: 'server' });
+    const ref = (typeof window !== 'undefined' && window.courseDoc) ? window.courseDoc(CARD_FIX_DOCS[g]) :_db.collection('class').doc(CARD_FIX_DOCS[g]);
+    const snap = await ref.get({ source: 'server' });
     const d = snap.exists ? (snap.data() || {}) : {};
     out[g] = cardFixCompute(d.weeks || {}, groups).changes;
   }
@@ -7201,6 +7211,24 @@ async function scanCardFixes(groups) {
 async function applyCardFixes(groups) {
   const applied = {};
   for (const g of Object.keys(CARD_FIX_DOCS)) {
+    if (typeof window !== 'undefined' && window.courseSplit && await window.courseSplit.isSplit(CARD_FIX_DOCS[g])) {
+      // 已拆週：一週一份，逐週交易
+      const idx = await _db.collection('class').doc(CARD_FIX_DOCS[g] + '__index').get({ source: 'server' });
+      applied[g] = 0;
+      for (const wid of (idx.data().weekIds || [])) {
+        const wref = _db.collection('class').doc(CARD_FIX_DOCS[g] + '__w__' + wid);
+        applied[g] += await _db.runTransaction(async tx => {
+          const snap = await tx.get(wref);
+          if (!snap.exists) return 0;
+          const { changes, arrays } = cardFixCompute({ [wid]: snap.data().week }, groups);
+          const args = [];
+          Object.keys(arrays).forEach(k => { args.push(new firebase.firestore.FieldPath('week', 'items', k.split('|')[1]), arrays[k]); });
+          if (args.length) tx.update(wref, ...args);
+          return changes.length;
+        });
+      }
+      continue;
+    }
     const ref = _db.collection('class').doc(CARD_FIX_DOCS[g]);
     applied[g] = await _db.runTransaction(async tx => {
       const snap = await tx.get(ref);

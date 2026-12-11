@@ -90,7 +90,7 @@ log.push('\n【③】家長按「查詢作業」要有回應');
   await Promise.all(pending);
   ok('⭐ 背景跑完 → 有回覆一張作業卡', sent.reply.length === 1 && sent.reply[0].messages[0].type === 'flex', JSON.stringify(sent.reply[0] || {}).slice(0, 120));
   ok('⭐ 開學後不再下載 2.7MB 的暑假題庫', !calls.some((u) => u.includes('data_summer_lib')), calls.filter((u) => u.includes('summer')).join(' '));
-  ok('⭐ 沒有下載用不到的年級（只讀 G4）', calls.filter((u) => /documents\/class\/data/.test(u)).length === 1, calls.filter((u) => /class\/data/.test(u)).join('\n'));
+  ok('⭐ 沒有下載用不到的年級（只讀 G4）', calls.filter((u) => /documents\/class\/data/.test(u) && !/__index/.test(u)).length === 1, calls.filter((u) => /class\/data/.test(u)).join('\n'));
   const d = JSON.parse(env._s.get('diag'));
   ok('診斷紀錄有記下這一則', d[0].kind === 'homework' && d[0].reply === 200 && d[0].text === '查詢作業', JSON.stringify(d[0]));
   ok('診斷紀錄不存完整 LINE userId', !JSON.stringify(d).includes('Ucandy0076d66b') && d[0].u === '…76d66b', d[0].u);

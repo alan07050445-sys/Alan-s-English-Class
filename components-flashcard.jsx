@@ -221,7 +221,8 @@ function wiLoad() {
     const t = setTimeout(() => resolve(null), 15000);
     const done = (v) => { clearTimeout(t); resolve(v); };
     try {
-      firebase.firestore().collection('class').doc(id).get()
+      const ref = (typeof window !== 'undefined' && window.courseDoc) ?window.courseDoc(id) : firebase.firestore().collection('class').doc(id);   // 拆週的年級也讀得到
+      ref.get()
         .then(s => done({ g, weeks: (s.exists && s.data().weeks) || {} }), () => done(null));
     } catch (e) { done(null); }
   });

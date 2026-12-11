@@ -4308,6 +4308,7 @@ function _weekItemCount(w) {
 async function scanHiddenSeedWeeks() {
   const out = {};
   for (const g of Object.keys(SEED_CLEANUP_LIST)) {
+    if (typeof window !== 'undefined' && window.courseSplit && await window.courseSplit.isSplit(_SEED_CLEANUP_DOCS[g])) continue;   // 已拆週：舊文件沒人讀了，不掃
     const snap = await _db.collection('class').doc(_SEED_CLEANUP_DOCS[g]).get({ source: 'server' });
     const d = snap.exists ? (snap.data() || {}) : {};
     const weeks = d.weeks || {}, order = Array.isArray(d.weekOrder) ? d.weekOrder : [];
@@ -4325,6 +4326,7 @@ async function purgeHiddenSeedWeeks(selection) {
   for (const g of Object.keys(SEED_CLEANUP_LIST)) {
     const ids = ((selection || {})[g] || []).filter(id => SEED_CLEANUP_LIST[g].indexOf(id) >= 0);
     if (!ids.length) continue;
+    if (typeof window !== 'undefined' && window.courseSplit && await window.courseSplit.isSplit(_SEED_CLEANUP_DOCS[g])) continue;
     const ref = _db.collection('class').doc(_SEED_CLEANUP_DOCS[g]);
     const done = await _db.runTransaction(async tx => {
       const snap = await tx.get(ref);
@@ -4435,7 +4437,8 @@ function cardFixCompute(weeks, groups) {
 async function scanCardFixes(groups) {
   const out = {};
   for (const g of Object.keys(CARD_FIX_DOCS)) {
-    const snap = await _db.collection('class').doc(CARD_FIX_DOCS[g]).get({ source: 'server' });
+    const ref = (typeof window !== 'undefined' && window.courseDoc) ? window.courseDoc(CARD_FIX_DOCS[g]) :_db.collection('class').doc(CARD_FIX_DOCS[g]);
+    const snap = await ref.get({ source: 'server' });
     const d = snap.exists ? (snap.data() || {}) : {};
     out[g] = cardFixCompute(d.weeks || {}, groups).changes;
   }
@@ -4445,6 +4448,24 @@ async function scanCardFixes(groups) {
 async function applyCardFixes(groups) {
   const applied = {};
   for (const g of Object.keys(CARD_FIX_DOCS)) {
+    if (typeof window !== 'undefined' && window.courseSplit && await window.courseSplit.isSplit(CARD_FIX_DOCS[g])) {
+      // 已拆週：一週一份，逐週交易
+      const idx = await _db.collection('class').doc(CARD_FIX_DOCS[g] + '__index').get({ source: 'server' });
+      applied[g] = 0;
+      for (const wid of (idx.data().weekIds || [])) {
+        const wref = _db.collection('class').doc(CARD_FIX_DOCS[g] + '__w__' + wid);
+        applied[g] += await _db.runTransaction(async tx => {
+          const snap = await tx.get(wref);
+          if (!snap.exists) return 0;
+          const { changes, arrays } = cardFixCompute({ [wid]: snap.data().week }, groups);
+          const args = [];
+          Object.keys(arrays).forEach(k => { args.push(new firebase.firestore.FieldPath('week', 'items', k.split('|')[1]), arrays[k]); });
+          if (args.length) tx.update(wref, ...args);
+          return changes.length;
+        });
+      }
+      continue;
+    }
     const ref = _db.collection('class').doc(CARD_FIX_DOCS[g]);
     applied[g] = await _db.runTransaction(async tx => {
       const snap = await tx.get(ref);

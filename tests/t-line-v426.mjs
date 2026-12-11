@@ -217,11 +217,11 @@ log.push('\n【5】速度：快取、只讀需要的、背景更新');
   W.MEM.hw = {};
   const env = makeEnv({ Uc: BOTH });
   await W.queryHomework(env, BOTH);
-  const n1 = calls.filter((u) => /documents\/class\/data/.test(u)).length;
+  const n1 = calls.filter((u) => /documents\/class\/data/.test(u) && !/__index/.test(u)).length;
   ok('第一次：兩個年級的課程各讀一次', n1 === 2, n1);
   calls.length = 0;
   await W.queryHomework(env, BOTH);
-  ok('⭐ 再查一次：課程文件一份都不用再下載（快取）', calls.filter((u) => /documents\/class\/data/.test(u)).length === 0, calls.join('\n'));
+  ok('⭐ 再查一次：課程文件一份都不用再下載（快取）', calls.filter((u) => /documents\/class\/data/.test(u) && !/__index/.test(u)).length === 0, calls.join('\n'));
   ok('⭐ 進度只讀這兩個孩子的，不再整批下載全班', calls.some((u) => u.includes('/progress/uidE')) && !calls.some((u) => u.includes('/documents/progress?')), calls.filter((u) => u.includes('progress')).join('\n'));
 
   // 快取過期（但 12 小時內）→ 先用舊的回，背景再抓
@@ -230,7 +230,7 @@ log.push('\n【5】速度：快取、只讀需要的、背景更新');
   const c3 = JSON.parse(env._s.get('hwc:g3')); c3.ts = Date.now() - W.HW_TTL_MS - 1000; env._s.set('hwc:g3', JSON.stringify(c3));
   calls.length = 0;
   const list = await W.queryHomework(env, BOTH);
-  ok('⭐ 快取有點舊 → 照樣立刻回（不等 Firestore）', list.length === 2 && calls.filter((u) => /documents\/class\/data/.test(u)).length <= 2);
+  ok('⭐ 快取有點舊 → 照樣立刻回（不等 Firestore）', list.length === 2 && calls.filter((u) => /documents\/class\/data/.test(u) && !/__index/.test(u)).length <= 2);
   await W.flushBg();
   ok('回覆之後在背景把快取更新', JSON.parse(env._s.get('hwc:g4')).ts > c.ts);
 

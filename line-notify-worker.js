@@ -701,9 +701,30 @@ const HW_STALE_MS = 26 * 3600 * 1000;      // 26 小時內的舊快取：先拿�
 // 「先用舊的回，背景再更新」——家長不用等那 1.5 秒；更新好的下一次就用得到
 function bg(p) { MEM.bg.push(Promise.resolve(p).catch(() => {})); }
 async function flushBg() { while (MEM.bg.length) await Promise.all(MEM.bg.splice(0)); }
+// 課程內容有兩種格式（網站 data-split.js）：整份一個文件，或「索引＋一週一份」。
+async function fetchCourse(project, token, basePath) {
+  const plain = (doc) => (doc && doc.fields ? fsVal({ mapValue: { fields: doc.fields } }) : {});
+  const index = plain(await firestoreGet(project, token, basePath + '__index'));
+  if (index.split !== true) return plain(await firestoreGet(project, token, basePath));
+  const ids = index.weekIds || [];
+  const root = `projects/${project}/databases/(default)/documents`;
+  // 所有週次用一次 batchGet 拿——一週發一次請求會撞到 Cloudflare 的子請求上限
+  const res = await fetch(`https://firestore.googleapis.com/v1/${root}:batchGet`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ documents: ids.map((w) => `${root}/${basePath}__w__${w}`) }),
+  });
+  if (!res.ok) throw new Error('course-weeks-' + res.status);
+  const weeks = {};
+  (await res.json()).forEach((r) => {
+    if (r.found) weeks[r.found.name.split('__w__')[1]] = plain(r.found).week;
+  });
+  // 缺一週就當作失敗：寧可這次不更新，也不要把「少了幾週的作業清單」存進快取
+  if (ids.some((w) => !weeks[w])) throw new Error('course-week-missing');
+  return { weeks, weekOrder: index.weekOrder };
+}
 async function fetchHwList(env, project, token, g) {
-  const doc = await firestoreGet(project, token, GRADE_DOCS[g]);
-  const c = doc && doc.fields ? fsVal({ mapValue: { fields: doc.fields } }) : {};
+  const c = await fetchCourse(project, token, GRADE_DOCS[g]);
   const list = buildHomeworkList(c);
   const now = Date.now();
   MEM.hw[g] = { ts: now, list, env };

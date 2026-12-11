@@ -3,7 +3,7 @@
 
 /* ─── Firestore ─────────────────────────────────────────────────────────── */
 const _dbG5       = firebase.firestore();
-const _classDocG5 = _dbG5.collection('class').doc('data_g5');
+const _classDocG5 = window.courseDoc('data_g5');
 
 /* ─── Storage keys ──────────────────────────────────────────────────────── */
 const G5_STORAGE_KEY = 'alans-english-g5-data-v1';
