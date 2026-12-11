@@ -10,6 +10,8 @@
  *   Secret  ADMIN_PASS    = 管理密碼
  *   Secret  FIREBASE_SA   = Firebase 服務帳號 JSON 整包（功能B 讀進度用）
  *   KV      LINKS         = Workers KV，變數名稱【 LINKS 】
+ *   Secret  PROXY_KEY     = 跟 alan-ai-proxy 設同一組
+ *   Service AI_PROXY      = Service binding → alan-ai-proxy（沒有它，AI 聊天不會回）
  *   Cron    ❌ 不再需要（v9 起 scheduled() 不發送；Triggers 刪不刪都可以）
  *
  * ▍路由
@@ -458,19 +460,23 @@ function clipReply(t) {
   const k = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'), cut.lastIndexOf('!'), cut.lastIndexOf('?'), cut.lastIndexOf('～'));
   return k >= 8 ? cut.slice(0, k + 1) : cut.replace(/[，、,\s]+$/, '') + '…';
 }
-async function aiUnderstand(env, text, bound) {
+async function aiUnderstand(env, text, bound, hooks) {
+  const fail = (why) => { if (hooks) hooks.aiErr = 'AI 代理：' + why; return null; };
   if (env.AI_CHAT === 'off') return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), Number(env.AI_TIMEOUT_MS) || AI_TIMEOUT_MS);
   try {
-    const res = await fetch(env.AI_ENDPOINT || AI_ENDPOINT, {
+    // 同一個帳號的 Worker 不能直接用網址互相呼叫（Cloudflare 錯誤 1042）
+    // → 有設 Service binding「AI_PROXY」就走它；沒設（測試、本機）才用網址
+    const call = env.AI_PROXY ? (u, o) => env.AI_PROXY.fetch(u, o) : (u, o) => fetch(u, o);
+    const res = await call(env.AI_ENDPOINT || AI_ENDPOINT, {
       method: 'POST', signal: ctl.signal,
       // AI 代理現在要驗身分；這支程式沒有學生登入，用 Cloudflare 上設定的通行密碼 PROXY_KEY
       headers: { 'content-type': 'application/json', ...(env.PROXY_KEY ? { 'x-proxy-key': env.PROXY_KEY } : {}) },
       body: JSON.stringify({ model: AI_MODEL, max_tokens: 120, system: aiSystem(bound.map((c) => c.name)),
         messages: [{ role: 'user', content: String(text).slice(0, 300) }] }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return fail('HTTP ' + res.status);
     const data = await res.json();
     const txt = (((data && data.content) || []).find((c) => c && c.type === 'text') || {}).text || '';
     const m = txt.match(/\{[\s\S]*\}/);
@@ -484,7 +490,7 @@ async function aiUnderstand(env, text, bound) {
     const reply = clipReply(String(j.reply || '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim());
     return { intent, child, cat, reply };
   } catch (e) {
-    return null;
+    return fail(String((e && e.message) || e).slice(0, 80));
   } finally { clearTimeout(timer); }
 }
 
@@ -529,7 +535,7 @@ async function handleMessage(env, uid, rawText, hooks) {
   if (await aiUsedToday(env, uid) >= AI_DAILY) { h.path = 'quota'; return bound.length ? politeReply(uid) : handleNameBinding(env, uid, text); }
   if (h.slow) h.slow();
   const t0 = Date.now();
-  const ai = await aiUnderstand(env, text, bound);
+  const ai = await aiUnderstand(env, text, bound, h);
   h.aiMs = Date.now() - t0;
   bg(aiBump(env, uid));
   if (!ai) { h.path = 'rules'; return handleNameBinding(env, uid, text); }   // AI 沒回 → 退回原本的規則
@@ -1587,6 +1593,7 @@ async function processEvent(env, ev) {
       const r = await handleMessage(env, uid, ev.message.text, hooks);
       D.path = hooks.path;
       if (hooks.aiMs != null) D.aiMs = hooks.aiMs;
+      if (hooks.aiErr) D.err = hooks.aiErr;                 // 老師端🩺紀錄看得到 AI 為什麼沒回
       if (r && r.hw) {
         hooks.slow();
         messages = await hwReplyMessages(env, r.hw, { cat: r.cat });
