@@ -4072,8 +4072,9 @@ function GuidedReadingPlayer({ item, progressKey, onBack, onBackToTasks, onNextT
   const [checking, setChecking] = useQM(false);
   const [peek, setPeek]         = useQM(false);   // 答題頁展開「回頭看文章」
   /* v736（Alan：「加放大看按鈕」）：橫式時照片要塞進一個畫面，字太小——放大成卡片寬往下滑著讀。
-     記在這台裝置上，翻頁後維持，再按一次縮回整頁。 */
-  const [readZoom, setReadZoom] = useQM(() => { try { return localStorage.getItem('alan-read-zoom') === '1'; } catch (e) { return false; } });
+     記在這台裝置上，翻頁後維持，再按一次縮回整頁。
+     v791（Alan：「能不能左右放大，不要這麼小」）：改成預設就是放大，按「縮回整頁」才回到一畫面。 */
+  const [readZoom, setReadZoom] = useQM(() => { try { return localStorage.getItem('alan-read-zoom') !== '0'; } catch (e) { return true; } });
   const toggleReadZoom = () => setReadZoom(z => { try { localStorage.setItem('alan-read-zoom', z ? '0' : '1'); } catch (e) {} return !z; });
   const maxSegRef = React.useRef(0);              // v411: 讀到最遠的那一段（往回讀時圓點不倒退）
   const [done, setDone]         = useQM(false);

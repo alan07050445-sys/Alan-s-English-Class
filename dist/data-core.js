@@ -4916,8 +4916,9 @@ const FESTS = [
     cls: 'fest-hw',   css: 'styles-holiday-hw.css',
     emoji: '🎃', zh: '萬聖節外觀', day: '10.31', name: '萬聖節',
     hi: '萬聖節快樂', hiDay: '今天是萬聖節' },
-  /* v753 聖誕節（Alan 2026-12-01）。en＝封面與門口頁那行英文祝福；snow＝這一套有飄雪。 */
-  { id: 'xmas', from: '12-01', to: '12-25', peak: '12-25',
+  /* v753 聖誕節（Alan 2026-12-01）。en＝封面與門口頁那行英文祝福；snow＝這一套有飄雪。
+     v791（Alan：「先變回原本的配色，聖誕節前 3 天再倒數就好」）：12/22 才開。 */
+  { id: 'xmas', from: '12-22', to: '12-25', peak: '12-25',
     cls: 'fest-xmas', css: 'styles-holiday-xmas.css',
     emoji: '🎄', zh: '聖誕節外觀', day: '12.25', name: '聖誕節',
     hi: '聖誕節快樂', hiDay: '今天是聖誕節', en: 'Merry Christmas', snow: true },

@@ -4594,7 +4594,8 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
 
 /* v787：分段閱讀開始頁的封面（老師上傳的課本／文章封面照） */
 .qm-intro.has-cover .gr-cover {
-  display: block; width: min(100%, 460px); max-height: 260px; object-fit: cover; object-position: center;
+  /* v791（Alan：「封面直接被切成一半」）：整張顯示、照原比例縮，不裁切 */
+  display: block; width: auto; height: auto; max-width: min(100%, 460px); max-height: min(36vh, 460px); object-fit: contain;
   margin: 0 auto 18px; border-radius: 14px; border: 1px solid var(--border, #e5dfc8);
   box-shadow: 0 8px 24px rgba(21,19,14,.14);
 }

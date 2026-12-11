@@ -15,11 +15,11 @@ const on = (y, m, d) => W.festIs('xmas', new Date(y, m - 1, d, 12));
 console.log('\n【日期】');
 let n = 0;
 for (let m = 1; m <= 12; m++) for (let d = 1; d <= 31; d++) { if (new Date(2026, m - 1, d).getMonth() === m - 1 && on(2026, m, d)) n++; }
-ok('⭐ 一年只有 12/01–12/25 這 25 天', n === 25);
-ok('⭐ 11/30 關、12/01 開、12/25 開、12/26 自己關掉', !on(2026, 11, 30) && on(2026, 12, 1) && on(2026, 12, 25) && !on(2026, 12, 26));
+ok('⭐ 一年只有 12/22–12/25 這 4 天（v791：聖誕節前 3 天才開）', n === 4);
+ok('⭐ 12/21 關、12/22 開、12/25 開、12/26 自己關掉', !on(2026, 12, 21) && on(2026, 12, 22) && on(2026, 12, 25) && !on(2026, 12, 26));
 ok('倒數的目標是 12/25，當天講「今天」', W.festCountParts(new Date(2026, 11, 24, 12)).h === 12 && W.festIsDay(new Date(2026, 11, 25, 9)));
 ok('跟前兩套節慶的日期沒有重疊', W.FESTS.every((a, i) => W.FESTS.every((b, j) => i >= j || a.to < b.from || b.to < a.from)));
-ok('<head> 那份節慶表有聖誕節', html.includes("{ id: 'xmas', from: '12-01', to: '12-25', css: 'styles-holiday-xmas.css' }"));
+ok('<head> 那份節慶表有聖誕節', html.includes("{ id: 'xmas', from: '12-22', to: '12-25', css: 'styles-holiday-xmas.css' }"));
 
 console.log('\n【樣式只在聖誕節作用】');
 const body = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\("[^"]*"\)/g, 'URL');

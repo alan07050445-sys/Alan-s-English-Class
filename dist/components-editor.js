@@ -6487,11 +6487,11 @@ function GuidedReadingEditor({
   };
   var mkId = grMkId;
 
-  // 照片縮到最長邊 1600px JPEG（同上傳作業的做法），順便量長寬比
+  // 照片縮到最長邊 2200px JPEG（v791：放大看要清楚）（同上傳作業的做法），順便量長寬比
   var shrinkPhoto = file => new Promise((resolve, reject) => {
     var img = new Image();
     img.onload = () => {
-      var MAX = 1600;
+      var MAX = 2200;
       var k = Math.min(1, MAX / Math.max(img.width, img.height));
       var cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(img.width * k));
@@ -6621,7 +6621,7 @@ function GuidedReadingEditor({
           // v387: 1600 → 1400。OCR 本來就只吃 1200px，1600 純粹是多算多傳；
           //       1400 仍比 OCR 需要的大，學生放大看也還夠清楚。
           var vp = page.getViewport({
-            scale: Math.min(3, 1400 / vp1.width)
+            scale: Math.min(3, 1800 / vp1.width)
           });
           var cv = document.createElement('canvas');
           cv.width = Math.round(vp.width);

@@ -4428,11 +4428,11 @@ function grParseBulk(text, segCount) {
 
   const mkId = grMkId;
 
-  // 照片縮到最長邊 1600px JPEG（同上傳作業的做法），順便量長寬比
+  // 照片縮到最長邊 2200px JPEG（v791：放大看要清楚）（同上傳作業的做法），順便量長寬比
   const shrinkPhoto = (file) => new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const MAX = 1600;
+      const MAX = 2200;
       const k = Math.min(1, MAX / Math.max(img.width, img.height));
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(img.width * k));
@@ -4531,7 +4531,7 @@ function grParseBulk(text, segCount) {
           const vp1 = page.getViewport({ scale: 1 });
           // v387: 1600 → 1400。OCR 本來就只吃 1200px，1600 純粹是多算多傳；
           //       1400 仍比 OCR 需要的大，學生放大看也還夠清楚。
-          const vp = page.getViewport({ scale: Math.min(3, 1400 / vp1.width) });
+          const vp = page.getViewport({ scale: Math.min(3, 1800 / vp1.width) });
           const cv = document.createElement('canvas');
           cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
           await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
