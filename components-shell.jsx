@@ -813,7 +813,8 @@ function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onView
   }
 
   return (
-    <div className="grade-selector">
+    <div className={"grade-selector" + (doomOn() ? ' gs-doom' : '')}>
+      {doomOn() && <DoomBg/>}
       {/* v490（Alan：「門口頁也是！要有過節的感覺」）——跟封面同一套飄帶。
           v523 起飄帶長相由當季的 CSS 決定（國慶＝國旗、萬聖節＝南瓜田），
           這裡的 markup 一行都不用改。 */}
@@ -847,6 +848,7 @@ function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onView
         </p>
         {/* v526：倒數從句子裡搬出來自己站一排（Alan 要「放大顯示」）。
             ⚠ 跟外觀共用同一個 festOn，平常這一段等於不存在。 */}
+        {doomOn() && <DoomCountdown/>}
         {window.festOn && window.festOn() && (
           <div className="fest-day-wrap"><FestCountdown big/></div>
         )}
@@ -1452,6 +1454,59 @@ function FestCountdown({ big }) {
   );
 }
 
+/* ───────── v796 🟢 Elroy 專屬：DOOMSDAY 倒數（Alan 2026-12-12：「只有 Elroy 要特別改」）─────────
+   只有 G6、帳號名字裡有 Elroy 的那一位看得到（不把學號／email 寫進程式）；別人一個字都不變。
+   倒數到電影上映：2026-12-18 00:00 美東（＝台灣 12/18 下午 1 點，跟官方倒數一樣）；
+   歸零後顯示到 12/21 晚上，12/22 聖誕主題開始前自己消失。
+   ⚠ 背景是自己畫的綠色彩繪玻璃（CSS），沒有用電影海報或角色圖（版權）。
+   ⚠ 老師要看長相：瀏覽器 localStorage 設 alan-doom-preview=1。 */
+const DOOM_AT = Date.parse('2026-12-18T00:00:00-05:00');
+const DOOM_UNTIL = Date.parse('2026-12-22T00:00:00+08:00');
+function doomOn() {
+  if (Date.now() >= DOOM_UNTIL) return false;
+  try { if (localStorage.getItem('alan-doom-preview') === '1') return true; } catch (e) {}
+  const u = window._currentUser;
+  if (!u) return false;
+  const g = window.gradeFromEmail ? window.gradeFromEmail(u.email) : '';
+  return g === 'g6' && /elroy/i.test(String(u.displayName || ''));
+}
+function doomParts(now) {
+  let s = Math.max(0, Math.floor((DOOM_AT - (now || Date.now())) / 1000));
+  const days = Math.floor(s / 86400);
+  return { mo: Math.floor(days / 30), d: days % 30, h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60, over: s === 0 };
+}
+function DoomCountdown() {
+  const refs = [React.useRef(null), React.useRef(null), React.useRef(null), React.useRef(null), React.useRef(null)];
+  const first = React.useMemo(() => doomParts(), []);
+  const [over, setOver] = React.useState(first.over);
+  const pad = (n) => String(n).padStart(2, '0');
+  React.useEffect(() => {
+    if (over) return;
+    const id = setInterval(() => {   // 跟 FestCountdown 一樣：直接改文字，不讓整個封面每秒重算
+      const p = doomParts();
+      if (p.over) { setOver(true); return; }
+      [p.mo, p.d, p.h, p.m, p.s].forEach((v, i) => { if (refs[i].current) refs[i].current.textContent = pad(v); });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [over]);
+  return (
+    <div className="doom-cd" role="timer" aria-label="Doomsday 倒數" lang="en">
+      <div className="doom-title">{over ? 'DOOMSDAY IS HERE' : 'DOOMSDAY IS COMING'}</div>
+      {!over && (
+        <div className="doom-row">
+          {[['MONTHS', first.mo], ['DAYS', first.d], ['HOURS', first.h], ['MINUTES', first.m], ['SECONDS', first.s]].map(([lab, v], i) => (
+            <React.Fragment key={lab}>
+              {i > 0 && <span className="doom-colon" aria-hidden="true">:</span>}
+              <span className="doom-cell"><b ref={refs[i]}>{pad(v)}</b><i>{lab}</i></span>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+function DoomBg() { return <div className="doom-bg" aria-hidden="true"><i/><i/></div>; }
+
 /* ───────── v753 🎄 飄雪＋英文祝福：節慶表裡有寫 snow／en 才出現 ─────────
    ⚠ 只放封面、門口頁、大廳；作答頁不放（小朋友盯半小時的地方不可以有東西在動）。 */
 function FestSnow({ fixed }) {
@@ -1606,7 +1661,8 @@ function LoginScreen({ onLogin, onSkip, onBack, loggedIn, userName, onLogout }) 
     try { await onLogin(); try { window.__alanLog && window.__alanLog('login-ok', ''); } catch (e2) {} } catch (e) { console.error(e); try { window.__alanLog && window.__alanLog('login-error', (e && (e.code || e.message)) || e); } catch (e2) {} setLoading(false); const c = e && e.code; setLoginMsg(c === 'auth/popup-blocked-ios' ? '登入視窗被 Safari 擋住了——請再按一次「使用 Google 登入」。' : (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') ? '登入視窗關掉了，請再按一次。' : ''); }
   };
   return (
-    <div className="login-screen lc-cover lc-hero">
+    <div className={"login-screen lc-cover lc-hero" + (doomOn() ? ' lc-doom' : '')}>
+      {doomOn() && <DoomBg/>}
       {/* v490（Alan：「登入封面也要很明顯過節的感覺」）：
           v489 只換了顏色，他看不出來在過節 → 加飄帶＋主角圖案＋日期徽章。
           ⚠ 只在節慶期間才 render，平常這兩行等於不存在（跟外觀共用同一個 festOn）。 */}
@@ -1619,6 +1675,7 @@ function LoginScreen({ onLogin, onSkip, onBack, loggedIn, userName, onLogout }) 
       <h1 className="lc-title">Alan's English Class</h1>
       <div className="lc-under2" aria-hidden="true"/>
       <p className="lc-subtitle">康橋每週進度</p>
+      {doomOn() && <DoomCountdown/>}
       {/* v525（Alan：「改成倒數距離萬聖節，這樣小朋友比較喜歡」）
           ⚠ 天數是每次 render 算的，不是存起來的——跨午夜不會停在昨天的數字。 */}
       {window.festOn && window.festOn() && (
@@ -2309,4 +2366,4 @@ function ReviewPathMap({ rp, isTeacher, just, onClose, onOpenItem, onEdit }) {
     </div>, document.body);
 }
 
-Object.assign(window, { fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });
+Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });

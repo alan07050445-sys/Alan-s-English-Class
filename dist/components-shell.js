@@ -1150,8 +1150,8 @@ function GradeSelector({
     }, "\u9032\u5165 \u2192")));
   }
   return /*#__PURE__*/React.createElement("div", {
-    className: "grade-selector"
-  }, window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
+    className: "grade-selector" + (doomOn() ? ' gs-doom' : '')
+  }, doomOn() && /*#__PURE__*/React.createElement(DoomBg, null), window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
     className: "fest-ribbon",
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement(FestSnow, null), /*#__PURE__*/React.createElement("div", {
@@ -1196,7 +1196,7 @@ function GradeSelector({
     className: "gs-date"
   }, dateLine), /*#__PURE__*/React.createElement("span", {
     className: "gs-date-dot"
-  }, "\xB7"), "\u4ECA\u5929\u8981\u5F9E\u54EA\u88E1\u958B\u59CB\u5462\uFF1F") : '選好就直接帶你進入這一週的練習。'), window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
+  }, "\xB7"), "\u4ECA\u5929\u8981\u5F9E\u54EA\u88E1\u958B\u59CB\u5462\uFF1F") : '選好就直接帶你進入這一週的練習。'), doomOn() && /*#__PURE__*/React.createElement(DoomCountdown, null), window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
     className: "fest-day-wrap"
   }, /*#__PURE__*/React.createElement(FestCountdown, {
     big: true
@@ -2024,6 +2024,83 @@ function FestCountdown({
   }, v), /*#__PURE__*/React.createElement("i", null, lab)))));
 }
 
+/* ───────── v796 🟢 Elroy 專屬：DOOMSDAY 倒數（Alan 2026-12-12：「只有 Elroy 要特別改」）─────────
+   只有 G6、帳號名字裡有 Elroy 的那一位看得到（不把學號／email 寫進程式）；別人一個字都不變。
+   倒數到電影上映：2026-12-18 00:00 美東（＝台灣 12/18 下午 1 點，跟官方倒數一樣）；
+   歸零後顯示到 12/21 晚上，12/22 聖誕主題開始前自己消失。
+   ⚠ 背景是自己畫的綠色彩繪玻璃（CSS），沒有用電影海報或角色圖（版權）。
+   ⚠ 老師要看長相：瀏覽器 localStorage 設 alan-doom-preview=1。 */
+var DOOM_AT = Date.parse('2026-12-18T00:00:00-05:00');
+var DOOM_UNTIL = Date.parse('2026-12-22T00:00:00+08:00');
+function doomOn() {
+  if (Date.now() >= DOOM_UNTIL) return false;
+  try {
+    if (localStorage.getItem('alan-doom-preview') === '1') return true;
+  } catch (e) {}
+  var u = window._currentUser;
+  if (!u) return false;
+  var g = window.gradeFromEmail ? window.gradeFromEmail(u.email) : '';
+  return g === 'g6' && /elroy/i.test(String(u.displayName || ''));
+}
+function doomParts(now) {
+  var s = Math.max(0, Math.floor((DOOM_AT - (now || Date.now())) / 1000));
+  var days = Math.floor(s / 86400);
+  return {
+    mo: Math.floor(days / 30),
+    d: days % 30,
+    h: Math.floor(s % 86400 / 3600),
+    m: Math.floor(s % 3600 / 60),
+    s: s % 60,
+    over: s === 0
+  };
+}
+function DoomCountdown() {
+  var refs = [React.useRef(null), React.useRef(null), React.useRef(null), React.useRef(null), React.useRef(null)];
+  var first = React.useMemo(() => doomParts(), []);
+  var [over, setOver] = React.useState(first.over);
+  var pad = n => String(n).padStart(2, '0');
+  React.useEffect(() => {
+    if (over) return;
+    var id = setInterval(() => {
+      // 跟 FestCountdown 一樣：直接改文字，不讓整個封面每秒重算
+      var p = doomParts();
+      if (p.over) {
+        setOver(true);
+        return;
+      }
+      [p.mo, p.d, p.h, p.m, p.s].forEach((v, i) => {
+        if (refs[i].current) refs[i].current.textContent = pad(v);
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [over]);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "doom-cd",
+    role: "timer",
+    "aria-label": "Doomsday \u5012\u6578",
+    lang: "en"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "doom-title"
+  }, over ? 'DOOMSDAY IS HERE' : 'DOOMSDAY IS COMING'), !over && /*#__PURE__*/React.createElement("div", {
+    className: "doom-row"
+  }, [['MONTHS', first.mo], ['DAYS', first.d], ['HOURS', first.h], ['MINUTES', first.m], ['SECONDS', first.s]].map(([lab, v], i) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: lab
+  }, i > 0 && /*#__PURE__*/React.createElement("span", {
+    className: "doom-colon",
+    "aria-hidden": "true"
+  }, ":"), /*#__PURE__*/React.createElement("span", {
+    className: "doom-cell"
+  }, /*#__PURE__*/React.createElement("b", {
+    ref: refs[i]
+  }, pad(v)), /*#__PURE__*/React.createElement("i", null, lab))))));
+}
+function DoomBg() {
+  return /*#__PURE__*/React.createElement("div", {
+    className: "doom-bg",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("i", null), /*#__PURE__*/React.createElement("i", null));
+}
+
 /* ───────── v753 🎄 飄雪＋英文祝福：節慶表裡有寫 snow／en 才出現 ─────────
    ⚠ 只放封面、門口頁、大廳；作答頁不放（小朋友盯半小時的地方不可以有東西在動）。 */
 function FestSnow({
@@ -2234,8 +2311,8 @@ function LoginScreen({
     }
   };
   return /*#__PURE__*/React.createElement("div", {
-    className: "login-screen lc-cover lc-hero"
-  }, window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
+    className: "login-screen lc-cover lc-hero" + (doomOn() ? ' lc-doom' : '')
+  }, doomOn() && /*#__PURE__*/React.createElement(DoomBg, null), window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
     className: "fest-ribbon",
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("i", null)), /*#__PURE__*/React.createElement(FestSnow, null), onBack && !enterMode && /*#__PURE__*/React.createElement("button", {
@@ -2248,7 +2325,7 @@ function LoginScreen({
     "aria-hidden": "true"
   }), /*#__PURE__*/React.createElement("p", {
     className: "lc-subtitle"
-  }, "\u5EB7\u6A4B\u6BCF\u9031\u9032\u5EA6"), window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
+  }, "\u5EB7\u6A4B\u6BCF\u9031\u9032\u5EA6"), doomOn() && /*#__PURE__*/React.createElement(DoomCountdown, null), window.festOn && window.festOn() && /*#__PURE__*/React.createElement("div", {
     className: "fest-day-wrap"
   }, /*#__PURE__*/React.createElement(FestCountdown, {
     big: true
@@ -3330,6 +3407,8 @@ function ReviewPathMap({
   }, rp.complete ? '每一關都走完了，帶著自信去考試吧 💪' : '把上面每一關的題目都做過，就會在這裡拿到徽章')))))), document.body);
 }
 Object.assign(window, {
+  doomOn,
+  doomParts,
   fcTabletLandscape,
   ReviewPathCard,
   ReviewPathMap,
