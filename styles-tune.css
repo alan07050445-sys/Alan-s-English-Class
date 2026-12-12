@@ -6013,3 +6013,37 @@ body:has(.lc-doom), body:has(.gs-doom) { background: #030604; }
 /* Alan：Elroy 的封面拿掉四張卡片 */
 .lc-doom .lc-fan { display: none !important; }
 .lc-doom .doom-cd { margin-top: 28px; margin-bottom: 28px; }
+
+/* v797：iPad 直放（約 768–1199px）頂列塞不下——學生有 ⭐📕📅＋「3/14 done」進度條，
+   老師再多 ✏️、Report、名字，右邊的按鈕被推出畫面。
+   做法：品牌名可縮成「Alan's En…」、右欄只佔需要的寬度；進度條（大廳已有完成度）
+   與 Report／名字文字在這個寬度先收起來。 */
+@media (min-width: 561px) and (max-width: 1199px) {
+  .header-inner { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .brand { min-width: 0; }
+  .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .grade-chip { flex: 0 0 auto; }
+  .progress-pill { display: none; }
+  .header-right { gap: 10px; }
+  .header-auth { gap: 8px; }
+  .dashboard-btn { padding: 7px; gap: 0; }
+  .dashboard-btn .db-label { display: none; }
+  .user-name { display: none; }
+}
+/* 1200–1439（小筆電）：老師端多了 Report＋名字，也會超出幾十 px——只收文字，進度條保留 */
+@media (min-width: 1200px) and (max-width: 1439px) {
+  .header-inner { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .brand { min-width: 0; }
+  .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dashboard-btn { padding: 7px; gap: 0; }
+  .dashboard-btn .db-label { display: none; }
+  .user-name { display: none; }
+}
+/* 品牌名放不下時只留「Alan's」＋年級（被切成「Alan's Englisl」很像壞掉）：
+   學生 ≤1023px、老師（多了 ✏️👥Report）≤1439px */
+@media (min-width: 561px) and (max-width: 1023px) { .brand-rest { display: none; } }
+@media (min-width: 561px) and (max-width: 1439px) { .header-inner:has(.dashboard-btn) .brand-rest { display: none; } }
+/* 手機最窄（≤420px）老師端頭像會被切掉幾 px：按鈕間距再收一點 */
+@media (max-width: 420px) {
+  .header-right, .header-auth { gap: 5px; }
+}

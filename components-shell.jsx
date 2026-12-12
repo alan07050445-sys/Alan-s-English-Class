@@ -227,8 +227,8 @@ function Header({
           <div className="brand">
             <span className="brand-mono">EST · 2026</span>
             {onHome
-              ? <button className="brand-name brand-home" onClick={onHome} title="回首頁" aria-label="回首頁">Alan<em>'s</em> English Class</button>
-              : <span className="brand-name">Alan<em>'s</em> English Class</span>}
+              ? <button className="brand-name brand-home" onClick={onHome} title="回首頁" aria-label="回首頁">Alan<em>'s</em><span className="brand-rest"> English Class</span></button>
+              : <span className="brand-name">Alan<em>'s</em><span className="brand-rest"> English Class</span></span>}
             {/* v399：年級由學號綁定的學生拿不到 onSwitchGrade——那就不該是一顆按鈕
                 （點了沒反應比看起來不能點更糟），改成純標籤。老師端完全沒變。 */}
             {grade && (onSwitchGrade

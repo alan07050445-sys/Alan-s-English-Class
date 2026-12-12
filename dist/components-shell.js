@@ -430,9 +430,13 @@ function Header({
     onClick: onHome,
     title: "\u56DE\u9996\u9801",
     "aria-label": "\u56DE\u9996\u9801"
-  }, "Alan", /*#__PURE__*/React.createElement("em", null, "'s"), " English Class") : /*#__PURE__*/React.createElement("span", {
+  }, "Alan", /*#__PURE__*/React.createElement("em", null, "'s"), /*#__PURE__*/React.createElement("span", {
+    className: "brand-rest"
+  }, " English Class")) : /*#__PURE__*/React.createElement("span", {
     className: "brand-name"
-  }, "Alan", /*#__PURE__*/React.createElement("em", null, "'s"), " English Class"), grade && (onSwitchGrade ? /*#__PURE__*/React.createElement("button", {
+  }, "Alan", /*#__PURE__*/React.createElement("em", null, "'s"), /*#__PURE__*/React.createElement("span", {
+    className: "brand-rest"
+  }, " English Class")), grade && (onSwitchGrade ? /*#__PURE__*/React.createElement("button", {
     className: "grade-chip",
     onClick: onSwitchGrade,
     title: "Switch grade",
