@@ -34,5 +34,12 @@ window.recordAttempt('u1', item, { score: 1, total: 1 });
 ok(!added.length, '老師試做不記');
 ok(/recordAttempt/.test(R('components-quiz-mode.jsx')) && /recordAttempt/.test(R('components-quiz.jsx')), '兩條交卷路都有接');
 
+// v794：G6 只寫詞性的單元
+const sg = window.suggestSkill;
+ok(sg('grammar', { title: 'Verbs · 找出來', type: 'circle-answer' }) === 'g_verb', 'Verbs → 動詞種類');
+ok(sg('vocab', { title: 'Nouns · 先學一下', type: 'lesson' }) === 'g_noun_common_proper', '單字分類裡的 Nouns 教學 → 名詞');
+ok(sg('grammar', { title: 'Plural Nouns · 填空', type: 'fillblank' }) === 'g_noun_plural', '複數名詞不被「名詞」蓋掉');
+ok(sg('vocab', { title: 'Nouns 單字卡', type: 'flashcard' }) === 'v_meaning', '單字卡照題型，不看標題');
+
 console.log(bad ? `\n❌ ${bad} 項失敗` : '\n全部通過');
 process.exit(bad ? 1 : 0);

@@ -56,13 +56,17 @@
     [/suffix|字尾/i, 'w_suffix'], [/prefix|字首/i, 'w_prefix'], [/\broots?\b|字根/i, 'w_root'],
     [/vowel team/i, 'w_vowel_team'], [/\bvce\b/i, 'w_vce'], [/vccc?v|syllable|音節/i, 'w_syllable'],
     [/unseen reading/i, 'r_general'],
+    // v794：G6「Verbs」「Nouns」這種只寫詞性的單元（放在前面那些更細的規則之後，才不會蓋掉複數、所有格…）
+    [/common.{0,6}proper|proper noun|專有名詞/i, 'g_noun_common_proper'],
+    [/\bverbs?\b|動詞/i, 'g_verb'],
+    [/\bnouns?\b|名詞/i, 'g_noun_common_proper'],
   ];
   const READING_BY_TYPE = { 'guided-reading': 'r_general', 'reading-skill': 'r_text_structure', 'short-answer': 'r_writing', essay: 'r_writing', 'story-mountain': 'r_sequence' };
   function suggestSkill(cat, item) {
     if (!item) return '';
     if (item.skill) return String(item.skill);
     const t = String(item.title || ''), ty = String(item.type || '');
-    if (cat === 'vocab' || cat === 'ltvocab') return VOCAB_BY_TYPE[ty] || '';
+    if ((cat === 'vocab' || cat === 'ltvocab') && VOCAB_BY_TYPE[ty]) return VOCAB_BY_TYPE[ty];   // v794：題型認不出來（例：G6 單字分類裡的 Nouns 教學）就往下看標題
     if (cat === 'reading') return READING_BY_TYPE[ty] || '';
     for (const [re, id] of TITLE_RULES) if (re.test(t)) return id;
     if (cat === 'word') return VOCAB_BY_TYPE[ty] || '';   // 字詞分類裡的單字練習（例：Feathers 那批）
