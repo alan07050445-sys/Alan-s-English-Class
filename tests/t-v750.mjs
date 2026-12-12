@@ -14,7 +14,7 @@ ok('Worker 的清單欄位叫 sends', /homeworkCount: 0, summerStudents: 0,\s*se
 ok('⭐⭐ 畫面讀的也是 sends（不是 sent）', /aRes && aRes\.dryRun && \(aRes\.sends \|\| \[\]\)\.length > 0/.test(hw) && !/\.sent \|\| \[\]|\.sent\)\.length/.test(hw.replace(/\/\*[\s\S]*?\*\//g, '')));
 ok('⭐ 發出去之後按鈕收起來（只有預覽的結果能發）', /aRes\.dryRun &&/.test(hw));
 ok('⭐ 發之前列出名字再確認', /confirm\(`確定現在發出去嗎？[\s\S]{0,120}list\.map\(x => x\.name \|\| x\.email\)/.test(hw));
-ok('⭐ 有人沒發成功不可以只顯示已發送', /indexOf\('push_failed'\) === 0/.test(hw) && (hw.match(/sentMsg\(/g) || []).length === 2);
+ok('⭐ 有人沒發成功不可以只顯示已發送', /indexOf\('push_failed'\) === 0/.test(hw) && (hw.match(/sentMsg\(/g) || []).length >= 2 && /: sentMsg\(R\)\);/.test(hw));
 ok('⭐ 改了對象或附的話，舊預覽清掉', /setMRes\(null\); setMMsg\(null\); \}, \[mKey\]\)/.test(hw));
 ok('預覽中與發送中分得出來', /mBusy === 'send' \? '發送中…'/.test(hw) && /mBusy === 'preview' \? '預覽中…'/.test(hw));
 ok('年級以學號為準', /window\.gradeFromEmail && window\.gradeFromEmail\(s\.email\)\) \|\| s\.grade/.test(hw));

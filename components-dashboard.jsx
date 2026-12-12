@@ -2867,6 +2867,40 @@ function HwRemind() {
     setMBusy(false);
   };
 
+  /* v795 📊 每週學習報告（Worker v10）：預覽、現在發、週日晚上自動發的開關（預設關） */
+  const [wBusy, setWBusy] = useDash(false);
+  const [wRes, setWRes]   = useDash(null);
+  const [wMsg, setWMsg]   = useDash(null);
+  const [wAuto, setWAuto] = useDash(null);    // null＝還不知道
+  const wErr = (e) => e.message === 'not_found' ? 'LINE 程式還是舊版——請先到 Cloudflare 貼上新的 line-notify-worker.js 再按 Deploy' : errText(e);
+  const runWeekly = async (dry) => {
+    const p = usePass();
+    if (!p) { setWMsg({ type: 'err', text: '請先輸入管理密碼' }); return; }
+    if (!dry) {
+      const n = (wRes && wRes.dryRun && (wRes.sends || []).length) || 0;
+      if (!n) { setWMsg({ type: 'err', text: '請先按「預覽」看一下內容' }); return; }
+      if (!confirm(`確定現在把本週學習報告發給 ${n} 位孩子的家長嗎？\n\n內容就是下面預覽的那些。`)) return;
+    }
+    setWBusy(dry ? 'preview' : 'send'); setWMsg(null);
+    try {
+      const R = await window.lineWeekly(dry, p);
+      setWRes(R);
+      setWMsg(dry ? { type: 'ok', text: `✅ 預覽完成（還沒發出去）：${(R.sends || []).length} 位會收到` } : sentMsg(R));
+      if (wAuto == null) { try { setWAuto((await window.lineWeeklyAuto(null, p)).on); } catch (e) {} }
+    } catch (e) { setWMsg({ type: 'err', text: '⚠️ ' + wErr(e) }); }
+    setWBusy(false);
+  };
+  const toggleWeekly = async () => {
+    const p = usePass();
+    if (!p) { setWMsg({ type: 'err', text: '請先輸入管理密碼' }); return; }
+    const next = !wAuto;
+    if (next && !confirm('打開之後，每個星期日晚上 7 點會自動把「本週學習報告」發給所有已綁定的家長。\n\n確定要打開嗎？')) return;
+    setWBusy('auto');
+    try { const d = await window.lineWeeklyAuto(next, p); setWAuto(d.on); setWMsg({ type: 'ok', text: d.on ? '✅ 已打開：每週日晚上 7 點自動發' : '已關閉：不會自動發' }); }
+    catch (e) { setWMsg({ type: 'err', text: '⚠️ ' + wErr(e) }); }
+    setWBusy(false);
+  };
+
   return (
     <div className="notify-wrap">
       <div className="notify-card">
@@ -2986,6 +3020,35 @@ function HwRemind() {
           </div>
           {mMsg && <div className={`notify-msg ${mMsg.type}`}>{mMsg.text}</div>}
           {mRes && <HwResult R={mRes} mode="manual" nameOf={nameOf} />}
+        </section>
+
+        {/* ── 📊 每週學習報告（v795）── */}
+        <section className="hwr-sec weekly">
+          <div className="hwr-sec-head">
+            <b>📊 每週學習報告</b>
+            <span>每個孩子一張卡：本週作業完成幾項、這週練了幾天、挑戰題幾輪、前幾週還沒完成的、最近要加強的觀念。這週什麼都沒有的孩子不會發。</span>
+          </div>
+          <div className="hwr-btns">
+            <button className="notify-send hwr-preview" onClick={() => runWeekly(true)} disabled={!!wBusy}>{wBusy === 'preview' ? '讀取中…' : '🔍 預覽這週的報告'}</button>
+            <button className="notify-send" onClick={() => runWeekly(false)} disabled={!!wBusy || !(wRes && wRes.dryRun && (wRes.sends || []).length)}>{wBusy === 'send' ? '發送中…' : '📤 現在就發'}</button>
+          </div>
+          <div className="wk-auto">
+            <span>週日晚上 7 點自動發：<b className={wAuto ? 'on' : 'off'}>{wAuto == null ? '（預覽後會顯示）' : wAuto ? '開' : '關'}</b></span>
+            {wAuto != null && <button className="notify-chip" onClick={toggleWeekly} disabled={!!wBusy}>{wAuto ? '關掉自動發' : '打開自動發'}</button>}
+          </div>
+          {wMsg && <div className={`notify-msg ${wMsg.type}`}>{wMsg.text}</div>}
+          {wRes && (wRes.sends || []).length > 0 && (
+            <div className="hwlog-list">
+              {wRes.sends.map(x => (
+                <div className="hwlog-item" key={x.email}>
+                  <div className="hwlog-who"><b>{x.name || x.email}</b><span>送到 {x.to} 個 LINE</span></div>
+                  <pre className="hwlog-text">{x.text}</pre>
+                </div>
+              ))}
+            </div>
+          )}
+          {wRes && (wRes.skipped || []).length > 0 && <div className="notify-hint">這週沒有作業也沒有練習、不會發：{wRes.skipped.join('、')}</div>}
+          {wRes && (wRes.errors || []).length > 0 && <div className="hwlog-err">⚠️ {wRes.errors.join('；')}</div>}
         </section>
       </div>
 

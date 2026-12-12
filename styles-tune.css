@@ -5966,3 +5966,6 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 .tb-flag { padding: 8px 0; border-top: 1px solid #f3e3c4; font-size: 14px; line-height: 1.5; }
 .tb-flag:first-of-type { border-top: 0; }
 .tb-flag em { margin-left: 8px; font-style: normal; color: #8a7a66; font-size: 12px; }
+/* v795 📊 每週學習報告 */
+.wk-auto { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+.wk-auto b.on { color: #1b7a3e; } .wk-auto b.off { color: #8a7a66; }

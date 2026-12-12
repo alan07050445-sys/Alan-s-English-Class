@@ -71,8 +71,12 @@ console.log('\n【4】v460：提醒要留下「實際發了什麼」的紀錄');
    不是只靠 Alan 記得去 Cloudflare 把 Trigger 刪掉。 */
 // ⚠ 行尾的 // 註解也要拿掉（`return;   // …` 這種），不然比對會卡在註解上
 const noC = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-ok('⭐⭐ 每天 18:00 的自動提醒已停用（scheduled 什麼都不做）',
-   /async scheduled\([^)]*\)\s*\{\s*return;\s*\}/.test(noC));
+/* v795（Worker v10）：scheduled 只會跑「每週學習報告」（週日晚上＋老師開了開關才發，見 t-line-weekly）。
+   每天的作業提醒照樣不自動發。 */
+ok('⭐⭐ 每天 18:00 的自動提醒已停用（scheduled 只做每週報告）', (() => {
+   const i = noC.indexOf('async scheduled');
+   const body = noC.slice(i, noC.indexOf('},', i));
+   return /weeklyMaybe\(/.test(body) && !/runReminders|manualSend|lineMulticast/.test(body); })());
 ok('⭐⭐ Cron 不會再呼叫 runReminders（就算 Trigger 忘了刪也不會發）', (() => {
    // ⚠ 只看 scheduled 的函式主體——檔尾的 export 清單裡也有 runReminders 這個字，
    //   用「附近幾百個字元」比會被它打到（第一版就是）。

@@ -3681,6 +3681,82 @@ function HwRemind() {
     }
     setMBusy(false);
   };
+
+  /* v795 📊 每週學習報告（Worker v10）：預覽、現在發、週日晚上自動發的開關（預設關） */
+  var [wBusy, setWBusy] = useDash(false);
+  var [wRes, setWRes] = useDash(null);
+  var [wMsg, setWMsg] = useDash(null);
+  var [wAuto, setWAuto] = useDash(null); // null＝還不知道
+  var wErr = e => e.message === 'not_found' ? 'LINE 程式還是舊版——請先到 Cloudflare 貼上新的 line-notify-worker.js 再按 Deploy' : errText(e);
+  var runWeekly = async dry => {
+    var p = usePass();
+    if (!p) {
+      setWMsg({
+        type: 'err',
+        text: '請先輸入管理密碼'
+      });
+      return;
+    }
+    if (!dry) {
+      var n = wRes && wRes.dryRun && (wRes.sends || []).length || 0;
+      if (!n) {
+        setWMsg({
+          type: 'err',
+          text: '請先按「預覽」看一下內容'
+        });
+        return;
+      }
+      if (!confirm(`確定現在把本週學習報告發給 ${n} 位孩子的家長嗎？\n\n內容就是下面預覽的那些。`)) return;
+    }
+    setWBusy(dry ? 'preview' : 'send');
+    setWMsg(null);
+    try {
+      var R = await window.lineWeekly(dry, p);
+      setWRes(R);
+      setWMsg(dry ? {
+        type: 'ok',
+        text: `✅ 預覽完成（還沒發出去）：${(R.sends || []).length} 位會收到`
+      } : sentMsg(R));
+      if (wAuto == null) {
+        try {
+          setWAuto((await window.lineWeeklyAuto(null, p)).on);
+        } catch (e) {}
+      }
+    } catch (e) {
+      setWMsg({
+        type: 'err',
+        text: '⚠️ ' + wErr(e)
+      });
+    }
+    setWBusy(false);
+  };
+  var toggleWeekly = async () => {
+    var p = usePass();
+    if (!p) {
+      setWMsg({
+        type: 'err',
+        text: '請先輸入管理密碼'
+      });
+      return;
+    }
+    var next = !wAuto;
+    if (next && !confirm('打開之後，每個星期日晚上 7 點會自動把「本週學習報告」發給所有已綁定的家長。\n\n確定要打開嗎？')) return;
+    setWBusy('auto');
+    try {
+      var d = await window.lineWeeklyAuto(next, p);
+      setWAuto(d.on);
+      setWMsg({
+        type: 'ok',
+        text: d.on ? '✅ 已打開：每週日晚上 7 點自動發' : '已關閉：不會自動發'
+      });
+    } catch (e) {
+      setWMsg({
+        type: 'err',
+        text: '⚠️ ' + wErr(e)
+      });
+    }
+    setWBusy(false);
+  };
   return /*#__PURE__*/React.createElement("div", {
     className: "notify-wrap"
   }, /*#__PURE__*/React.createElement("div", {
@@ -3838,7 +3914,44 @@ function HwRemind() {
     R: mRes,
     mode: "manual",
     nameOf: nameOf
-  }))), /*#__PURE__*/React.createElement("aside", {
+  })), /*#__PURE__*/React.createElement("section", {
+    className: "hwr-sec weekly"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "hwr-sec-head"
+  }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCCA \u6BCF\u9031\u5B78\u7FD2\u5831\u544A"), /*#__PURE__*/React.createElement("span", null, "\u6BCF\u500B\u5B69\u5B50\u4E00\u5F35\u5361\uFF1A\u672C\u9031\u4F5C\u696D\u5B8C\u6210\u5E7E\u9805\u3001\u9019\u9031\u7DF4\u4E86\u5E7E\u5929\u3001\u6311\u6230\u984C\u5E7E\u8F2A\u3001\u524D\u5E7E\u9031\u9084\u6C92\u5B8C\u6210\u7684\u3001\u6700\u8FD1\u8981\u52A0\u5F37\u7684\u89C0\u5FF5\u3002\u9019\u9031\u4EC0\u9EBC\u90FD\u6C92\u6709\u7684\u5B69\u5B50\u4E0D\u6703\u767C\u3002")), /*#__PURE__*/React.createElement("div", {
+    className: "hwr-btns"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "notify-send hwr-preview",
+    onClick: () => runWeekly(true),
+    disabled: !!wBusy
+  }, wBusy === 'preview' ? '讀取中…' : '🔍 預覽這週的報告'), /*#__PURE__*/React.createElement("button", {
+    className: "notify-send",
+    onClick: () => runWeekly(false),
+    disabled: !!wBusy || !(wRes && wRes.dryRun && (wRes.sends || []).length)
+  }, wBusy === 'send' ? '發送中…' : '📤 現在就發')), /*#__PURE__*/React.createElement("div", {
+    className: "wk-auto"
+  }, /*#__PURE__*/React.createElement("span", null, "\u9031\u65E5\u665A\u4E0A 7 \u9EDE\u81EA\u52D5\u767C\uFF1A", /*#__PURE__*/React.createElement("b", {
+    className: wAuto ? 'on' : 'off'
+  }, wAuto == null ? '（預覽後會顯示）' : wAuto ? '開' : '關')), wAuto != null && /*#__PURE__*/React.createElement("button", {
+    className: "notify-chip",
+    onClick: toggleWeekly,
+    disabled: !!wBusy
+  }, wAuto ? '關掉自動發' : '打開自動發')), wMsg && /*#__PURE__*/React.createElement("div", {
+    className: `notify-msg ${wMsg.type}`
+  }, wMsg.text), wRes && (wRes.sends || []).length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "hwlog-list"
+  }, wRes.sends.map(x => /*#__PURE__*/React.createElement("div", {
+    className: "hwlog-item",
+    key: x.email
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "hwlog-who"
+  }, /*#__PURE__*/React.createElement("b", null, x.name || x.email), /*#__PURE__*/React.createElement("span", null, "\u9001\u5230 ", x.to, " \u500B LINE")), /*#__PURE__*/React.createElement("pre", {
+    className: "hwlog-text"
+  }, x.text)))), wRes && (wRes.skipped || []).length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "notify-hint"
+  }, "\u9019\u9031\u6C92\u6709\u4F5C\u696D\u4E5F\u6C92\u6709\u7DF4\u7FD2\u3001\u4E0D\u6703\u767C\uFF1A", wRes.skipped.join('、')), wRes && (wRes.errors || []).length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "hwlog-err"
+  }, "\u26A0\uFE0F ", wRes.errors.join('；')))), /*#__PURE__*/React.createElement("aside", {
     className: "notify-side"
   }, /*#__PURE__*/React.createElement("h4", null, "\uD83D\uDCCB \u300C\u8AB0\u9084\u6C92\u5B8C\u6210\u300D\u6E05\u55AE\u5217\u8AB0"), /*#__PURE__*/React.createElement("ol", null, /*#__PURE__*/React.createElement("li", null, "\u51FA\u73FE", /*#__PURE__*/React.createElement("b", null, "\u6C92\u88AB\u901A\u77E5\u904E\u7684\u65B0\u4F5C\u696D")), /*#__PURE__*/React.createElement("li", null, "\u6709\u5BB6\u9577", /*#__PURE__*/React.createElement("b", null, "\u525B\u7D81\u5B9A"), "\u3001\u9084\u6C92\u6536\u904E\u9019\u4F4D\u5B69\u5B50\u7684\u63D0\u9192"), /*#__PURE__*/React.createElement("li", null, "\u6BCF\u9031", /*#__PURE__*/React.createElement("b", null, "\u661F\u671F\u4E00"), "\u56FA\u5B9A\u56DE\u5831\u4E00\u6B21"), /*#__PURE__*/React.createElement("li", null, "\u672C\u9031\u6709\u4F5C\u696D", /*#__PURE__*/React.createElement("b", null, "\u660E\u5929\u5230\u671F"))), /*#__PURE__*/React.createElement("p", {
     className: "notify-note"

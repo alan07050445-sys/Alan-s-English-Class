@@ -284,6 +284,8 @@
   "lineRunReminders",
   "lineSyncRoster",
   "lineUnlink",
+  "lineWeekly",
+  "lineWeeklyAuto",
   "mkStats",
   "moveGroupCatInWeek",
   "mxPurchases",

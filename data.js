@@ -7356,6 +7356,9 @@ function lineManual(target, note, dry, pass) {
 function lineRunLog(pass) { return _lineCall('/run-log', 'GET', pass); }
 // v425：最近 30 則 LINE 訊息「怎麼處理、有沒有回成功」
 function lineDiag(pass) { return _lineCall('/diag', 'GET', pass); }
+// v795 📊 每週學習報告：dry=true 只預覽；lineWeeklyAuto(null) 只讀開關、true/false 設定
+function lineWeekly(dry, pass) { return _lineCall('/weekly' + (dry ? '?dry=1' : ''), 'POST', pass); }
+function lineWeeklyAuto(on, pass) { return on == null ? _lineCall('/weekly-auto', 'GET', pass) : _lineCall('/weekly-auto', 'POST', pass, { on: !!on }); }
 
 Object.assign(window, {
   aiReadGrammarSheet, aiMakeGrammarPack, aiMakeGrammarLesson, aiJudgeTranslation, gnAnswerOk, gnNorm, gnValidLesson, gnValidStep,
@@ -7372,7 +7375,7 @@ Object.assign(window, {
   // v343: 商店商品（老師自己維護）
   subscribeShop, saveShopItems,
   // LINE 通知
-  LINE_ENDPOINT, lineBroadcast, linePush, lineSyncRoster, lineGetLinks, lineUnlink, lineRunReminders, lineManual, lineDiag, lineRunLog,
+  LINE_ENDPOINT, lineBroadcast, linePush, lineSyncRoster, lineGetLinks, lineUnlink, lineRunReminders, lineManual, lineDiag, lineRunLog, lineWeekly, lineWeeklyAuto,
   loadWeeks, saveWeeks, loadProgress, saveProgress, toYouTubeEmbed,
   loadWeekOrder, saveWeekOrder, suggestNextWeekId,
   subscribeToClassData, uploadPdfToStorage, uploadSubmissionPhoto, uploadReadingPhoto,

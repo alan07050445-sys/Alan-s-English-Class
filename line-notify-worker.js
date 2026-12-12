@@ -1,8 +1,9 @@
 /*
- * Alan's English Class — LINE 通知 Worker（v7：關鍵字秒回＋AI 每次都回但範圍寫死＋快速按鈕）
+ * Alan's English Class — LINE 通知 Worker（v10：📊 每週學習報告）
  * ────────────────────────────────────────────────────────────
  * 獨立 Worker。負責：發公告 + 家長自助綁定 + 家長自己查作業 + 老師手動提醒。
- * ⚠ v9 起「每天 18:00 自動提醒」已停用（Alan：家長覺得很吵）——scheduled() 什麼都不做。
+ * ⚠ v9 起「每天 18:00 自動提醒」已停用（Alan：家長覺得很吵）。
+ * ⚠ v10 起 scheduled() 只做一件事：週日晚上、而且老師在後台打開開關，才發「每週學習報告」。
  *
  * ▍需要的環境變數 / 綁定
  *   Secret  LINE_TOKEN    = Channel access token
@@ -12,7 +13,7 @@
  *   KV      LINKS         = Workers KV，變數名稱【 LINKS 】
  *   Secret  PROXY_KEY     = 跟 alan-ai-proxy 設同一組
  *   Service AI_PROXY      = Service binding → alan-ai-proxy（沒有它，AI 聊天不會回）
- *   Cron    ❌ 不再需要（v9 起 scheduled() 不發送；Triggers 刪不刪都可以）
+ *   Cron    0 11 * * 0   （＝每週日台灣 19:00；v10 每週報告用。開關沒開就什麼都不發）
  *
  * ▍路由
  *   GET  /                健康檢查
@@ -26,6 +27,8 @@
  *   GET  /run-log         最近 10 次自動提醒實際發了什麼（LINE 後台看不到 API 推播）
  *   POST /manual          老師主動提醒 {target, note}（?dry=1 預覽）——跟自動提醒的紀錄完全分開
  *   GET  /diag            最近 30 則 LINE 訊息的處理紀錄
+ *   POST /weekly          每週學習報告（?dry=1 預覽；不帶＝現在發）
+ *   GET|POST /weekly-auto 週日自動發的開關 {on}＋最近紀錄
  */
 
 const LINE_API = 'https://api.line.me';
@@ -1626,6 +1629,159 @@ async function processEvent(env, ev) {
   await Promise.all([diagLog(env, D), flushBg()]);         // 背景更新快取：回覆已經送出了才做
 }
 
+// ── v10 📊 每週學習報告（Alan 2026-12-12 選的）────────────────
+// 每個綁定的孩子一張卡：本週作業完成 X/Y、這週練了幾天、🚀 挑戰題幾輪、前幾週還沒完成幾項、最近要加強的觀念。
+// ⚠ 自動發送預設「關」（KV weekly-auto）：Alan 之前把每天提醒關掉是因為家長覺得吵——
+//   一定要老師先在後台預覽、自己按開，週日晚上才會自動發。開關也在後台。
+// ⚠ 觀念名稱抄自網站 skills.js 的 SKILLS（只用來顯示）；網站加新觀念時這裡沒補，只是顯示代號、不會壞。
+const SKILL_ZH = {
+  g_noun_common_proper: '普通名詞／專有名詞', g_noun_plural: '單複數名詞', g_noun_countable: '可數／不可數', g_possessive: '所有格',
+  g_pronoun: '代名詞', g_verb: '動詞種類', g_present_simple: '現在簡單式', g_present_continuous: '現在進行式', g_past: '過去式',
+  g_future: '未來式', g_adjective_compare: '形容詞比較級／最高級', g_adverb: '副詞', g_adverb_frequency: '時間與頻率副詞',
+  g_adverb_compare: '副詞比較級', g_subject_predicate: '主詞與述語', g_compound_sentence: '合句與連接詞', g_other: '其他文法',
+  w_prefix: '字首', w_suffix: '字尾', w_root: '字根', w_syllable: '切音節', w_final_stable: '字尾固定音節', w_vowel_team: '母音組合',
+  w_vce: 'VCe 靜音 e', w_other: '其他字詞', v_meaning: '單字字義', v_spelling: '單字拼寫', v_usage: '單字用在句子裡',
+  r_detail: '閱讀：找細節', r_main_idea: '閱讀：主旨', r_inference: '閱讀：推論', r_sequence: '閱讀：順序', r_cause_effect: '閱讀：因果',
+  r_vocab_context: '閱讀：從上下文猜字', r_text_structure: '閱讀：文章結構', r_writing: '簡答與寫作', r_general: '閱讀理解',
+};
+const WEEKLY_TITLE = '📊 本週學習報告';
+const taipeiDayOf = (ms) => new Date(Number(ms) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+// 同網站 today-plan.js 的 skillStats／weakSkills：平均低於 80 分的觀念，最弱的在前
+function weakFromAttempts(list) {
+  const m = {};
+  (list || []).forEach((a) => {
+    if (!a || !a.skill || typeof a.score !== 'number' || !a.total) return;
+    const s = m[a.skill] || (m[a.skill] = { skill: a.skill, n: 0, sum: 0 });
+    s.n++; s.sum += Math.max(0, Math.min(1, a.score / a.total));
+  });
+  return Object.values(m).map((s) => ({ skill: s.skill, n: s.n, pct: Math.round(s.sum / s.n * 100) }))
+    .filter((s) => s.pct < 80).sort((a, b) => a.pct - b.pct || b.n - a.n);
+}
+// 一個孩子這一週的數字（純計算，有測試）
+function weeklyStats({ hwList, items, attempts, today }) {
+  const mon = mondayOf(today);
+  const thisWeek = (hwList || []).filter((h) => !h.archived && h.wkStart && h.wkEnd && h.wkStart <= today && today <= h.wkEnd);
+  const done = thisWeek.filter((h) => isDone(items, h.wid, h.itemId, h.dup)).length;
+  const days = new Set(), chal = [];
+  for (const [k, p] of Object.entries(items || {})) {
+    if (!p) continue;
+    const t = Number(p.done) > 1e11 ? Number(p.done) : (Number(p.ts) > 1e11 ? Number(p.ts) : 0);
+    const d = t ? taipeiDayOf(t) : '';
+    const cm = k.match(/_chal-(\d{4})(\d{2})(\d{2})-\d+$/);
+    if (cm) { const cd = `${cm[1]}-${cm[2]}-${cm[3]}`; if (cd >= mon && cd <= today) chal.push({ pct: typeof p.score === 'number' ? p.score : null }); }
+    if (d && d >= mon && d <= today) days.add(d);
+  }
+  (attempts || []).forEach((a) => { const d = a && a.at ? taipeiDayOf(a.at) : ''; if (d && d >= mon && d <= today) days.add(d); });
+  const overdue = [], tw = [], pv = [];
+  splitTodos(hwList || [], items, today, tw, overdue, pv);
+  return { mon, total: thisWeek.length, done, days: days.size, chal: chal.length, chalPass: chal.filter((c) => c.pct != null && c.pct >= 80).length,
+    overdue: overdue.length, weak: weakFromAttempts(attempts).slice(0, 2).map((w) => ({ name: SKILL_ZH[w.skill] || w.skill, pct: w.pct })) };
+}
+function weeklyLines(s) {
+  const L = [];
+  L.push(['本週作業', s.total ? `完成 ${s.done} / ${s.total}` : '這週沒有指定作業', s.total && s.done >= s.total ? C_NOW : C_INK]);
+  L.push(['這週練習', `${s.days} 天`, s.days >= 3 ? C_NOW : C_INK]);
+  if (s.chal) L.push(['🚀 挑戰題', `${s.chal} 輪` + (s.chalPass ? `（${s.chalPass} 輪 80 分以上）` : ''), C_NOW]);
+  if (s.overdue) L.push(['前幾週還沒完成', `${s.overdue} 項`, C_OLD]);
+  return L;
+}
+function weeklyBubble(name, s) {
+  const range = fmtDate(s.mon) + '–' + fmtDate(addDays(s.mon, 6));
+  const rows = weeklyLines(s).map(([k, v, c]) => ({ type: 'box', layout: 'horizontal', margin: 'md', contents: [
+    { type: 'text', text: k, size: 'sm', color: C_INK, flex: 1, wrap: true },
+    { type: 'text', text: v, size: 'sm', weight: 'bold', color: c, align: 'end', flex: 0, wrap: true }] }));
+  const body = rows.slice();
+  if (s.weak.length) {
+    body.push({ type: 'separator', margin: 'lg', color: C_LINE });
+    body.push({ type: 'text', text: '最近要加強', size: 'xs', color: C_SUB, margin: 'lg' });
+    s.weak.forEach((w) => body.push({ type: 'text', text: `• ${w.name}（平均 ${w.pct} 分）`, size: 'sm', color: C_INK, margin: 'sm', wrap: true }));
+  }
+  return {
+    type: 'bubble', size: 'mega',
+    header: { type: 'box', layout: 'vertical', paddingAll: '16px', paddingBottom: '12px', backgroundColor: '#F4F7F4', contents: [
+      { type: 'text', text: WEEKLY_TITLE + '・' + range, size: 'xs', color: C_SUB },
+      { type: 'text', text: name || '同學', size: 'lg', weight: 'bold', color: C_INK, wrap: true, margin: 'xs' }] },
+    body: { type: 'box', layout: 'vertical', paddingAll: '16px', paddingTop: '6px', contents: body },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: 'none', contents: [
+      { type: 'button', style: 'primary', height: 'sm', color: '#06C755', action: { type: 'uri', label: '打開練習', uri: SITE_URL } },
+      { type: 'text', text: 'Alan 老師', size: 'xxs', color: C_SUB, align: 'center', margin: 'md' }] },
+  };
+}
+function weeklyPlain(name, s) {
+  const out = [`${WEEKLY_TITLE} — ${name || ''}（${fmtDate(s.mon)}–${fmtDate(addDays(s.mon, 6))}）`, ''];
+  weeklyLines(s).forEach(([k, v]) => out.push(`${k}：${v}`));
+  if (s.weak.length) { out.push('', '最近要加強：'); s.weak.forEach((w) => out.push(`• ${w.name}（平均 ${w.pct} 分）`)); }
+  out.push('', SITE_URL, '— Alan 老師');
+  return out.join('\n');
+}
+const weeklyAlt = (name, s) => `${WEEKLY_TITLE} — ${name || ''}｜本週作業 ${s.done}/${s.total}、練習 ${s.days} 天` + (s.chal ? `、挑戰題 ${s.chal} 輪` : '');
+// 某個孩子最近 14 天的作答紀錄（服務帳號讀得到，不受網站規則限制）
+async function attemptsFor(project, token, progPath, sinceMs) {
+  if (!progPath) return [];
+  const url = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${progPath}:runQuery`;
+  const res = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'attempts' }],
+      where: { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN_OR_EQUAL', value: { integerValue: String(Math.floor(sinceMs)) } } }, limit: 300 } }) });
+  if (!res.ok) return [];
+  return (await res.json()).filter((r) => r.document).map((r) => fsVal({ mapValue: { fields: r.document.fields || {} } }));
+}
+async function weeklyReport(env, dryRun) {
+  const R = { ok: true, dryRun: !!dryRun, today: taipeiToday(), sends: [], skipped: [], errors: [] };
+  if (!env.LINKS) { R.ok = false; R.errors.push('no_kv'); return R; }
+  if (!env.FIREBASE_SA) { R.ok = false; R.errors.push('no_firebase_sa'); return R; }
+  let sa; try { sa = JSON.parse(env.FIREBASE_SA); } catch (e) { R.ok = false; R.errors.push('bad_firebase_sa_json'); return R; }
+  const token = await getAccessTokenCached(env, sa);
+  if (!token) { R.ok = false; R.errors.push('no_access_token（金鑰或權限有問題）'); return R; }
+  const project = sa.project_id;
+  let links = {}; try { links = JSON.parse((await env.LINKS.get('links')) || '{}'); } catch (e) {}
+  const byStudent = {};
+  for (const [uid, arr] of Object.entries(links)) for (const c of (arr || [])) {
+    const e = String(c.email).toLowerCase();
+    (byStudent[e] = byStudent[e] || { child: c, uids: [] }).uids.push(uid);
+  }
+  const kids = Object.values(byStudent);
+  if (!kids.length) return R;
+  const grades = [...new Set(kids.map((x) => gradeFromEmail(x.child.email) || String(x.child.grade || '').toLowerCase()).filter((g) => GRADE_DOCS[g]))];
+  const lists = await Promise.all(grades.map((g) => getHwList(env, project, token, g, true)));
+  const hwBy = {}; grades.forEach((g, i) => { hwBy[g] = lists[i]; });
+  const prog = await getProgressFor(env, project, token, kids.map((x) => x.child.email));
+  let map = {}; try { map = JSON.parse((await env.LINKS.get('progmap')) || '{}'); } catch (e) {}
+  const since = Date.parse(R.today + 'T00:00:00+08:00') - 13 * 86400000;
+  for (const x of kids) {
+    const email = String(x.child.email).toLowerCase();
+    const g = gradeFromEmail(email) || String(x.child.grade || '').toLowerCase();
+    const p = prog[email] || {};
+    const att = await attemptsFor(project, token, map[email], since).catch(() => []);
+    const s = weeklyStats({ hwList: hwBy[g] || [], items: p.items || {}, attempts: att, today: R.today });
+    const name = x.child.name || p.name || '';
+    if (!s.total && !s.days && !s.overdue) { R.skipped.push(name || email); continue; }   // 這週什麼都沒有，不吵家長
+    R.sends.push({ name, email, to: x.uids.length, stats: s, text: weeklyPlain(name, s) });
+    if (!dryRun) {
+      const errs = await lineMulticastFlex(x.uids, weeklyAlt(name, s), weeklyBubble(name, s), weeklyPlain(name, s), env.LINE_TOKEN);
+      if (errs.length) R.errors.push('push_failed ' + email + ': ' + errs.join(','));
+    }
+  }
+  if (!dryRun) {
+    try {
+      const log = JSON.parse((await env.LINKS.get('weeklylog')) || '[]');
+      log.unshift({ at: new Date().toISOString(), n: R.sends.length, kids: R.sends.map((s) => s.name), errors: R.errors });
+      await env.LINKS.put('weeklylog', JSON.stringify(log.slice(0, 20)));
+    } catch (e) {}
+  }
+  return R;
+}
+// 週日晚上（台灣 17:00–21:59 之間任何一次 Cron 觸發）＋開關打開＋今天還沒發過，才發
+async function weeklyMaybe(env, nowMs) {
+  const t = new Date((nowMs || Date.now()) + 8 * 3600 * 1000);
+  if (t.getUTCDay() !== 0) return { skipped: 'not_sunday' };
+  const h = t.getUTCHours(); if (h < 17 || h > 21) return { skipped: 'not_evening' };
+  if (((await env.LINKS.get('weekly-auto')) || '') !== 'on') return { skipped: 'auto_off' };
+  const key = 'weeklysent:' + t.toISOString().slice(0, 10);
+  if (await env.LINKS.get(key)) return { skipped: 'already_sent' };
+  await env.LINKS.put(key, '1', { expirationTtl: 8 * 86400 });   // 先記再發：Cron 重複觸發也不會發兩次
+  return weeklyReport(env, false);
+}
+
 // ── main ─────────────────────────────────────────────────
 export default {
   async fetch(request, env, ctx) {
@@ -1760,6 +1916,25 @@ export default {
       return json(R, 200, origin);
     }
 
+    // v10 📊 每週學習報告：?dry=1 預覽；不帶＝現在就發
+    if (request.method === 'POST' && path === '/weekly') {
+      if (!adminOk) return json({ ok: false, error: 'unauthorized' }, 401, origin);
+      const R = await weeklyReport(env, url.searchParams.get('dry') === '1');
+      return json(R, 200, origin);
+    }
+    // 週日晚上自動發的開關（預設關）＋最近幾次的紀錄
+    if (path === '/weekly-auto' && (request.method === 'GET' || request.method === 'POST')) {
+      if (!adminOk) return json({ ok: false, error: 'unauthorized' }, 401, origin);
+      if (!env.LINKS) return json({ ok: false, error: 'no_kv' }, 500, origin);
+      if (request.method === 'POST') {
+        let body = {}; try { body = await request.json(); } catch (e) {}
+        await env.LINKS.put('weekly-auto', body.on ? 'on' : 'off');
+      }
+      const on = ((await env.LINKS.get('weekly-auto')) || '') === 'on';
+      const log = JSON.parse((await env.LINKS.get('weeklylog')) || '[]');
+      return json({ ok: true, on, log }, 200, origin);
+    }
+
     // v425：最近 30 則 LINE 訊息的處理紀錄（老師端🔗分頁用）
     if (request.method === 'GET' && path === '/diag') {
       if (!adminOk) return json({ ok: false, error: 'unauthorized' }, 401, origin);
@@ -1792,7 +1967,10 @@ export default {
      ⚠ 家長查作業的那條路完全不動——他們在聊天室輸入「作業」照樣查得到，
        這正是 Alan 說的「他們想知道功課就自己問官方 LINE」。 */
   async scheduled(event, env, ctx) {
-    return;   // 自動提醒已停用（v9）
+    // 每天的作業提醒仍然停用（v9）。只剩 v10 的「每週學習報告」：週日晚上＋老師開了開關才發。
+    if (!env.LINKS) return;
+    const work = weeklyMaybe(env, event && event.scheduledTime).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(work); else await work;
   },
 };
 
@@ -1803,4 +1981,5 @@ export {
   MAX_CHILDREN, GRADE_DOCS, buildHomeworkList, groupByLesson, lessonLine, mondayOf, TYPE_ZH, OVERDUE_DAYS,
   queryHomework, hwReplyMessages, processEvent, handleMessage, aiUnderstand, aiSystem, clipReply, REPLY_MAX, manualSend, quickRoute, contactMessages, withQuickReply, nameIn, aiUsedToday, AI_DAILY, CONTACT_RE, QUICK_ITEMS, getHwList, getProgressFor, getRoster, flushBg, MEM, FAST, HW_TTL_MS, MANUAL_TITLE, menuText, INTENT, POLITE, politeReply, splitTodos, summerTodos, SUMMER_LAST_DAY,
   catRows, weekGroups, hwBubble, hwPlain, hwAlt, catZh, CAT_ZH, SEC_DEF, summerLibMeta,
+  weeklyStats, weeklyBubble, weeklyPlain, weeklyAlt, weeklyMaybe, weeklyReport, weakFromAttempts, SKILL_ZH,
 };

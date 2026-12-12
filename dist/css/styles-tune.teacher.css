@@ -1002,3 +1002,6 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 .tb-tbl tr.tb-no td:nth-child(2) { color: #a24a16; font-weight: 700; }
 @media (max-width: 760px) { .tb-top { grid-template-columns: 1fr; } .tb-tbl { font-size: 13px; }}
 .tb-flags { margin-top: 16px; padding: 12px 14px; border: 1px solid #f0c987; background: #fffaf0; border-radius: 12px; }
+/* v795 📊 每週學習報告 */
+.wk-auto { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+.wk-auto b.on { color: #1b7a3e; } .wk-auto b.off { color: #8a7a66; }
