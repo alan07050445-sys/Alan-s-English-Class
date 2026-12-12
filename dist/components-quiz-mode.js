@@ -8231,9 +8231,13 @@ function ChallengePlayer({
   var choose = i => {
     if (picked != null || !q) return;
     setPicked(i);
-    if (i === q.answer) setRight(r => r + 1);else setWrong(w => w.concat([{
+    if (i === q.answer) setRight(r => r + 1);
+    // v798：多存學生選了什麼＋四個選項——老師才看得出是學生錯、還是 AI 題目有兩個都對
+    else setWrong(w => w.concat([{
       q: q.q,
-      answer: q.options[q.answer]
+      answer: q.options[q.answer],
+      picked: q.options[i],
+      choices: q.options.join(' / ')
     }]));
   };
   var flag = () => {
