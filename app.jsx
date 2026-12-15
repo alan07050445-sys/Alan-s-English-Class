@@ -1001,11 +1001,6 @@ function App() {
     if (!window.subscribePacing || !grade) return;
     return window.subscribePacing(grade, setPacing);
   }, [grade]);
-  /* 這一週的進度 ＋ 下一次 Formative（Alan：Summative 不用看）。 */
-  const paceWeek = useAppMemo(
-    () => (window.pacingForWeek ? window.pacingForWeek(pacing, weekId) : null), [pacing, weekId]);
-  const paceNextF = useAppMemo(
-    () => (pacing && window.pacingNextFormative ? window.pacingNextFormative(pacing, weekId) : null), [pacing, weekId]);
 
   /* 🔴 v637（Alan：「animal mimic 的分段閱讀怎麼不見了」——8 張照片上傳了、單元卻沒進雲端）：
      全面檢查存檔路徑，補了四個洞：
@@ -1222,6 +1217,12 @@ function App() {
   }, [viewOrder, weekIdx]);
 
   const weekId = viewOrder[weekIdx] || viewOrder[0] || "";
+  /* 這一週的進度 ＋ 下一次 Formative（Alan：Summative 不用看）。
+     ⚠ v801：一定要放在 weekId 宣告之後——以前放在前面，編譯成 var 後 weekId 是 undefined，paceWeek 永遠是 null（頂列進度、卡片都不出現）。 */
+  const paceWeek = useAppMemo(
+    () => (window.pacingForWeek ? window.pacingForWeek(pacing, weekId) : null), [pacing, weekId]);
+  const paceNextF = useAppMemo(
+    () => (pacing && window.pacingNextFormative ? window.pacingNextFormative(pacing, weekId) : null), [pacing, weekId]);
   /* v377: 可見週次清單變動時（例：老師身分確認後從「只看有內容的」變成「全部」、
      或某一週剛被放進內容），用「週次 id」把位置定回去，不要莫名跳到別週。 */
   /* v629（Alan：「iPad 每次登入都跑到 G4 week8，要重刷新才回到這學期的週」）：

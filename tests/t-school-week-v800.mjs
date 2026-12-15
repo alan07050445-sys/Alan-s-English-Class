@@ -58,5 +58,6 @@ ok('不跨學期往回找', r4.LT[0].total === 0);
 ok('大廳有放卡片、在今天做這個之前', app.indexOf('<window.SchoolWeekCard') > 0 && app.indexOf('<window.SchoolWeekCard') < app.indexOf('<window.TodayPlan'));
 ok('練習在前一週 → 跳過去並記住回來的週次', /returnWeekRef\.current = weekIdx; setWeekIdx\(idx\); \}   \/\/ 練習在前一週/.test(app));
 ok('窄螢幕一欄、1100 以上才兩欄', /@media \(min-width: 1100px\) \{ \.swk-cols \{ grid-template-columns: repeat\(2/.test(css));
+ok('v801：paceWeek 算在 weekId 宣告之後（不然永遠是 null）', app.indexOf('const weekId = viewOrder') > 0 && app.indexOf('const weekId = viewOrder') < app.indexOf('const paceWeek = useAppMemo') && app.indexOf('const [pacing, setPacing]') < app.indexOf('const paceWeek = useAppMemo'));
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
