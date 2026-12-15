@@ -6756,6 +6756,134 @@ function ChallengePlayer({ week, weekId, grade, round, isTeacher, onClose }) {
   return ReactDOM.createPortal(<div className="dl-ov"><div className="dl-panel">{body}</div></div>, document.body);
 }
 
+/* ══ v800 🏫 這週學校在上什麼（Alan：「學生一點進來，可以先看進度表？本週進度、要練習什麼，要非常好上手跟好用」）══
+   大廳最上面一張卡：照匯入的學校進度表，把這週外師／中師在上的每一科列出來，
+   每一科直接連到網站上對應的練習（Reading→單字、Word Study→字彙學習、Grammar→文法），
+   右邊是「做完幾個／去練習」。老師還沒出那一科的練習 → 寫「老師準備中」，不放按鈕。
+   ⚠ 進度表沒匯入的年級（pace 是 null）整張不出現，不要留一條空的。 */
+// 整段被括號包住的（G6「(Figurative Language - p194)」）拿掉外層括號；只有尾巴的「(pp. 137-147)」不動，交給 _swkPages
+const _swkStrip = (s) => { const t = String(s || '').trim(); const m = t.match(/^\(\s*([^()]*)\s*\)$/); return (m ? m[1] : t).trim(); };
+// 「Horses as Healers (pp. 137-147)」→ 主題「Horses as Healers」＋頁數「pp. 137-147」
+const _swkPages = (s) => { const m = String(s || '').match(/^(.*?)\s*\(\s*(pp?\.\s*[^)]*)\)\s*$/i); return m ? [m[1].trim(), m[2].trim()] : [String(s || '').trim(), '']; };
+const _swkNorm = (s) => String(s || '').toLowerCase().replace(/^\s*(the|a|an|from)\s+/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+/* 單元標題跟學校進度上的主題對不對得上：主題用 & , + 拆開，任一段（夠長）跟標題互相包含就算 */
+function swkTitleMatch(title, topic) {
+  const t = _swkNorm(title); if (!t) return false;
+  return String(topic || '').split(/&|,|\+|\band\b/i).map(_swkNorm).filter(x => x.length >= 5)
+    .some(x => t.includes(x) || (t.length >= 5 && x.includes(t)));
+}
+function swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }) {
+  if (!pace) return null;
+  const clean = (s) => _swkStrip(window.pacingClean ? window.pacingClean(s) : s);
+  const cat = (id) => (categories || []).find(c => c.id === id) || null;
+  const isDone = (wid, it) => { const p = (qmProg || {})[`${wid}_${it.id}`]; return !!(p && p.done); };
+  /* 這一週這一類沒有單元時往回找（中師一篇課文教 8 週，練習常常出在前一週）：
+     同一學期、最多回頭 8 週，標題對得上學校主題的單元才算 */
+  const lookBack = (catId, topic) => {
+    if (!topic || !weeks || !weekOrder) return null;
+    const i0 = weekOrder.indexOf(weekId); if (i0 <= 0) return null;
+    const term = qmTermKey(weekId);
+    for (let i = i0 - 1; i >= Math.max(0, i0 - 8); i--) {
+      const wid = weekOrder[i], w = weeks[wid];
+      if (!w || w.archived || (term && qmTermKey(wid) && qmTermKey(wid) !== term)) continue;
+      const list = getQuizItems(((w.items || {})[catId]) || []).filter(it => swkTitleMatch(it.title, topic));
+      if (list.length) return { wid, list };
+    }
+    return null;
+  };
+  const names = (list) => Array.from(new Set(list.map(it => String(it.title || '').replace(/\s*[（(].*$/, '').replace(/\s*·.*$/, '').trim()).filter(Boolean)));
+  const row = (key, subj, topic, sub, catId, opt) => {
+    const c = cat(catId); if (!c) return null;
+    let wid = weekId, list = getQuizItems(((week && week.items) || {})[catId] || []);
+    if (!list.length) { const lb = lookBack(catId, (opt && opt.match) || topic); if (lb) { wid = lb.wid; list = lb.list; } }
+    const next = list.find(it => !isDone(wid, it)) || null;
+    let sub2 = sub;
+    if (opt && opt.showNames && list.length) { const n = names(list); sub2 = n.slice(0, 3).join('・') + (n.length > 3 ? '…' : ''); }
+    return { key, subj, topic, sub: sub2, cat: c, wid, past: wid !== weekId, total: list.length,
+      done: list.filter(it => isDone(wid, it)).length, next };
+  };
+  const it = pace.it || {}, lt = pace.lt || {};
+  const IT = [], LT = [];
+  const [itR, itP] = _swkPages(clean(it.reading)), [ltR, ltP] = _swkPages(clean(lt.reading));
+  if (it.reading) IT.push(row('it-r', 'Reading', itR, [itP, clean(it.skill)].filter(Boolean).join(' · '), 'vocab'));
+  if (it.wordStudy) IT.push(row('it-ws', 'Word Study', clean(it.wordStudy), '', 'word', { showNames: true }));
+  if (lt.reading || lt.vocab) LT.push(row('lt-r', 'Reading', ltR || '單字',
+    [ltP, lt.vocab ? '單字 ' + clean(lt.vocab) : '', clean(lt.skill)].filter(Boolean).join(' · '), 'ltvocab'));
+  const gr = clean(lt.grammarHw || lt.grammar);
+  if (gr) LT.push(row('lt-g', 'Grammar', gr, '', 'grammar'));
+  // 學校進度表上沒有、但這週老師有出的：閱讀寫作／綜合考卷（有東西才列，不往回找）
+  const MORE = ['reading', 'mock'].map(id => {
+    const c = cat(id); if (!c) return null;
+    const list = getQuizItems(((week && week.items) || {})[id] || []); if (!list.length) return null;
+    return { key: 'x-' + id, subj: c.titleZh || c.title, cat: c, wid: weekId, past: false, total: list.length,
+      done: list.filter(x => isDone(weekId, x)).length, next: list.find(x => !isDone(weekId, x)) || null };
+  }).filter(Boolean);
+  return { IT: IT.filter(Boolean), LT: LT.filter(Boolean), MORE };
+}
+function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, weekOrder, isCurrent, onOpen }) {
+  const rows = useQMM(() => swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }), [pace, week, weekId, categories, qmProg, weeks, weekOrder]);
+  const go = (r) => onOpen && onOpen(r.wid, r.cat, r.next ? r.next.id : null);
+  if (!rows || (!rows.IT.length && !rows.LT.length)) return null;
+  const nf = nextF || {};
+  const examNow = ['it', 'lt'].map(s => nf[s] && nf[s].in === 0 ? { s, name: nf[s].name } : null).filter(Boolean);
+  const examSoon = ['it', 'lt'].map(s => nf[s] && nf[s].in === 1 ? { s, name: nf[s].name } : null).filter(Boolean);
+  const side = (s) => (s === 'it' ? '外師' : '中師');
+  const examShort = (n) => String(n || '').replace(/\s*\(.*\)\s*$/, '');
+  const Row = ({ r }) => {
+    const has = r.total > 0, all = has && r.done >= r.total;
+    return (
+      <li className={'swk-row' + (all ? ' done' : '') + (has ? '' : ' wait')}>
+        <button type="button" className="swk-hit" disabled={!has}
+          onClick={() => has && go(r)}
+          aria-label={has ? `${r.subj} ${r.topic}，完成 ${r.done} / ${r.total}，${all ? '再練一次' : '去練習'}` : `${r.subj} ${r.topic}，老師準備中`}>
+          <span className="swk-subj">{r.subj}</span>
+          <span className="swk-txt">
+            <b>{r.topic || (r.cat.titleZh || r.cat.title)}</b>
+            {r.sub ? <em>{r.sub}</em> : null}
+            {r.past ? <em className="swk-past">練習在 Week {(String(r.wid).match(/W(\d+)/) || [])[1]}</em> : null}
+          </span>
+          {has ? (
+            <span className="swk-go">
+              <span className="swk-n">{all ? '✓ ' : ''}{r.done}/{r.total}</span>
+              <span className="swk-btn">{all ? '再練' : r.done ? '繼續' : '練習'} →</span>
+            </span>
+          ) : <span className="swk-wait">老師準備中</span>}
+        </button>
+      </li>
+    );
+  };
+  const n = pace.n || (String(weekId).match(/W(\d+)/) || [])[1];
+  return (
+    <section className="swk" aria-label="這週學校在上什麼">
+      <div className="swk-head">
+        <div>
+          <div className="swk-kick">🏫 WEEK {n}{week && week.dateRange ? <em>{week.dateRange}</em> : null}</div>
+          <h2 className="swk-title">{isCurrent ? '這週學校在上什麼' : `第 ${n} 週學校上什麼`}</h2>
+        </div>
+        <div className="swk-exams">
+          {examNow.map(x => <span key={x.s} className="swk-exam now">📝 這週考 {side(x.s)} {examShort(x.name)}</span>)}
+          {examSoon.map(x => <span key={x.s} className="swk-exam soon">下週考 {side(x.s)} {examShort(x.name)}</span>)}
+        </div>
+      </div>
+      <div className="swk-cols">
+        {rows.IT.length > 0 && (
+          <div className="swk-col"><div className="swk-who">外師 IT</div><ul>{rows.IT.map(r => <Row key={r.key} r={r}/>)}</ul></div>
+        )}
+        {rows.LT.length > 0 && (
+          <div className="swk-col"><div className="swk-who">中師 LT</div><ul>{rows.LT.map(r => <Row key={r.key} r={r}/>)}</ul></div>
+        )}
+      </div>
+      {rows.MORE.length > 0 && (
+        <div className="swk-more">這週還有：{rows.MORE.map((r, i) => (
+          <button key={r.key} type="button" className="swk-more-btn" onClick={() => go(r)}>
+            {r.subj} {r.done}/{r.total}
+          </button>
+        ))}</div>
+      )}
+    </section>
+  );
+}
+
 function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrder, range, pacing, grade, user, isTeacher, progressItems, cloudDaily, onOpenTask, onOpenPastTask }) {
   const TP = window.TodayPlanCore;
   const attempts = useMyAttempts(user, isTeacher);
@@ -11248,4 +11376,4 @@ function ScaleLinePlayer({ item, progressKey, onBack, onBackToTasks, onNextTask 
   );
 }
 
-Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, TodayPlan, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle });
+Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, TodayPlan, SchoolWeekCard, swkRows, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle });

@@ -5063,3 +5063,65 @@ body:has(.lc-doom), body:has(.gs-doom) { background: #030604; }
 @media (max-width: 420px) {
   .header-right, .header-auth { gap: 5px; }
 }
+
+/* v799：配對遊戲中畫面固定（程式在 MatchFitGrid）——格子再補：長按不會選到字、不會跳放大鏡、點了不會等雙擊縮放 */
+html.fc-match-lock, html.fc-match-lock body { overscroll-behavior: none; }
+.fc-match-grid { touch-action: manipulation; }
+.fc-match-tile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+
+/* ══ v800 🏫 這週學校在上什麼（大廳最上面）══════════════════════════════
+   跟「今天做這個」同一套白卡；外師／中師兩欄（窄螢幕疊成一欄），每一科一列、整列都可以點。 */
+.swk {
+  background: #fff; border: 1.5px solid var(--border, #e5dfc8); border-radius: var(--radius-md, 14px);
+  padding: 16px 20px 14px; margin: 14px 0 0; box-shadow: 0 8px 22px rgba(21, 19, 14, 0.05);
+}
+.swk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.swk-kick { font-size: 11.5px; letter-spacing: .08em; font-weight: 800; color: #9a6b4f; }
+.swk-kick em { font-style: normal; font-weight: 600; letter-spacing: 0; color: #a39a86; margin-left: 8px; }
+.swk-title { font-size: 22px; font-weight: 800; color: #5a2418; margin: 2px 0 0; }
+.swk-exams { display: flex; flex-wrap: wrap; gap: 6px; }
+.swk-exam { font-size: 13px; font-weight: 800; border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+.swk-exam.now { background: #fbe9e4; color: #9b2c17; border: 1.5px solid #f0c3b6; }
+.swk-exam.soon { background: #fbf3e2; color: #85551a; border: 1.5px solid #eed9b0; }
+.swk-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 18px; }
+/* 兩欄只給夠寬的螢幕：iPad 直放兩欄時長標題會折成五行 */
+@media (min-width: 1100px) { .swk-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .swk-cols:has(> .swk-col:only-child) { grid-template-columns: minmax(0, 1fr); } }
+.swk-who { font-size: 12px; font-weight: 800; letter-spacing: .06em; color: #8a7f6a; margin: 0 0 6px 2px; }
+.swk-col ul { list-style: none; margin: 0; padding: 0; border: 1.5px solid #eee5d2; border-radius: 12px; overflow: hidden; }
+.swk-row + .swk-row { border-top: 1.5px solid #f1eadb; }
+.swk-hit {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px;
+  background: transparent; border: 0; text-align: left; cursor: pointer; color: #3d3428; font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.swk-hit:not(:disabled):hover { background: #fbf8f1; }
+.swk-hit:disabled { cursor: default; }
+.swk-subj {
+  flex: 0 0 auto; font-size: 11.5px; font-weight: 800; letter-spacing: .03em; color: #5a2418;
+  background: #f6efe2; border-radius: 6px; padding: 3px 7px; min-width: 76px; text-align: center;
+}
+.swk-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.swk-txt b { font-size: 15.5px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.swk-txt em { font-style: normal; font-size: 12.5px; font-weight: 600; color: #8a7f6a; }
+.swk-go { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
+.swk-n { font-size: 13px; font-weight: 800; color: #9a8f78; font-variant-numeric: tabular-nums; }
+.swk-btn { font-size: 13.5px; font-weight: 800; color: #fff; background: #5a2418; border-radius: 999px; padding: 7px 13px; white-space: nowrap; }
+.swk-row.done .swk-n { color: #4b6a41; }
+.swk-row.done .swk-btn { background: #eef6ea; color: #4b6a41; }
+.swk-row.wait .swk-txt b { color: #8a7f6a; }
+.swk-wait { flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: #a39a86; border: 1.5px dashed #e0d5bf; border-radius: 999px; padding: 5px 10px; }
+.swk-more { margin-top: 10px; font-size: 13px; font-weight: 700; color: #8a7f6a; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.swk-more-btn { border: 1.5px solid #eadfca; background: #fbf8f1; color: #3d3428; border-radius: 999px; padding: 5px 12px; font: inherit; font-weight: 800; cursor: pointer; }
+@media (max-width: 760px) {
+  .swk { padding: 14px 14px 12px; }
+  .swk-title { font-size: 20px; }
+  /* 手機：科目標籤疊到標題上面，標題才有整行可以用；按鈕靠右垂直置中 */
+  .swk-hit { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; padding: 10px 12px; }
+  .swk-subj { grid-column: 1; justify-self: start; min-width: 0; font-size: 11px; padding: 2px 6px; }
+  .swk-txt { grid-column: 1; }
+  .swk-go, .swk-wait { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .swk-txt b { font-size: 15px; }
+  .swk-n { display: none; }
+}
+html.fest-xmas .swk { border-color: rgba(28,53,102,.18); box-shadow: 0 16px 36px -30px rgba(18,32,68,.8); }
+.swk-txt em.swk-past { color: #9a6b4f; }

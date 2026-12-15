@@ -828,6 +828,46 @@ function MatchFitGrid({
 }) {
   var ref = React.useRef(null);
   useFitHeight(ref, true, 200, true); // v664：clampHost——iPad 橫式 690 高時，捲動容器只有 550px 高，格子卻按「視窗底」算，最後一排被切掉
+  /* v799（Alan：小朋友玩配對會不小心把畫面滑走）：遊戲進行中整個畫面固定不動。
+     · 先把所有捲動容器捲回最上面（格子高度就是照這個位置算的＝剛好一整頁）
+     · 再把它們 overflow 鎖住，並擋掉單指滑動（iOS 只鎖 overflow 擋不住）
+     · 雙指照樣可以放大；只在「遊戲中」鎖，準備畫面／結算畫面照常可以捲；離開就還原 */
+  React.useEffect(() => {
+    var el = ref.current;
+    if (!el) return;
+    var locked = [];
+    for (var n = el.parentElement; n; n = n.parentElement) {
+      var root = n === document.documentElement || n === document.body;
+      if (!root && !/(auto|scroll)/.test(getComputedStyle(n).overflowY)) continue;
+      locked.push([n, n.style.overflow, n.style.overscrollBehavior]);
+      try {
+        n.scrollTop = 0;
+      } catch (e) {}
+      n.style.overflow = 'hidden';
+      n.style.overscrollBehavior = 'none';
+    }
+    try {
+      window.scrollTo(0, 0);
+    } catch (e) {}
+    var stop = e => {
+      if (e.touches && e.touches.length > 1) return;
+      if (e.cancelable) e.preventDefault();
+    };
+    document.addEventListener('touchmove', stop, {
+      passive: false
+    });
+    document.documentElement.classList.add('fc-match-lock');
+    return () => {
+      document.removeEventListener('touchmove', stop, {
+        passive: false
+      });
+      document.documentElement.classList.remove('fc-match-lock');
+      locked.forEach(([n, o, ob]) => {
+        n.style.overflow = o;
+        n.style.overscrollBehavior = ob;
+      });
+    };
+  }, []);
   // v376: 跟單字卡／學習共用同一套（原本沒扣外層 padding，會多出一截）
   return /*#__PURE__*/React.createElement("div", {
     className: "fc-match-grid",

@@ -3685,6 +3685,18 @@ function App() {
                   onOpenGrowth={() => setGrowthOpen(true)}
                 />
               )}
+              {/* v800 🏫 這週學校在上什麼：大廳最上面，照學校進度表列出外師／中師每一科，一點就到對應的練習 */}
+              {!editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && (
+                <window.SchoolWeekCard pace={paceWeek} nextF={paceNextF} week={week} weekId={weekId}
+                  categories={activeCategories} qmProg={qmProgress} weeks={weeks} weekOrder={viewOrder}
+                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)}
+                  onOpen={(wid, cat, itemId) => {
+                    const idx = viewOrder.indexOf(wid);
+                    if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }   // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
+                    setCatView(itemId ? { ...cat, itemId } : cat);
+                    scrollPageToTop();
+                  }}/>
+              )}
               {/* v269: 還有未完成任務時，一個呼吸的金色箭頭輕輕指向任務清單（全做完就消失） */}
               {!editMode && !isSummerLib && getNextTask(null) && (
                 <div className="wh-task-cue" aria-hidden="true">

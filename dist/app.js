@@ -5082,6 +5082,28 @@ function App() {
     weekAvg: weekAvgScore,
     syncing: !cloudSeen,
     onOpenGrowth: () => setGrowthOpen(true)
+  }), !editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.SchoolWeekCard, {
+    pace: paceWeek,
+    nextF: paceNextF,
+    week: week,
+    weekId: weekId,
+    categories: activeCategories,
+    qmProg: qmProgress,
+    weeks: weeks,
+    weekOrder: viewOrder,
+    isCurrent: weekIdx === bestWeekIdx(viewOrder, weeks),
+    onOpen: (wid, cat, itemId) => {
+      var idx = viewOrder.indexOf(wid);
+      if (idx >= 0 && idx !== weekIdx) {
+        returnWeekRef.current = weekIdx;
+        setWeekIdx(idx);
+      } // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
+      setCatView(itemId ? {
+        ...cat,
+        itemId
+      } : cat);
+      scrollPageToTop();
+    }
   }), !editMode && !isSummerLib && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
     className: "wh-task-cue",
     "aria-hidden": "true"
