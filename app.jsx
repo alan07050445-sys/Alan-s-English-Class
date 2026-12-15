@@ -3467,6 +3467,19 @@ function App() {
   // IMPORTANT: LoadingScreen must never change its tree position between renders.
   // If it does, React unmounts+remounts it and the CSS animations reset.
   // Solution: one Fragment, appContent slot first, LoadingScreen always last.
+  /* v792 今天做這個／v802 收進進度卡：只有今天所在的那一週才有；老師開上課模式（投影）時不出現個人份量 */
+  const todayPlanProps = (!editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher)) ? {
+    week, weekId, allItems, categories: activeCategories, qmProg: qmProgress, weeks, weekOrder: viewOrder,
+    range: weekRangeOf(week, weekId, new Date()), pacing, grade, user, isTeacher, progressItems: myProgressItems, cloudDaily: myDaily,
+    onOpenTask: (cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); },
+    onOpenPastTask: (wid, cat, itemId) => {
+      const idx = viewOrder.indexOf(wid);
+      if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }
+      setCatView({ ...cat, itemId });
+      scrollPageToTop();
+    },
+  } : null;
+
   return (
     <React.Fragment>
       {/* v301: 登出過場——柔和淡入的「期待下次見面」，約 1 秒後才真的登出 */}
@@ -3690,7 +3703,7 @@ function App() {
               {!editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && (
                 <window.SchoolWeekCard pace={paceWeek} nextF={paceNextF} week={week} weekId={weekId}
                   categories={activeCategories} qmProg={qmProgress} weeks={weeks} weekOrder={viewOrder}
-                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)}
+                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)} today={todayPlanProps}
                   onOpen={(wid, cat, itemId) => {
                     const idx = viewOrder.indexOf(wid);
                     if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }   // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
@@ -3706,20 +3719,8 @@ function App() {
                   </svg>
                 </div>
               )}
-              {/* v792 ▶ 今天做這個（Alan：「學生一上線就知道今天要幹嘛」）：只在今天所在的那一週出現；
-                  老師開上課模式時收起來（投影給全班看的時候不需要個人份量） */}
-              {!editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher) && (
-                <window.TodayPlan week={week} weekId={weekId} allItems={allItems} categories={activeCategories} qmProg={qmProgress}
-                  weeks={weeks} weekOrder={viewOrder} range={weekRangeOf(week, weekId, new Date())} pacing={pacing} grade={grade}
-                  user={user} isTeacher={isTeacher} progressItems={myProgressItems} cloudDaily={myDaily}
-                  onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
-                  onOpenPastTask={(wid, cat, itemId) => {
-                    const idx = viewOrder.indexOf(wid);
-                    if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }
-                    setCatView({ ...cat, itemId });
-                    scrollPageToTop();
-                  }}/>
-              )}
+              {/* v792 ▶ 今天做這個：v802 起收進上面那張進度卡；只有沒匯入進度表的年級才用原本這張 */}
+              {todayPlanProps && !(paceWeek && window.SchoolWeekCard) && <window.TodayPlan {...todayPlanProps}/>}
               {!editMode && !isSummerLib && (isTeacher || (rpProg && rpProg.published)) && window.ReviewPathCard && (
                 <window.ReviewPathCard rp={rpProg} isTeacher={isTeacher} onOpen={() => setRpOpen(true)} onEdit={() => setRpEdit(true)}/>
               )}

@@ -8497,6 +8497,8 @@ function swkRows({
     MORE
   };
 }
+/* v802（Alan：「這樣會太複雜，應該如何結合？我覺得這週學校在上什麼很好」）：「今天做這個」收進這張卡——
+   today＝TodayPlan 的 props（只有今天所在的那一週才給），上面一顆大按鈕、下面兩顆小按鈕，不再另外一張卡。 */
 function SchoolWeekCard({
   pace,
   nextF,
@@ -8507,7 +8509,8 @@ function SchoolWeekCard({
   weeks,
   weekOrder,
   isCurrent,
-  onOpen
+  onOpen,
+  today
 }) {
   var rows = useQMM(() => swkRows({
     pace,
@@ -8519,7 +8522,8 @@ function SchoolWeekCard({
     weekOrder
   }), [pace, week, weekId, categories, qmProg, weeks, weekOrder]);
   var go = r => onOpen && onOpen(r.wid, r.cat, r.next ? r.next.id : null);
-  if (!rows || !rows.IT.length && !rows.LT.length) return null;
+  // 進度表這週是空的 → 卡片不出現，但「今天做這個」不能跟著不見，退回原本那張
+  if (!rows || !rows.IT.length && !rows.LT.length) return today ? /*#__PURE__*/React.createElement(TodayPlan, today) : null;
   var nf = nextF || {};
   var examNow = ['it', 'lt'].map(s => nf[s] && nf[s].in === 0 ? {
     s,
@@ -8561,7 +8565,7 @@ function SchoolWeekCard({
     }, "\u8001\u5E2B\u6E96\u5099\u4E2D")));
   };
   var n = pace.n || (String(weekId).match(/W(\d+)/) || [])[1];
-  return /*#__PURE__*/React.createElement("section", {
+  var card = (top, bottom) => /*#__PURE__*/React.createElement("section", {
     className: "swk",
     "aria-label": "\u9019\u9031\u5B78\u6821\u5728\u4E0A\u4EC0\u9EBC"
   }, /*#__PURE__*/React.createElement("div", {
@@ -8578,7 +8582,7 @@ function SchoolWeekCard({
   }, "\uD83D\uDCDD \u9019\u9031\u8003 ", side(x.s), " ", examShort(x.name))), examSoon.map(x => /*#__PURE__*/React.createElement("span", {
     key: x.s,
     className: "swk-exam soon"
-  }, "\u4E0B\u9031\u8003 ", side(x.s), " ", examShort(x.name))))), /*#__PURE__*/React.createElement("div", {
+  }, "\u4E0B\u9031\u8003 ", side(x.s), " ", examShort(x.name))))), top, /*#__PURE__*/React.createElement("div", {
     className: "swk-cols"
   }, rows.IT.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "swk-col"
@@ -8601,7 +8605,10 @@ function SchoolWeekCard({
     type: "button",
     className: "swk-more-btn",
     onClick: () => go(r)
-  }, r.subj, " ", r.done, "/", r.total))));
+  }, r.subj, " ", r.done, "/", r.total))), bottom);
+  return today ? /*#__PURE__*/React.createElement(TodayPlan, _extends({}, today, {
+    renderIn: card
+  })) : card(null, null);
 }
 function TodayPlan({
   week,
@@ -8619,9 +8626,11 @@ function TodayPlan({
   progressItems,
   cloudDaily,
   onOpenTask,
-  onOpenPastTask
+  onOpenPastTask,
+  renderIn
 }) {
   var TP = window.TodayPlanCore;
+  var [revOpen, setRevOpen] = useQM(false); // v802：收進進度卡時，考前複習點了才展開
   var attempts = useMyAttempts(user, isTeacher);
   var [misOpen, setMisOpen] = useQM(false);
   var [misLoading, setMisLoading] = useQM(false);
@@ -8674,7 +8683,7 @@ function TodayPlan({
   }, [exams, weeks, weekOrder, weekId, qmProg, weak]);
   var hasMistakes = useQMM(() => Object.values(progressItems || {}).some(p => p && Array.isArray(p.wrongQuestions) && p.wrongQuestions.length), [progressItems]);
   var days = useQMM(() => TP ? TP.activeDays(qmProg, attempts, now) : 0, [qmProg, attempts]);
-  if (!plan || !plan.total) return null;
+  if (!plan || !plan.total) return renderIn ? renderIn(null, null) : null;
   /* 🚀 挑戰：本週作業全部做完才有；每天最多 2 輪（存檔的輪數與「開始過」的次數取大的——中途離開再重開也算一次，不然可以一直叫 AI 出題） */
   var CC = window.ChallengeCore;
   var chalSrcOk = !!(CC && window._aiAsk && CC.enough(CC.sourceOf(week)));
@@ -8715,6 +8724,74 @@ function TodayPlan({
   var weakText = weak.slice(0, 2).map(w => window.skillName && window.skillName(w.skill) || w.skill).filter(Boolean).join('、');
   var resume = plan.next ? loadResumeMap() : null;
   var nextResume = plan.next && resume ? resumeFromMap(resume, `${weekId}_${plan.next.id}`, null) : null;
+  var reviewChips = review.map(u => /*#__PURE__*/React.createElement("button", {
+    key: u.wid + u.id,
+    className: "tp-chip",
+    onClick: () => u.cat && onOpenPastTask && onOpenPastTask(u.wid, u.cat, u.id)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "tp-chip-t"
+  }, label(u.it)), lesson(u.it) && /*#__PURE__*/React.createElement("em", {
+    className: "tp-chip-l"
+  }, lesson(u.it)), /*#__PURE__*/React.createElement("em", null, u.pct != null ? `上次 ${u.pct} 分` : '還沒做')));
+  var modals = /*#__PURE__*/React.createElement(React.Fragment, null, chal > 0 && /*#__PURE__*/React.createElement(ChallengePlayer, {
+    week: week,
+    weekId: weekId,
+    grade: grade,
+    round: chal,
+    isTeacher: isTeacher,
+    onClose: () => setChal(0)
+  }), misOpen && window.DailyMistakeReview && /*#__PURE__*/React.createElement(window.DailyMistakeReview, {
+    user: user,
+    isTeacher: isTeacher,
+    weeks: weeks,
+    weekOrder: weekOrder,
+    weekId: weekId,
+    progressItems: progressItems,
+    cloudDaily: cloudDaily,
+    onClose: () => setMisOpen(false)
+  }));
+  /* v802：收進「這週學校在上什麼」——學生只看到一顆大按鈕，不列今天那幾個 */
+  if (renderIn) {
+    var top = /*#__PURE__*/React.createElement("div", {
+      className: "swk-today"
+    }, plan.allDone ? /*#__PURE__*/React.createElement("div", {
+      className: "swk-fin"
+    }, "\uD83C\uDF89 ", plan.assignedMode ? '這週的作業都完成了' : '這週的練習都完成了') : plan.todayDone ? /*#__PURE__*/React.createElement("div", {
+      className: "swk-fin"
+    }, "\u2713 \u4ECA\u5929\u5B8C\u6210\u4E86") : plan.next && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "swk-start",
+      onClick: () => open(plan.next)
+    }, /*#__PURE__*/React.createElement("b", null, nextResume ? '▶ 繼續今天的練習' : '▶ 開始今天的練習'), /*#__PURE__*/React.createElement("span", null, nextResume ? `從第 ${nextResume.deckPos + 1} 題接著做 · ` : '', "\u4ECA\u5929 ", plan.quota, " \u500B\uFF0C\u5DF2\u5B8C\u6210 ", plan.doneToday, " \u500B")), !plan.allDone && plan.todayDone && plan.next && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "swk-more-btn",
+      onClick: () => open(plan.next)
+    }, "\u518D\u591A\u505A\u4E00\u500B \u2192"), plan.allDone && chalSrcOk && (chalLeft > 0 ? /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "swk-more-btn",
+      onClick: () => setChal(chalUsed + 1)
+    }, "\uD83D\uDE80 \u6311\u6230\u66F4\u96E3\u7684\uFF08\u4ECA\u5929\u9084\u53EF\u4EE5 ", chalLeft, " \u8F2A\uFF09") : /*#__PURE__*/React.createElement("span", {
+      className: "swk-note"
+    }, "\uD83D\uDE80 \u4ECA\u5929\u7684\u6311\u6230\u505A\u5B8C\u4E86\uFF0C\u660E\u5929\u518D\u4F86")));
+    var bottom = /*#__PURE__*/React.createElement(React.Fragment, null, (review.length > 0 || hasMistakes) && /*#__PURE__*/React.createElement("div", {
+      className: "swk-tools"
+    }, review.length > 0 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "swk-more-btn",
+      "aria-expanded": revOpen,
+      onClick: () => setRevOpen(o => !o)
+    }, "\uD83D\uDCDD \u8003\u524D\u8907\u7FD2 ", revOpen ? '▴' : '▾'), hasMistakes && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "swk-more-btn",
+      onClick: openMistakes,
+      disabled: misLoading
+    }, misLoading ? '準備題目中…' : '📕 錯題複習')), revOpen && review.length > 0 && /*#__PURE__*/React.createElement("div", {
+      className: "swk-review"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "swk-note"
+    }, "\u7BC4\u570D\u5167\u5206\u6578\u6700\u4F4E\u3001\u6700\u9700\u8981\u52A0\u5F37\u7684", weakText ? `（最近要加強：${weakText}）` : '', "\uFF1A"), reviewChips), modals);
+    return renderIn(top, bottom);
+  }
   return /*#__PURE__*/React.createElement("section", {
     className: 'tp' + (plan.todayDone ? ' done' : ''),
     "aria-label": "\u4ECA\u5929\u505A\u9019\u500B"
@@ -8768,33 +8845,9 @@ function TodayPlan({
     }
   })), review.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "tp-review"
-  }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCDD \u8003\u524D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, "\u7BC4\u570D\u5167\u5206\u6578\u6700\u4F4E\u3001\u6700\u9700\u8981\u52A0\u5F37\u7684\uFF1A"), review.map(u => /*#__PURE__*/React.createElement("button", {
-    key: u.wid + u.id,
-    className: "tp-chip",
-    onClick: () => u.cat && onOpenPastTask && onOpenPastTask(u.wid, u.cat, u.id)
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "tp-chip-t"
-  }, label(u.it)), lesson(u.it) && /*#__PURE__*/React.createElement("em", {
-    className: "tp-chip-l"
-  }, lesson(u.it)), /*#__PURE__*/React.createElement("em", null, u.pct != null ? `上次 ${u.pct} 分` : '還沒做')))), weakText && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCDD \u8003\u524D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, "\u7BC4\u570D\u5167\u5206\u6578\u6700\u4F4E\u3001\u6700\u9700\u8981\u52A0\u5F37\u7684\uFF1A"), reviewChips), weakText && /*#__PURE__*/React.createElement("div", {
     className: "tp-weak"
-  }, "\u6700\u8FD1\u8981\u52A0\u5F37\uFF1A", /*#__PURE__*/React.createElement("b", null, weakText)), chal > 0 && /*#__PURE__*/React.createElement(ChallengePlayer, {
-    week: week,
-    weekId: weekId,
-    grade: grade,
-    round: chal,
-    isTeacher: isTeacher,
-    onClose: () => setChal(0)
-  }), misOpen && window.DailyMistakeReview && /*#__PURE__*/React.createElement(window.DailyMistakeReview, {
-    user: user,
-    isTeacher: isTeacher,
-    weeks: weeks,
-    weekOrder: weekOrder,
-    weekId: weekId,
-    progressItems: progressItems,
-    cloudDaily: cloudDaily,
-    onClose: () => setMisOpen(false)
-  }));
+  }, "\u6700\u8FD1\u8981\u52A0\u5F37\uFF1A", /*#__PURE__*/React.createElement("b", null, weakText)), modals);
 }
 
 /* ══════════════════════════════════════════════════════

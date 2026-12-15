@@ -4817,6 +4817,42 @@ function App() {
   // IMPORTANT: LoadingScreen must never change its tree position between renders.
   // If it does, React unmounts+remounts it and the CSS animations reset.
   // Solution: one Fragment, appContent slot first, LoadingScreen always last.
+  /* v792 今天做這個／v802 收進進度卡：只有今天所在的那一週才有；老師開上課模式（投影）時不出現個人份量 */
+  var todayPlanProps = !editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher) ? {
+    week,
+    weekId,
+    allItems,
+    categories: activeCategories,
+    qmProg: qmProgress,
+    weeks,
+    weekOrder: viewOrder,
+    range: weekRangeOf(week, weekId, new Date()),
+    pacing,
+    grade,
+    user,
+    isTeacher,
+    progressItems: myProgressItems,
+    cloudDaily: myDaily,
+    onOpenTask: (cat, itemId) => {
+      setCatView({
+        ...cat,
+        itemId
+      });
+      scrollPageToTop();
+    },
+    onOpenPastTask: (wid, cat, itemId) => {
+      var idx = viewOrder.indexOf(wid);
+      if (idx >= 0 && idx !== weekIdx) {
+        returnWeekRef.current = weekIdx;
+        setWeekIdx(idx);
+      }
+      setCatView({
+        ...cat,
+        itemId
+      });
+      scrollPageToTop();
+    }
+  } : null;
   return /*#__PURE__*/React.createElement(React.Fragment, null, farewell && /*#__PURE__*/React.createElement("div", {
     className: "app-farewell",
     role: "status",
@@ -5093,6 +5129,7 @@ function App() {
     weeks: weeks,
     weekOrder: viewOrder,
     isCurrent: weekIdx === bestWeekIdx(viewOrder, weeks),
+    today: todayPlanProps,
     onOpen: (wid, cat, itemId) => {
       var idx = viewOrder.indexOf(wid);
       if (idx >= 0 && idx !== weekIdx) {
@@ -5119,41 +5156,7 @@ function App() {
     strokeLinejoin: "round"
   }, /*#__PURE__*/React.createElement("path", {
     d: "M5 9l7 7 7-7"
-  }))), !editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher) && /*#__PURE__*/React.createElement(window.TodayPlan, {
-    week: week,
-    weekId: weekId,
-    allItems: allItems,
-    categories: activeCategories,
-    qmProg: qmProgress,
-    weeks: weeks,
-    weekOrder: viewOrder,
-    range: weekRangeOf(week, weekId, new Date()),
-    pacing: pacing,
-    grade: grade,
-    user: user,
-    isTeacher: isTeacher,
-    progressItems: myProgressItems,
-    cloudDaily: myDaily,
-    onOpenTask: (cat, itemId) => {
-      setCatView({
-        ...cat,
-        itemId
-      });
-      scrollPageToTop();
-    },
-    onOpenPastTask: (wid, cat, itemId) => {
-      var idx = viewOrder.indexOf(wid);
-      if (idx >= 0 && idx !== weekIdx) {
-        returnWeekRef.current = weekIdx;
-        setWeekIdx(idx);
-      }
-      setCatView({
-        ...cat,
-        itemId
-      });
-      scrollPageToTop();
-    }
-  }), !editMode && !isSummerLib && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
+  }))), todayPlanProps && !(paceWeek && window.SchoolWeekCard) && /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps), !editMode && !isSummerLib && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
     rp: rpProg,
     isTeacher: isTeacher,
     onOpen: () => setRpOpen(true),

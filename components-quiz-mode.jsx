@@ -6820,10 +6820,13 @@ function swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }) {
   }).filter(Boolean);
   return { IT: IT.filter(Boolean), LT: LT.filter(Boolean), MORE };
 }
-function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, weekOrder, isCurrent, onOpen }) {
+/* v802（Alan：「這樣會太複雜，應該如何結合？我覺得這週學校在上什麼很好」）：「今天做這個」收進這張卡——
+   today＝TodayPlan 的 props（只有今天所在的那一週才給），上面一顆大按鈕、下面兩顆小按鈕，不再另外一張卡。 */
+function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, weekOrder, isCurrent, onOpen, today }) {
   const rows = useQMM(() => swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }), [pace, week, weekId, categories, qmProg, weeks, weekOrder]);
   const go = (r) => onOpen && onOpen(r.wid, r.cat, r.next ? r.next.id : null);
-  if (!rows || (!rows.IT.length && !rows.LT.length)) return null;
+  // 進度表這週是空的 → 卡片不出現，但「今天做這個」不能跟著不見，退回原本那張
+  if (!rows || (!rows.IT.length && !rows.LT.length)) return today ? <TodayPlan {...today}/> : null;
   const nf = nextF || {};
   const examNow = ['it', 'lt'].map(s => nf[s] && nf[s].in === 0 ? { s, name: nf[s].name } : null).filter(Boolean);
   const examSoon = ['it', 'lt'].map(s => nf[s] && nf[s].in === 1 ? { s, name: nf[s].name } : null).filter(Boolean);
@@ -6853,7 +6856,7 @@ function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, 
     );
   };
   const n = pace.n || (String(weekId).match(/W(\d+)/) || [])[1];
-  return (
+  const card = (top, bottom) => (
     <section className="swk" aria-label="這週學校在上什麼">
       <div className="swk-head">
         <div>
@@ -6865,6 +6868,7 @@ function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, 
           {examSoon.map(x => <span key={x.s} className="swk-exam soon">下週考 {side(x.s)} {examShort(x.name)}</span>)}
         </div>
       </div>
+      {top}
       <div className="swk-cols">
         {rows.IT.length > 0 && (
           <div className="swk-col"><div className="swk-who">外師 IT</div><ul>{rows.IT.map(r => <Row key={r.key} r={r}/>)}</ul></div>
@@ -6880,12 +6884,15 @@ function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, 
           </button>
         ))}</div>
       )}
+      {bottom}
     </section>
   );
+  return today ? <TodayPlan {...today} renderIn={card}/> : card(null, null);
 }
 
-function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrder, range, pacing, grade, user, isTeacher, progressItems, cloudDaily, onOpenTask, onOpenPastTask }) {
+function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrder, range, pacing, grade, user, isTeacher, progressItems, cloudDaily, onOpenTask, onOpenPastTask, renderIn }) {
   const TP = window.TodayPlanCore;
+  const [revOpen, setRevOpen] = useQM(false);   // v802：收進進度卡時，考前複習點了才展開
   const attempts = useMyAttempts(user, isTeacher);
   const [misOpen, setMisOpen] = useQM(false);
   const [misLoading, setMisLoading] = useQM(false);
@@ -6911,7 +6918,7 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
   }, [exams, weeks, weekOrder, weekId, qmProg, weak]);
   const hasMistakes = useQMM(() => Object.values(progressItems || {}).some(p => p && Array.isArray(p.wrongQuestions) && p.wrongQuestions.length), [progressItems]);
   const days = useQMM(() => (TP ? TP.activeDays(qmProg, attempts, now) : 0), [qmProg, attempts]);
-  if (!plan || !plan.total) return null;
+  if (!plan || !plan.total) return renderIn ? renderIn(null, null) : null;
   /* 🚀 挑戰：本週作業全部做完才有；每天最多 2 輪（存檔的輪數與「開始過」的次數取大的——中途離開再重開也算一次，不然可以一直叫 AI 出題） */
   const CC = window.ChallengeCore;
   const chalSrcOk = !!(CC && window._aiAsk && CC.enough(CC.sourceOf(week)));
@@ -6937,6 +6944,60 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
   const weakText = weak.slice(0, 2).map(w => (window.skillName && window.skillName(w.skill)) || w.skill).filter(Boolean).join('、');
   const resume = plan.next ? loadResumeMap() : null;
   const nextResume = plan.next && resume ? resumeFromMap(resume, `${weekId}_${plan.next.id}`, null) : null;
+
+  const reviewChips = review.map(u => (
+      <button key={u.wid + u.id} className="tp-chip" onClick={() => u.cat && onOpenPastTask && onOpenPastTask(u.wid, u.cat, u.id)}>
+        <span className="tp-chip-t">{label(u.it)}</span>
+        {lesson(u.it) && <em className="tp-chip-l">{lesson(u.it)}</em>}
+        <em>{u.pct != null ? `上次 ${u.pct} 分` : '還沒做'}</em>
+      </button>
+    ));
+  const modals = (<>
+      {chal > 0 && <ChallengePlayer week={week} weekId={weekId} grade={grade} round={chal} isTeacher={isTeacher} onClose={() => setChal(0)}/>}
+      {misOpen && window.DailyMistakeReview && (
+        <window.DailyMistakeReview user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={weekOrder} weekId={weekId}
+          progressItems={progressItems} cloudDaily={cloudDaily} onClose={() => setMisOpen(false)}/>
+      )}
+  </>);
+  /* v802：收進「這週學校在上什麼」——學生只看到一顆大按鈕，不列今天那幾個 */
+  if (renderIn) {
+    const top = (
+      <div className="swk-today">
+        {plan.allDone ? (
+          <div className="swk-fin">🎉 {plan.assignedMode ? '這週的作業都完成了' : '這週的練習都完成了'}</div>
+        ) : plan.todayDone ? (
+          <div className="swk-fin">✓ 今天完成了</div>
+        ) : plan.next && (
+          <button type="button" className="swk-start" onClick={() => open(plan.next)}>
+            <b>{nextResume ? '▶ 繼續今天的練習' : '▶ 開始今天的練習'}</b>
+            <span>{nextResume ? `從第 ${nextResume.deckPos + 1} 題接著做 · ` : ''}今天 {plan.quota} 個，已完成 {plan.doneToday} 個</span>
+          </button>
+        )}
+        {!plan.allDone && plan.todayDone && plan.next && (
+          <button type="button" className="swk-more-btn" onClick={() => open(plan.next)}>再多做一個 →</button>
+        )}
+        {plan.allDone && chalSrcOk && (chalLeft > 0
+          ? <button type="button" className="swk-more-btn" onClick={() => setChal(chalUsed + 1)}>🚀 挑戰更難的（今天還可以 {chalLeft} 輪）</button>
+          : <span className="swk-note">🚀 今天的挑戰做完了，明天再來</span>)}
+      </div>
+    );
+    const bottom = (<>
+      {(review.length > 0 || hasMistakes) && (
+        <div className="swk-tools">
+          {review.length > 0 && <button type="button" className="swk-more-btn" aria-expanded={revOpen} onClick={() => setRevOpen(o => !o)}>📝 考前複習 {revOpen ? '▴' : '▾'}</button>}
+          {hasMistakes && <button type="button" className="swk-more-btn" onClick={openMistakes} disabled={misLoading}>{misLoading ? '準備題目中…' : '📕 錯題複習'}</button>}
+        </div>
+      )}
+      {revOpen && review.length > 0 && (
+        <div className="swk-review">
+          <span className="swk-note">範圍內分數最低、最需要加強的{weakText ? `（最近要加強：${weakText}）` : ''}：</span>
+          {reviewChips}
+        </div>
+      )}
+      {modals}
+    </>);
+    return renderIn(top, bottom);
+  }
 
   return (
     <section className={'tp' + (plan.todayDone ? ' done' : '')} aria-label="今天做這個">
@@ -6982,21 +7043,11 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
       {review.length > 0 && (
         <div className="tp-review">
           <b>📝 考前複習</b><span>範圍內分數最低、最需要加強的：</span>
-          {review.map(u => (
-            <button key={u.wid + u.id} className="tp-chip" onClick={() => u.cat && onOpenPastTask && onOpenPastTask(u.wid, u.cat, u.id)}>
-              <span className="tp-chip-t">{label(u.it)}</span>
-              {lesson(u.it) && <em className="tp-chip-l">{lesson(u.it)}</em>}
-              <em>{u.pct != null ? `上次 ${u.pct} 分` : '還沒做'}</em>
-            </button>
-          ))}
+          {reviewChips}
         </div>
       )}
       {weakText && <div className="tp-weak">最近要加強：<b>{weakText}</b></div>}
-      {chal > 0 && <ChallengePlayer week={week} weekId={weekId} grade={grade} round={chal} isTeacher={isTeacher} onClose={() => setChal(0)}/>}
-      {misOpen && window.DailyMistakeReview && (
-        <window.DailyMistakeReview user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={weekOrder} weekId={weekId}
-          progressItems={progressItems} cloudDaily={cloudDaily} onClose={() => setMisOpen(false)}/>
-      )}
+      {modals}
     </section>
   );
 }
