@@ -3758,6 +3758,16 @@ function TypeAnswerIntro({
 /* ══════════════════════════════════════════════════════
    TYPE-ANSWER PLAYER
 ══════════════════════════════════════════════════════ */
+/* v811 🔴 改錯題只差逗號或大小寫時（If it rains my dog… → If it rains, my dog…），
+   平常「不看標點」的批改會讓學生原封不動送出也算對 → 這種題目要看標點和大小寫。句尾的句點不計較。 */
+function rwPunctMiss(prompt, answer, input) {
+  var c = x => String(x || '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').replace(/\s+([,.!?;:])/g, '$1').trim();
+  var words = x => c(x).toLowerCase().replace(/[^a-z0-9']+/g, ' ').trim();
+  if (words(prompt) !== words(answer) || c(prompt) === c(answer)) return false;
+  var end = x => x.replace(/[.!?]+$/, '');
+  var f = end(c(prompt)) === end(c(answer)) ? c : x => end(c(x));
+  return f(input) !== f(answer);
+}
 function TypeAnswerPlayer({
   item,
   progressKey,
@@ -3817,6 +3827,10 @@ function TypeAnswerPlayer({
     // v428：大小寫、標點不算錯；isn't＝is not；老師校稿時列的其他正確寫法也算對
     var correct = window.gnAnswerOk ? window.gnAnswerOk(input, current.answer, current.accept, cs) : cs.caseSensitive ? input.trim() === (current.answer || '').trim() : input.trim().toLowerCase() === (current.answer || '').trim().toLowerCase();
     setTip('');
+    if (correct && isRw && rwPunctMiss(current.prompt, current.answer, input)) {
+      correct = false;
+      setTip('看看逗號和大小寫，還有地方沒改到');
+    }
     // 中翻英：程式比不上的，再請 AI 判斷「意思對、文法對」的其他說法（平常答對不花這個時間）
     if (!correct && isTr && window.aiJudgeTranslation) {
       setJudging(true);
@@ -4343,7 +4357,7 @@ function QuizModePlayer({
         wrongIds = finalWrongList.map(x => x.id);
       var mem = window.WordRoots.remember(drawMem(item.id), asked, wrongIds, (item.questions || []).length);
       drawSave(item.id, mem);
-      setWeakZh(fs / total < 0.8 ? mem.weak.map(k => window.WordRoots.SK_ZH[k]).filter(Boolean).join('、') : '');
+      setWeakZh(fs / total < 0.8 ? mem.weak.map(k => window.WordRoots.SK_ZH[k] || k).filter(Boolean).join('、') : '');
     }
     var v = item && item.pick ? CC && CC.judgeRun(runsRef.current, total) === 'rush' ? 'rush' : 'ok' : CC && redoSrc && window._aiAsk && !String(weekId || '').startsWith('sl') && (isTea || redoLeft() > 0) ? CC.judgeRun(runsRef.current, total) : 'ok';
     setVerdict(v);

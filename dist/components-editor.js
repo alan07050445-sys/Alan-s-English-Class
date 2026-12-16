@@ -11684,6 +11684,8 @@ function GrammarNotesModal({
   var [imgs, setImgs] = useS([]); // [{ media_type, data, preview, name }]
   var [cat, setCat] = useS(defaultCat || 'grammar');
   var [grade, setGrade] = useS(defaultGrade || 'g4');
+  var [path, setPath] = useS(true); // v811：闖關路線（每一課一樣的順序）／自己挑題型
+  var [tsBusy, setTsBusy] = useS(false);
   var [nMcq, setNMcq] = useS(8);
   var [nFill, setNFill] = useS(8);
   /* v542：一個練習最多幾題（跟一鍵出單字同一個預設值、同一條切法） */
@@ -11748,6 +11750,8 @@ function GrammarNotesModal({
   var fileRef = React.useRef(null);
   useE(() => {
     if (!open) return;
+    setPath(!!window.GrammarPath);
+    setTsBusy(false);
     setTitle(defaultTitle || '');
     setText(defaultText || ''); /* v474：原本的教學重點先填好 */
     setImgs([]);
@@ -11779,6 +11783,7 @@ function GrammarNotesModal({
     busy: !!busy,
     title: title.trim() || res && res.sheet && res.sheet.topic || '文法',
     data: {
+      path,
       title,
       text,
       cat,
@@ -11792,6 +11797,7 @@ function GrammarNotesModal({
     },
     apply: d => {
       runRef.current++;
+      setPath(!!d.path);
       setTitle(d.title);
       setText(d.text);
       setCat(d.cat);
@@ -11829,7 +11835,35 @@ function GrammarNotesModal({
       setErr('有檔案讀不出來，請換一個試試。');
     }
   };
-  var ready = (imgs.length > 0 || text.trim().length >= 20) && nMcq + nFill + nTr + nRw + nCircle + nSort > 0;
+  var ready = (imgs.length > 0 || text.trim().length >= 20) && (path || nMcq + nFill + nTr + nRw + nCircle + nSort > 0);
+  var gpAi = {
+    ask: window._aiAsk,
+    model: typeof GN_READ_MODEL !== 'undefined' && GN_READ_MODEL || 'claude-sonnet-5'
+  }; // 校對和總測驗用比較強的
+  var gpArgs = (sheet, pack) => ({
+    ...gpAi,
+    topic: sheet.topic || title,
+    notes: sheet.notes || text,
+    grade,
+    note: aiNote,
+    caseMatters: !!(pack.caseMatters || sheet.caseMatters),
+    pack
+  });
+  var redoTest = async () => {
+    setTsBusy(true);
+    setErr('');
+    try {
+      var t = await window.GrammarPath.makeTest(gpArgs(res.sheet, res));
+      setRes(r => ({
+        ...r,
+        test: t.test,
+        testFresh: t.fresh
+      }));
+    } catch (e) {
+      setErr('總測驗這次沒有產生成功，請再按一次。');
+    }
+    setTsBusy(false);
+  };
   var run = async () => {
     var id = ++runRef.current;
     var live = () => runRef.current === id;
@@ -11883,6 +11917,8 @@ function GrammarNotesModal({
         nEdit,
         nDiag,
         // v467 康橋
+        ...(path ? window.GrammarPath.COUNTS : {}),
+        // v811 闖關路線：題數固定
         caseMatters: !!sheet.caseMatters,
         teacherNote: aiNote,
         onProgress: (d, t, label) => {
@@ -11894,6 +11930,15 @@ function GrammarNotesModal({
         }
       });
       if (!live()) return;
+      if (path) {
+        setBusy({
+          done: 4,
+          total: 6,
+          label: '題目好了。正在校對答案，同時出總測驗的新題目（約 1 分鐘）'
+        });
+        Object.assign(pack, await window.GrammarPath.finish(gpArgs(sheet, pack)));
+        if (!live()) return;
+      }
       if (!title.trim()) setTitle(sheet.topicZh ? `${sheet.topic}（${sheet.topicZh}）` : sheet.topic || '文法練習');
       // 一律先開「互動教學」分頁——沒產生成功時，老師第一眼就看到提示和「🔄 重新產生」按鈕
       setRes({
@@ -11905,6 +11950,7 @@ function GrammarNotesModal({
       var warn = [];
       if (sheet.missed && sheet.missed.length) warn.push(`${sheet.missed.join('、')}沒有讀到（其他都讀好了），要的話可以換一張清楚的照片再出一次。`);
       if (pack.errors && pack.errors.length) warn.push(`「${pack.errors.join('、')}」這次沒有產生成功——其他的都好了，可以在校稿頁按「🔄 重新產生」。`);
+      if (path && !pack.checked) warn.push('這次答案沒有校對到，請自己看一下選擇題和填空題。');
       if (warn.length) setErr(warn.join(' '));
     } catch (e) {
       if (live()) setErr(e && e.message || 'AI 出題失敗，請再試一次。');
@@ -11973,7 +12019,7 @@ function GrammarNotesModal({
     type: "checkbox",
     checked: assign,
     onChange: e => setAssign(e.target.checked)
-  }), /*#__PURE__*/React.createElement("span", null, "\u5EFA\u7ACB\u5F8C", /*#__PURE__*/React.createElement("b", null, "\u6574\u7D44\u76F4\u63A5\u6307\u6D3E"), "\uFF08\u6559\u5B78\uFF0B\u4E09\u4EFD\u7DF4\u7FD2\u4E00\u6B21\u6D3E\u51FA\u53BB\uFF09")), assign && (perStudent ? /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, "\u5EFA\u7ACB\u5F8C", /*#__PURE__*/React.createElement("b", null, "\u6574\u7D44\u76F4\u63A5\u6307\u6D3E"), "\uFF08\u6559\u5B78\u548C\u5168\u90E8\u7DF4\u7FD2\u4E00\u6B21\u6D3E\u51FA\u53BB\uFF09")), assign && (perStudent ? /*#__PURE__*/React.createElement("div", {
     className: "qs-who"
   }, /*#__PURE__*/React.createElement("div", {
     className: "qs-who-bar"
@@ -12012,7 +12058,7 @@ function GrammarNotesModal({
       onClick: e => e.stopPropagation()
     }, /*#__PURE__*/React.createElement("div", {
       className: "modal-head"
-    }, /*#__PURE__*/React.createElement("h3", null, "\u270F\uFE0F \u51FA\u6587\u6CD5 ", /*#__PURE__*/React.createElement("em", null, "\u4E0A\u50B3\u8001\u5E2B\u7684\u4F5C\u696D\uFF0C\u4E00\u6B21\u505A\u597D\u300C\u4E92\u52D5\u6559\u5B78\uFF0B\u9078\u64C7\uFF0B\u586B\u7A7A\uFF0B\u4E2D\u7FFB\u82F1\u300D")), /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("h3", null, "\u270F\uFE0F \u51FA\u6587\u6CD5 ", /*#__PURE__*/React.createElement("em", null, "\u4E0A\u50B3\u8001\u5E2B\u7684\u4F5C\u696D\uFF0C\u4E00\u6B21\u505A\u597D\u6559\u5B78\u548C\u7DF4\u7FD2")), /*#__PURE__*/React.createElement("button", {
       className: "modal-close",
       "aria-label": "\u95DC\u9589",
       onClick: () => keep.close(onClose)
@@ -12104,6 +12150,19 @@ function GrammarNotesModal({
       key: c.id,
       value: c.id
     }, c.titleZh || c.title || c.id))))), /*#__PURE__*/React.createElement("div", {
+      className: "gn-mode",
+      role: "radiogroup",
+      "aria-label": "\u51FA\u984C\u65B9\u5F0F"
+    }, [[true, '闖關路線（建議）', '每一課都一樣：先學一下 → 選擇題 → 填空題 → 改錯 → 造句 → 總測驗'], [false, '自己挑題型', '找出來、分一分、中翻英、整段改錯…自己決定題數']].map(([v, n, d]) => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: n,
+      role: "radio",
+      "aria-checked": path === v,
+      className: path === v ? 'on' : '',
+      onClick: () => setPath(v)
+    }, /*#__PURE__*/React.createElement("b", null, n), /*#__PURE__*/React.createElement("span", null, d)))), path ? /*#__PURE__*/React.createElement("div", {
+      className: "field-help"
+    }, "\u9078\u64C7\u984C\u3001\u586B\u7A7A\u984C\u3001\u6539\u932F\u5404 8 \u984C\uFF0C\u9020\u53E5 5 \u984C\u3002", /*#__PURE__*/React.createElement("b", null, "\u7E3D\u6E2C\u9A57"), "\u6BCF\u6B21\u8003 10 \u984C\uFF0C\u5168\u90E8\u662F\u6C92\u505A\u904E\u7684\u65B0\u984C\u76EE\uFF1B\u6C92\u5230 80 \u5206\uFF0C\u4E0B\u4E00\u6B21\u6703\u591A\u8003\u5F31\u7684\u90A3\u4E00\u7A2E\u3002 \u8001\u5E2B\u4F5C\u696D\u4E0A\u539F\u672C\u7684\u984C\u76EE\u6703\u512A\u5148\u6536\u9032\u53BB\u3002\u51FA\u5B8C\u5148\u6821\u7A3F\uFF0C\u78BA\u8A8D\u4E86\u624D\u5BEB\u9032\u984C\u5EAB\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
       className: "gn-plan"
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -12184,7 +12243,7 @@ function GrammarNotesModal({
       value: n
     }, n, " \u7D44", n > 1 ? `（共 ${n * nSort} 個字）` : ''))))), /*#__PURE__*/React.createElement("div", {
       className: "field-help"
-    }, "\u6703\u5EFA\u7ACB\uFF1A", /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCD8 \u4E92\u52D5\u6559\u5B78"), "\uFF08\u4E00\u6B65\u4E00\u500B\u5C0F\u91CD\u9EDE\uFF0C\u6BCF\u6B65\u90FD\u8981\u5B78\u751F\u52D5\u624B\uFF1A\u9078\u4E00\u9078\u3001\u627E\u51FA\u4F86\u3001\u5206\u4E00\u5206\u3001\u627E\u932F\u5B57\uFF09\u2192 \u5B78\u5B8C\u624D\u89E3\u9396", /*#__PURE__*/React.createElement("b", null, " \uD83D\uDC49 \u627E\u51FA\u4F86 \u2192 \uD83D\uDDC2 \u5206\u4E00\u5206 \u2192 \uD83D\uDCDD \u9078\u64C7 \u2192 \u270F\uFE0F \u586B\u7A7A \u2192 \u270D\uFE0F \u6539\u5BEB\u53E5\u5B50 \u2192 \uD83D\uDD24 \u4E2D\u7FFB\u82F1"), "\uFF08\u4E0D\u8981\u7684\u9078\u300C\u4E0D\u8981\u300D\uFF09\u3002", /*#__PURE__*/React.createElement("b", null, "\u627E\u51FA\u4F86"), "\uFF1D\u5728\u53E5\u5B50\u88E1\u5708\u51FA\u540D\u8A5E\uFF0F\u52D5\u8A5E\uFF08\u6703\u518D\u7528\u53E6\u4E00\u500B AI \u6AA2\u67E5\u300C\u53EA\u6709\u4E00\u500B\u7B54\u6848\u300D\uFF09\uFF1B", /*#__PURE__*/React.createElement("b", null, "\u5206\u4E00\u5206"), "\uFF1D\u628A\u5B57\u5206\u5230 2\u20134 \u500B\u7C43\u5B50\u3002 \u8001\u5E2B\u4F5C\u696D\u4E0A\u539F\u672C\u7684\u984C\u76EE\u6703\u512A\u5148\u6536\u9032\u53BB\uFF0C\u4E0D\u5920\u7684 AI \u518D\u4F9D\u6559\u5B78\u91CD\u9EDE\u88DC\u3002\u51FA\u5B8C\u5148\u6821\u7A3F\uFF0C\u78BA\u8A8D\u4E86\u624D\u5BEB\u9032\u984C\u5EAB\u3002"), /*#__PURE__*/React.createElement(AiNoteBox, {
+    }, "\u6703\u5EFA\u7ACB\uFF1A", /*#__PURE__*/React.createElement("b", null, "\uD83D\uDCD8 \u4E92\u52D5\u6559\u5B78"), "\uFF08\u4E00\u6B65\u4E00\u500B\u5C0F\u91CD\u9EDE\uFF0C\u6BCF\u6B65\u90FD\u8981\u5B78\u751F\u52D5\u624B\uFF1A\u9078\u4E00\u9078\u3001\u627E\u51FA\u4F86\u3001\u5206\u4E00\u5206\u3001\u627E\u932F\u5B57\uFF09\u2192 \u5B78\u5B8C\u624D\u89E3\u9396", /*#__PURE__*/React.createElement("b", null, " \uD83D\uDC49 \u627E\u51FA\u4F86 \u2192 \uD83D\uDDC2 \u5206\u4E00\u5206 \u2192 \uD83D\uDCDD \u9078\u64C7 \u2192 \u270F\uFE0F \u586B\u7A7A \u2192 \u270D\uFE0F \u6539\u5BEB\u53E5\u5B50 \u2192 \uD83D\uDD24 \u4E2D\u7FFB\u82F1"), "\uFF08\u4E0D\u8981\u7684\u9078\u300C\u4E0D\u8981\u300D\uFF09\u3002", /*#__PURE__*/React.createElement("b", null, "\u627E\u51FA\u4F86"), "\uFF1D\u5728\u53E5\u5B50\u88E1\u5708\u51FA\u540D\u8A5E\uFF0F\u52D5\u8A5E\uFF08\u6703\u518D\u7528\u53E6\u4E00\u500B AI \u6AA2\u67E5\u300C\u53EA\u6709\u4E00\u500B\u7B54\u6848\u300D\uFF09\uFF1B", /*#__PURE__*/React.createElement("b", null, "\u5206\u4E00\u5206"), "\uFF1D\u628A\u5B57\u5206\u5230 2\u20134 \u500B\u7C43\u5B50\u3002 \u8001\u5E2B\u4F5C\u696D\u4E0A\u539F\u672C\u7684\u984C\u76EE\u6703\u512A\u5148\u6536\u9032\u53BB\uFF0C\u4E0D\u5920\u7684 AI \u518D\u4F9D\u6559\u5B78\u91CD\u9EDE\u88DC\u3002\u51FA\u5B8C\u5148\u6821\u7A3F\uFF0C\u78BA\u8A8D\u4E86\u624D\u5BEB\u9032\u984C\u5EAB\u3002")), /*#__PURE__*/React.createElement(AiNoteBox, {
       value: aiNote,
       onChange: setAiNote,
       examples: "\u9019\u4E00\u8AB2\u53EA\u8981\u5148\u8B1B\u89E3\uFF0C\u518D\u51FA\u5206\u985E\u548C\u5F9E\u53E5\u5B50\u627E\u51FA\u4F86\u7684\u7DF4\u7FD2\uFF5C\u8B1B\u89E3\u53EA\u8981 2 \u9801\uFF0C\u5176\u4ED6\u76F4\u63A5\u7DF4\u7FD2\uFF5C\u984C\u76EE\u90FD\u7528\u73ED\u4E0A\u540C\u5B78\u7684\u540D\u5B57\uFF5C\u4E0D\u8981\u8003\u4E0D\u53EF\u6578\u540D\u8A5E"
@@ -12257,10 +12316,10 @@ function GrammarNotesModal({
     onClick: () => set(k)
   }, "\u7B2C ", k + 1, " \u7D44")));
   var sortSet = soCur && (soCur.words || []).length >= 4 ? soCur : null;
-  var TABS = [['lesson', `📘 互動教學`, steps.length], ['circle', '👉 找出來', ciSets.reduce((a, x) => a + (x || []).length, 0)], ['sort', '🗂 分一分', soSets.reduce((a, x) => a + (x && x.words || []).length, 0)], ['mcq', '📝 選擇題', res.mcq.length], ['fill', '✏️ 填空題', res.fill.length], ['rw', '✍️ 改寫句子', (res.rw || []).length], ['tr', '🔤 中翻英', res.tr.length], ['ord', '🧩 排順序', (res.ord || []).length], ['tf', '🔄 句型轉換', (res.tf || []).length], ['write', '✍ 造句', (res.write || []).length], ['edit', '📝 整段改錯', res.edit ? (res.edit.errors || []).length : 0], ['diag', '🔎 錯在哪裡', (res.diag || []).length]].filter(t => t[0] === 'lesson' || t[2] > 0);
+  var TABS = [['lesson', `📘 互動教學`, steps.length], ['circle', '👉 找出來', ciSets.reduce((a, x) => a + (x || []).length, 0)], ['sort', '🗂 分一分', soSets.reduce((a, x) => a + (x && x.words || []).length, 0)], ['mcq', '📝 選擇題', res.mcq.length], ['fill', '✏️ 填空題', res.fill.length], ['rw', path ? '✍️ 改錯' : '✍️ 改寫句子', (res.rw || []).length], ['tr', '🔤 中翻英', res.tr.length], ['ord', '🧩 排順序', (res.ord || []).length], ['tf', '🔄 句型轉換', (res.tf || []).length], ['write', '✍ 造句', (res.write || []).length], ['test', '🏁 總測驗', (res.test || []).length], ['edit', '📝 整段改錯', res.edit ? (res.edit.errors || []).length : 0], ['diag', '🔎 錯在哪裡', (res.diag || []).length]].filter(t => t[0] === 'lesson' || t[2] > 0);
   // v461：每一組找出來／分一分各自是一個單元
   var unitsN = (steps.length ? 1 : 0) + soSets.filter(x => x && (x.words || []).length >= 4).length + ciSets.filter(x => (x || []).length).length + ['mcq', 'fill', 'rw', 'tr', 'ord', 'tf', 'write'].filter(k => (res[k] || []).length).length + (res.edit && (res.edit.errors || []).length >= 2 ? 2 : 0) // v467：找出錯誤＋改成正確的
-  + ((res.diag || []).length ? 2 : 0); //      錯在哪裡＋改成正確的句子
+  + ((res.diag || []).length ? 2 : 0) + (path && (res.test || []).length >= 3 ? 1 : 0); //      錯在哪裡＋改成正確的句子
   return /*#__PURE__*/React.createElement("div", {
     className: "modal-backdrop",
     onClick: nudge
@@ -12828,30 +12887,47 @@ function GrammarNotesModal({
     })
   }, "\u522A"))), !window.gnValidSortSet(sortSet, sortSet.words.length) && /*#__PURE__*/React.createElement("div", {
     className: "gr-warn"
-  }, "\u26A0 \u9019\u6A23\u5B78\u751F\u7AEF\u4E0D\u6703\u5EFA\u7ACB\uFF1A\u8981 2\u20134 \u500B\u7C43\u5B50\u3001\u6BCF\u7C43\u81F3\u5C11 2 \u500B\u5B57\u3001\u540C\u4E00\u500B\u5B57\u4E0D\u80FD\u51FA\u73FE\u5169\u6B21")), tab === 'mcq' && /*#__PURE__*/React.createElement("div", {
+  }, "\u26A0 \u9019\u6A23\u5B78\u751F\u7AEF\u4E0D\u6703\u5EFA\u7ACB\uFF1A\u8981 2\u20134 \u500B\u7C43\u5B50\u3001\u6BCF\u7C43\u81F3\u5C11 2 \u500B\u5B57\u3001\u540C\u4E00\u500B\u5B57\u4E0D\u80FD\u51FA\u73FE\u5169\u6B21")), (tab === 'mcq' || tab === 'test') && /*#__PURE__*/React.createElement("div", {
     className: "gr-proof"
-  }, res.mcq.map((x, i) => /*#__PURE__*/React.createElement("div", {
+  }, tab === 'test' && /*#__PURE__*/React.createElement("div", {
+    className: "gn-ts-bar"
+  }, /*#__PURE__*/React.createElement("span", null, "\u984C\u5EAB ", (res.test || []).length, " \u984C\uFF0C\u5B78\u751F\u6BCF\u6B21\u8003 ", Math.min(10, (res.test || []).length), " \u984C\u3002", res.testFresh < 10 ? `新題目只有 ${res.testFresh || 0} 題通過檢查，其他的先用前面的題目補。` : ''), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost",
+    disabled: tsBusy,
+    onClick: redoTest
+  }, tsBusy ? '出題中…' : '🔄 重新出總測驗')), (res[tab] || []).map((x, i) => /*#__PURE__*/React.createElement("div", {
     key: i,
     className: "gq-row"
   }, /*#__PURE__*/React.createElement("span", {
     className: "gq-row-n"
   }, i + 1), /*#__PURE__*/React.createElement("div", {
     className: "gq-row-f"
-  }, /*#__PURE__*/React.createElement("input", {
+  }, x.sk && /*#__PURE__*/React.createElement("div", {
+    className: "gn-ts-sk"
+  }, "\u8003\uFF1A", x.sk), /*#__PURE__*/React.createElement("input", {
     value: x.q,
-    onChange: e => upd('mcq', i, {
+    onChange: e => upd(tab, i, {
       q: e.target.value
     })
   }), /*#__PURE__*/React.createElement("div", {
     className: "gq-row-2"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "\u9078\u9805\uFF08/ \u5206\u958B\uFF09"), /*#__PURE__*/React.createElement("input", {
+  }, tab === 'test' ? /*#__PURE__*/React.createElement("div", {
+    className: "gn-ts-opts"
+  }, /*#__PURE__*/React.createElement("label", null, "\u9078\u9805\uFF08\u4E00\u884C\u4E00\u500B\uFF09"), /*#__PURE__*/React.createElement("textarea", {
+    rows: x.options.length,
+    value: x.options.join('\n'),
+    onChange: e => upd(tab, i, {
+      options: e.target.value.split('\n')
+    })
+  })) : /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "\u9078\u9805\uFF08/ \u5206\u958B\uFF09"), /*#__PURE__*/React.createElement("input", {
     value: csv(x.options),
-    onChange: e => upd('mcq', i, {
+    onChange: e => upd(tab, i, {
       options: uncsv(e.target.value)
     })
   })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "\u6B63\u89E3"), /*#__PURE__*/React.createElement("select", {
     value: x.answer,
-    onChange: e => upd('mcq', i, {
+    onChange: e => upd(tab, i, {
       answer: +e.target.value
     })
   }, x.options.map((o, k) => /*#__PURE__*/React.createElement("option", {
@@ -12859,13 +12935,13 @@ function GrammarNotesModal({
     value: k
   }, o)))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", null, "\u89E3\u8AAA"), /*#__PURE__*/React.createElement("input", {
     value: x.explain,
-    onChange: e => upd('mcq', i, {
+    onChange: e => upd(tab, i, {
       explain: e.target.value
     })
   })))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "gn-del",
-    onClick: () => del('mcq', i)
+    onClick: () => del(tab, i)
   }, "\u522A")))), tab === 'fill' && /*#__PURE__*/React.createElement("div", {
     className: "gr-proof"
   }, res.fill.map((x, i) => /*#__PURE__*/React.createElement("div", {
@@ -13241,7 +13317,7 @@ function GrammarNotesModal({
     type: "button",
     className: "gn-del",
     onClick: () => del('tr', i)
-  }, "\u522A"))))), /*#__PURE__*/React.createElement("div", {
+  }, "\u522A"))))), !path && /*#__PURE__*/React.createElement("div", {
     className: "qs-split",
     style: {
       margin: '0 18px'
@@ -13275,11 +13351,14 @@ function GrammarNotesModal({
     onClick: () => setRes(null)
   }, "\u2190 \u91CD\u65B0\u8A2D\u5B9A"), /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
-    disabled: lsBusy || !unitsN,
+    disabled: lsBusy || tsBusy || !unitsN,
     onClick: () => {
       if (!steps.length && !confirm('這一份沒有互動教學，練習就不會上鎖（學生可以直接做題）。\n確定要先建立嗎？')) return;
       if (onCreate({
-        maxQ: gnMaxQ,
+        path,
+        test: res.test || [],
+        // v811 闖關路線
+        maxQ: path ? 10 : gnMaxQ,
         title: (title || res.sheet.topic || '文法練習').trim(),
         cat,
         grade,
@@ -13334,7 +13413,9 @@ function gnBuildItems({
   circleSets,
   sortSets,
   caseMatters,
-  maxQ
+  maxQ,
+  path,
+  test
 }) {
   var stamp = Date.now();
   var rnd = () => Math.random().toString(36).slice(2, 5);
@@ -13683,6 +13764,7 @@ function gnBuildItems({
       explain: x.explain || ''
     }))
   });
+  if (path && window.GrammarPath) return window.GrammarPath.arrange(out, test, g, stamp); // v811：固定路線＋總測驗
   return out;
 }
 

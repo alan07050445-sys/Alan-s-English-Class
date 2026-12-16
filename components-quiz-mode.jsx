@@ -3043,6 +3043,16 @@ function TypeAnswerIntro({ item, onStart, resumeAt, onRestart, prog }) {
 /* ══════════════════════════════════════════════════════
    TYPE-ANSWER PLAYER
 ══════════════════════════════════════════════════════ */
+/* v811 🔴 改錯題只差逗號或大小寫時（If it rains my dog… → If it rains, my dog…），
+   平常「不看標點」的批改會讓學生原封不動送出也算對 → 這種題目要看標點和大小寫。句尾的句點不計較。 */
+function rwPunctMiss(prompt, answer, input) {
+  const c = (x) => String(x || '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').replace(/\s+([,.!?;:])/g, '$1').trim();
+  const words = (x) => c(x).toLowerCase().replace(/[^a-z0-9']+/g, ' ').trim();
+  if (words(prompt) !== words(answer) || c(prompt) === c(answer)) return false;
+  const end = (x) => x.replace(/[.!?]+$/, '');
+  const f = end(c(prompt)) === end(c(answer)) ? c : (x) => end(c(x));
+  return f(input) !== f(answer);
+}
 function TypeAnswerPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
   const base = useQMM(() => (item.pairs || []), [item.id]);
   // v265: 續做——順序、進度、得分、錯題
@@ -3092,6 +3102,7 @@ function TypeAnswerPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask
     let correct = window.gnAnswerOk ? window.gnAnswerOk(input, current.answer, current.accept, cs)
       : (cs.caseSensitive ? input.trim() === (current.answer || '').trim() : input.trim().toLowerCase() === (current.answer || '').trim().toLowerCase());
     setTip('');
+    if (correct && isRw && rwPunctMiss(current.prompt, current.answer, input)) { correct = false; setTip('看看逗號和大小寫，還有地方沒改到'); }
     // 中翻英：程式比不上的，再請 AI 判斷「意思對、文法對」的其他說法（平常答對不花這個時間）
     if (!correct && isTr && window.aiJudgeTranslation) {
       setJudging(true);
@@ -3508,7 +3519,7 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
       const asked = deck.filter(x => !x._retry && x.id), wrongIds = finalWrongList.map(x => x.id);
       const mem = window.WordRoots.remember(drawMem(item.id), asked, wrongIds, (item.questions || []).length);
       drawSave(item.id, mem);
-      setWeakZh(fs / total < 0.8 ? mem.weak.map(k => window.WordRoots.SK_ZH[k]).filter(Boolean).join('、') : '');
+      setWeakZh(fs / total < 0.8 ? mem.weak.map(k => window.WordRoots.SK_ZH[k] || k).filter(Boolean).join('、') : '');
     }
     const v = item && item.pick ? (CC && CC.judgeRun(runsRef.current, total) === 'rush' ? 'rush' : 'ok') : CC && redoSrc && window._aiAsk && !String(weekId || '').startsWith('sl') && (isTea || redoLeft() > 0) ? CC.judgeRun(runsRef.current, total) : 'ok';
     setVerdict(v);

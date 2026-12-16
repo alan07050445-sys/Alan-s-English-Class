@@ -7508,6 +7508,8 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
   const [imgs, setImgs]     = useS([]);          // [{ media_type, data, preview, name }]
   const [cat, setCat]       = useS(defaultCat || 'grammar');
   const [grade, setGrade]   = useS(defaultGrade || 'g4');
+  const [path, setPath]     = useS(true);      // v811：闖關路線（每一課一樣的順序）／自己挑題型
+  const [tsBusy, setTsBusy] = useS(false);
   const [nMcq, setNMcq]     = useS(8);
   const [nFill, setNFill]   = useS(8);
   /* v542：一個練習最多幾題（跟一鍵出單字同一個預設值、同一條切法） */
@@ -7561,6 +7563,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
 
   useE(() => {
     if (!open) return;
+    setPath(!!window.GrammarPath); setTsBusy(false);
     setTitle(defaultTitle || ''); setText(defaultText || '');   /* v474：原本的教學重點先填好 */ setImgs([]); setCat(defaultCat || 'grammar'); setGrade(defaultGrade || 'g4');   // v454
     setNMcq(8); setNFill(8); setNTr(5); setNRw(5); setBusy(null); setErr(''); setRes(null); setTab('lesson'); setLsBusy(false);
     runRef.current++;
@@ -7574,8 +7577,8 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
   const [soIx, setSoIx] = useS(0);
   const keep = useGenKeep('grnotes', { open, has: !!res, busy: !!busy,
     title: title.trim() || (res && res.sheet && res.sheet.topic) || '文法',
-    data: { title, text, cat, grade, aiNote, res, assign, due, who, gnMaxQ },
-    apply: (d) => { runRef.current++; setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || '');
+    data: { path, title, text, cat, grade, aiNote, res, assign, due, who, gnMaxQ },
+    apply: (d) => { runRef.current++; setPath(!!d.path); setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || '');
       setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setGnMaxQ(d.gnMaxQ); setBusy(null); setErr(''); setTab('lesson'); setCiIx(0); setSoIx(0); setRes(d.res); } });
   if (!open) return null;
 
@@ -7591,8 +7594,16 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
       else if (!made.length) setErr('只收照片（JPG／PNG）或 PDF。');
     } catch (e) { setErr('有檔案讀不出來，請換一個試試。'); }
   };
-  const ready = (imgs.length > 0 || text.trim().length >= 20) && (nMcq + nFill + nTr + nRw + nCircle + nSort) > 0;
+  const ready = (imgs.length > 0 || text.trim().length >= 20) && (path || (nMcq + nFill + nTr + nRw + nCircle + nSort) > 0);
 
+  const gpAi = { ask: window._aiAsk, model: (typeof GN_READ_MODEL !== 'undefined' && GN_READ_MODEL) || 'claude-sonnet-5' };   // 校對和總測驗用比較強的
+  const gpArgs = (sheet, pack) => ({ ...gpAi, topic: sheet.topic || title, notes: sheet.notes || text, grade, note: aiNote, caseMatters: !!(pack.caseMatters || sheet.caseMatters), pack });
+  const redoTest = async () => {
+    setTsBusy(true); setErr('');
+    try { const t = await window.GrammarPath.makeTest(gpArgs(res.sheet, res)); setRes(r => ({ ...r, test: t.test, testFresh: t.fresh })); }
+    catch (e) { setErr('總測驗這次沒有產生成功，請再按一次。'); }
+    setTsBusy(false);
+  };
   const run = async () => {
     const id = ++runRef.current;
     const live = () => runRef.current === id;
@@ -7610,10 +7621,16 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
         grade, nMcq, nFill, nTr, nRw, nCircle, nSort, nCircleSets: cSets, nSortSets: sSets,
         nWrite, nTf, nOrd,                                    // v462
         nEdit, nDiag,                                         // v467 康橋
+        ...(path ? window.GrammarPath.COUNTS : {}),           // v811 闖關路線：題數固定
         caseMatters: !!sheet.caseMatters, teacherNote: aiNote,
         onProgress: (d, t, label) => { if (live()) setBusy({ done: 1 + d, total: 1 + t, label }); },
       });
       if (!live()) return;
+      if (path) {
+        setBusy({ done: 4, total: 6, label: '題目好了。正在校對答案，同時出總測驗的新題目（約 1 分鐘）' });
+        Object.assign(pack, await window.GrammarPath.finish(gpArgs(sheet, pack)));
+        if (!live()) return;
+      }
       if (!title.trim()) setTitle(sheet.topicZh ? `${sheet.topic}（${sheet.topicZh}）` : (sheet.topic || '文法練習'));
       // 一律先開「互動教學」分頁——沒產生成功時，老師第一眼就看到提示和「🔄 重新產生」按鈕
       setRes({ sheet, ...pack }); setTab('lesson');
@@ -7621,6 +7638,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
       const warn = [];
       if (sheet.missed && sheet.missed.length) warn.push(`${sheet.missed.join('、')}沒有讀到（其他都讀好了），要的話可以換一張清楚的照片再出一次。`);
       if (pack.errors && pack.errors.length) warn.push(`「${pack.errors.join('、')}」這次沒有產生成功——其他的都好了，可以在校稿頁按「🔄 重新產生」。`);
+      if (path && !pack.checked) warn.push('這次答案沒有校對到，請自己看一下選擇題和填空題。');
       if (warn.length) setErr(warn.join(' '));
     } catch (e) { if (live()) setErr((e && e.message) || 'AI 出題失敗，請再試一次。'); }
     if (live()) setBusy(null);
@@ -7647,7 +7665,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
     <div className={'qs-assign' + (assign ? ' on' : '')}>
       <label className="qs-assign-head">
         <input type="checkbox" checked={assign} onChange={e => setAssign(e.target.checked)}/>
-        <span>建立後<b>整組直接指派</b>（教學＋三份練習一次派出去）</span>
+        <span>建立後<b>整組直接指派</b>（教學和全部練習一次派出去）</span>
       </label>
       {assign && (perStudent ? (
         <div className="qs-who">
@@ -7682,7 +7700,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
       <div className="modal-backdrop" onClick={nudge}>
         <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
           <div className="modal-head">
-            <h3>✏️ 出文法 <em>上傳老師的作業，一次做好「互動教學＋選擇＋填空＋中翻英」</em></h3>
+            <h3>✏️ 出文法 <em>上傳老師的作業，一次做好教學和練習</em></h3>
             <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}><Icon name="close" size={14}/></button>
           </div>
           <div className="modal-body">
@@ -7729,6 +7747,17 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
                 </select>
               </div>
             </div>
+            <div className="gn-mode" role="radiogroup" aria-label="出題方式">
+              {[[true, '闖關路線（建議）', '每一課都一樣：先學一下 → 選擇題 → 填空題 → 改錯 → 造句 → 總測驗'], [false, '自己挑題型', '找出來、分一分、中翻英、整段改錯…自己決定題數']].map(([v, n, d]) => (
+                <button type="button" key={n} role="radio" aria-checked={path === v} className={path === v ? 'on' : ''} onClick={() => setPath(v)}><b>{n}</b><span>{d}</span></button>
+              ))}
+            </div>
+            {path ? (
+              <div className="field-help">
+                選擇題、填空題、改錯各 8 題，造句 5 題。<b>總測驗</b>每次考 10 題，全部是沒做過的新題目；沒到 80 分，下一次會多考弱的那一種。
+                老師作業上原本的題目會優先收進去。出完先校稿，確認了才寫進題庫。
+              </div>
+            ) : (<>
             {/* v462 ⑦（Alan 挑的第三個）：依文法主題自動挑題型。
                 八種題型對不同文法點的用處差很多——教名詞分類出「句型轉換」沒意義，
                 教時態出「分一分」也沒東西可分。讓 AI 先判斷這是哪一類，再套一組建議值。
@@ -7805,6 +7834,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
               <b>找出來</b>＝在句子裡圈出名詞／動詞（會再用另一個 AI 檢查「只有一個答案」）；<b>分一分</b>＝把字分到 2–4 個籃子。
               老師作業上原本的題目會優先收進去，不夠的 AI 再依教學重點補。出完先校稿，確認了才寫進題庫。
             </div>
+            </>)}
             <AiNoteBox value={aiNote} onChange={setAiNote}
               examples="這一課只要先講解，再出分類和從句子找出來的練習｜講解只要 2 頁，其他直接練習｜題目都用班上同學的名字｜不要考不可數名詞"/>
             {assignBox()}
@@ -7858,9 +7888,9 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
   const sortSet = soCur && (soCur.words || []).length >= 4 ? soCur : null;
   const TABS = [['lesson', `📘 互動教學`, steps.length], ['circle', '👉 找出來', ciSets.reduce((a, x) => a + (x || []).length, 0)],
     ['sort', '🗂 分一分', soSets.reduce((a, x) => a + ((x && x.words) || []).length, 0)], ['mcq', '📝 選擇題', res.mcq.length], ['fill', '✏️ 填空題', res.fill.length],
-    ['rw', '✍️ 改寫句子', (res.rw || []).length], ['tr', '🔤 中翻英', res.tr.length],
+    ['rw', path ? '✍️ 改錯' : '✍️ 改寫句子', (res.rw || []).length], ['tr', '🔤 中翻英', res.tr.length],
     ['ord', '🧩 排順序', (res.ord || []).length], ['tf', '🔄 句型轉換', (res.tf || []).length],
-    ['write', '✍ 造句', (res.write || []).length],
+    ['write', '✍ 造句', (res.write || []).length], ['test', '🏁 總測驗', (res.test || []).length],
     ['edit', '📝 整段改錯', res.edit ? (res.edit.errors || []).length : 0],
     ['diag', '🔎 錯在哪裡', (res.diag || []).length]].filter(t => t[0] === 'lesson' || t[2] > 0);
   // v461：每一組找出來／分一分各自是一個單元
@@ -7869,7 +7899,8 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
     + ciSets.filter(x => (x || []).length).length
     + ['mcq', 'fill', 'rw', 'tr', 'ord', 'tf', 'write'].filter(k => (res[k] || []).length).length
     + (res.edit && (res.edit.errors || []).length >= 2 ? 2 : 0)      // v467：找出錯誤＋改成正確的
-    + ((res.diag || []).length ? 2 : 0);                             //      錯在哪裡＋改成正確的句子
+    + ((res.diag || []).length ? 2 : 0)
+    + (path && (res.test || []).length >= 3 ? 1 : 0);                             //      錯在哪裡＋改成正確的句子
   return (
     <div className="modal-backdrop" onClick={nudge}>
       <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
@@ -8095,23 +8126,30 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
             </div>
           )}
 
-          {tab === 'mcq' && (
+          {(tab === 'mcq' || tab === 'test') && (
             <div className="gr-proof">
-              {res.mcq.map((x, i) => (
+              {tab === 'test' && (
+                <div className="gn-ts-bar"><span>題庫 {(res.test || []).length} 題，學生每次考 {Math.min(10, (res.test || []).length)} 題。{res.testFresh < 10 ? `新題目只有 ${res.testFresh || 0} 題通過檢查，其他的先用前面的題目補。` : ''}</span>
+                  <button type="button" className="btn ghost" disabled={tsBusy} onClick={redoTest}>{tsBusy ? '出題中…' : '🔄 重新出總測驗'}</button></div>
+              )}
+              {(res[tab] || []).map((x, i) => (
                 <div key={i} className="gq-row">
                   <span className="gq-row-n">{i + 1}</span>
                   <div className="gq-row-f">
-                    <input value={x.q} onChange={e => upd('mcq', i, { q: e.target.value })}/>
+                    {x.sk && <div className="gn-ts-sk">考：{x.sk}</div>}
+                    <input value={x.q} onChange={e => upd(tab, i, { q: e.target.value })}/>
                     <div className="gq-row-2">
-                      <div><label>選項（/ 分開）</label><input value={csv(x.options)} onChange={e => upd('mcq', i, { options: uncsv(e.target.value) })}/></div>
+                      {tab === 'test'
+                        ? <div className="gn-ts-opts"><label>選項（一行一個）</label><textarea rows={x.options.length} value={x.options.join('\n')} onChange={e => upd(tab, i, { options: e.target.value.split('\n') })}/></div>
+                        : <div><label>選項（/ 分開）</label><input value={csv(x.options)} onChange={e => upd(tab, i, { options: uncsv(e.target.value) })}/></div>}
                       <div><label>正解</label>
-                        <select value={x.answer} onChange={e => upd('mcq', i, { answer: +e.target.value })}>
+                        <select value={x.answer} onChange={e => upd(tab, i, { answer: +e.target.value })}>
                           {x.options.map((o, k) => <option key={k} value={k}>{o}</option>)}
                         </select></div>
-                      <div><label>解說</label><input value={x.explain} onChange={e => upd('mcq', i, { explain: e.target.value })}/></div>
+                      <div><label>解說</label><input value={x.explain} onChange={e => upd(tab, i, { explain: e.target.value })}/></div>
                     </div>
                   </div>
-                  <button type="button" className="gn-del" onClick={() => del('mcq', i)}>刪</button>
+                  <button type="button" className="gn-del" onClick={() => del(tab, i)}>刪</button>
                 </div>
               ))}
             </div>
@@ -8328,7 +8366,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
         </div>
         {/* v542（Alan：「不然之後合併單字 或是文法 都全部出在一個練習 也太累」）
             跟一鍵出單字用同一條切法、同一個預設值。 */}
-        <div className="qs-split" style={{ margin: '0 18px' }}>
+        {!path && <div className="qs-split" style={{ margin: '0 18px' }}>
           <label className="qs-split-l">一個練習最多</label>
           <input className="qs-split-n" type="number" min="2" max="40" value={gnMaxQ}
             onChange={e => setGnMaxQ(Math.max(2, Math.min(40, +e.target.value || 10)))}/>
@@ -8345,13 +8383,14 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
                           n4(res.write, '造句')].filter(Boolean);
             return bits.length ? '會拆開：' + bits.join('　·　') : '這一份每種題型都在上限內，不會被拆開';
           })()}</span>
-        </div>
+        </div>}
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => setRes(null)}>← 重新設定</button>
-          <button className="btn primary" disabled={lsBusy || !unitsN} onClick={() => {
+          <button className="btn primary" disabled={lsBusy || tsBusy || !unitsN} onClick={() => {
             if (!steps.length && !confirm('這一份沒有互動教學，練習就不會上鎖（學生可以直接做題）。\n確定要先建立嗎？')) return;
             if (onCreate({
-              maxQ: gnMaxQ,
+              path, test: res.test || [],                                    // v811 闖關路線
+              maxQ: path ? 10 : gnMaxQ,
               title: (title || res.sheet.topic || '文法練習').trim(), cat, grade, topic: res.sheet.topic,
               lesson: res.lesson, mcq: res.mcq, fill: res.fill, tr: res.tr, rw: res.rw || [],
               srcNotes: res.sheet ? res.sheet.notes : '',                     // v466：留著給「排複習」重出題目用
@@ -8370,7 +8409,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
 }
 
 /* 校稿完 → 真正的單元。練習三份都帶 requires（教學 id）：沒學完的學生會看到鎖 */
-function gnBuildItems({ title, topic, srcNotes, lesson, mcq, fill, tr, rw, write, tf, ord, edit, diag, circle, sort, circleSets, sortSets, caseMatters, maxQ }) {
+function gnBuildItems({ title, topic, srcNotes, lesson, mcq, fill, tr, rw, write, tf, ord, edit, diag, circle, sort, circleSets, sortSets, caseMatters, maxQ, path, test }) {
   const stamp = Date.now();
   const rnd = () => Math.random().toString(36).slice(2, 5);
   const g = title;
@@ -8539,6 +8578,7 @@ function gnBuildItems({ title, topic, srcNotes, lesson, mcq, fill, tr, rw, write
   if (goodTr.length) out.push({ id: 'gn' + stamp + 'tr' + rnd(), type: 'type-answer', variant: 'translate', group: g, order: 6, ...req, ...cs,
     topic: topic || g, title: `${g} · 中翻英`, zh: `${goodTr.length} 題 · 看中文，打出英文句子`,
     pairs: goodTr.map((x, i) => ({ id: 'p' + stamp + 't' + i + rnd(), prompt: x.zh, answer: x.answer, accept: x.accept || [], hint: x.hint || '', explain: x.explain || '' })) });
+  if (path && window.GrammarPath) return window.GrammarPath.arrange(out, test, g, stamp);   // v811：固定路線＋總測驗
   return out;
 }
 

@@ -174,7 +174,7 @@ ok('⭐⭐ 單字跟文法用**同一份**切法，不要各寫一份',
 console.log('\n【7】接到畫面上');
 ok('⭐ 一鍵出單字有「一個練習最多 N 題」，而且先算給他看', /qs-split-n2/.test(ed)
    && /一個練習最多/.test(ed) && /單字卡不切/.test(ed));
-ok('⭐ 一鍵出文法也有同一個欄位', /value=\{gnMaxQ\}/.test(ed) && /maxQ: gnMaxQ,/.test(ed));
+ok('⭐ 一鍵出文法也有同一個欄位', /value=\{gnMaxQ\}/.test(ed) && ed.includes('maxQ: path ? 10 : gnMaxQ,'));
 ok('⭐⭐ maxQ／stories 要一路點名傳到 qsBuildItems（中間漏一個不會報錯，單元會安靜不見）',
    /window\.qsBuildItems\(\{ words: merged, title, kinds, ai, story, stories, sense, maxQ \}\)/.test(app)
    && /handleQuickSet = \(\{ words, title, cat, kinds, ai, story, stories, sense, maxQ, assign \}\)/.test(app));

@@ -6326,3 +6326,11 @@ html .gf .tp-tile { border-radius: 6px; border: 1px solid var(--gf-line); backgr
 .swk-row .swk-txt b { color: #2b241b; }
 .swk-row.wait .swk-txt b { color: #756a56; }
 .swk-who { color: #756a56; }
+
+/* v811 出文法：闖關路線／自己挑題型 */
+.gn-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 12px; } @media (max-width: 640px) { .gn-mode { grid-template-columns: 1fr; } }
+.gn-mode button { text-align: left; padding: 12px 14px; border: 1.5px solid #e0d6c0; border-radius: 10px; background: #fff; color: #2b241b; font: inherit; cursor: pointer; } .gn-mode button.on { border-color: #7d2a1c; background: #fdf7f3; }
+.gn-mode b { display: block; font-size: 15px; } .gn-mode span { display: block; margin-top: 3px; font-size: 13px; line-height: 1.5; color: #6f6452; }
+.gn-ts-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13.5px; color: #6f6452; }
+.gn-ts-sk { font-size: 13px; font-weight: 700; color: #7d2a1c; margin-bottom: 4px; }
+.gq-row-2 > .gn-ts-opts { grid-column: 1 / -1; } .gn-ts-opts textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 1.6; padding: 8px 10px; border: 1px solid #e0d6c0; border-radius: 8px; background: #fff; color: #2b241b; resize: vertical; }
