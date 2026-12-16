@@ -250,7 +250,6 @@
 
 @media (prefers-reduced-motion: reduce) { .lc-stack > * { animation-duration: .01s; }}
 @media (max-height: 620px) { .lc-school { display: none; }}
-.lc-ov-r { background: linear-gradient(to top, rgba(28,18,8,.42), transparent 72%); }
 .lc-plain { background: linear-gradient(155deg, #A85C42, #7A3F2C); }
 .lc-ico { position: absolute; top: 16px; left: 16px; font-size: 30px; z-index: 1; }
 
@@ -1852,12 +1851,10 @@
 .diag-at, .diag-u { color: var(--ink-muted); font-family: var(--mono, ui-monospace, monospace); font-size: 11px; }
 .diag-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diag-k { color: var(--ink-muted); grid-column: 3; font-size: 11px; }
-.diag-r { grid-column: 4; grid-row: 1 / span 2; text-align: right; white-space: nowrap; font-weight: 700; }
 .diag-e { grid-column: 1 / -1; font-size: 11px; color: #C62828; white-space: pre-wrap; word-break: break-all; }
 @media (max-width: 640px) {
   .diag-row { grid-template-columns: 1fr auto; }
-  .diag-at, .diag-u, .diag-t, .diag-k { grid-column: 1; }
-  .diag-r { grid-column: 2; grid-row: 1 / span 4; }}
+  .diag-at, .diag-u, .diag-t, .diag-k { grid-column: 1; }}
 
 /* v421：試跑預覽照著畫「家長在 LINE 上看到的那顆泡泡」*/
 .lnb {
@@ -1877,9 +1874,6 @@
 .lnb-sec.soon .lnb-t, .lnb-sec.soon .lnb-r b { color: #9AA0A6; }
 .lnb-g + .lnb-g { margin-top: 10px; }
 .lnb-h { font-size: 10.5px; color: #8A9099; margin-top: 8px; }
-.lnb-r { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; font-size: 12.5px; }
-.lnb-r span { flex: 1; color: #1F2328; }
-.lnb-r b { font-weight: 800; white-space: nowrap; }
 .lnb-foot { padding: 12px 12px 14px; }
 .lnb-btn {
   display: block; text-align: center; background: #06C755; color: #fff;

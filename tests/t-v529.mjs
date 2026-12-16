@@ -71,9 +71,9 @@ ok('⚠ 那個 effect 不會因為節慶重建 → 要用 ref 帶（跟 petRef �
 
 console.log('\n【3】選單只留取名字與睡覺');
 ['裝扮室', '換夥伴'].forEach(z => {
-  ok(`⭐ ${z} 在萬聖節期間收起來`, new RegExp("\\{(?:!hwOn|\\(!hwOn \\|\\| hasCostume\\)) && [\\s\\S]{0,260}" + z).test(fx));
+  ok(`⭐ ${z} 在萬聖節期間收起來`, new RegExp("\\{(?:!MX_PLAIN && )?(?:!hwOn|\\(!hwOn \\|\\| hasCostume\\)) && [\\s\\S]{0,260}" + z).test(fx));
 });
-ok('⭐ 表演一個也收起來', /\{!hwOn && myDances\.length > 0 &&/.test(fx));
+ok('⭐ 表演一個也收起來', /!hwOn && myDances\.length > 0 &&/.test(fx));
 ok('⭐⭐ 取名字與睡覺**不可以**被收起來（Alan 指名要留）', (() => {
    const menu = fx.slice(fx.indexOf('<div className="mx-menu"'), fx.indexOf('mx-menu-x'));
    /* 這三顆前面都不可以有 !hwOn 的條件 */

@@ -21,7 +21,7 @@ ok('完全沒有內容的科目不出現', subs.length === 2);
 const p1 = CC.makePrompt({ grade: 'g4', src: subs[0].src }), p2 = CC.makePrompt({ grade: 'g4', src: subs[0].src, level: 2 });
 ok('沒選難度＝原本那一種', /ONE STEP HARDER/.test(p1.system) && /under 25 words/.test(p1.system));
 ok('超難的提示詞不一樣，但一樣只准用列出來的內容', /TWO STEPS HARDER/.test(p2.system) && /only with what is listed below/.test(p2.system) && /exactly 1 correct answer/.test(p2.system));
-ok('每天還是最多 2 輪', CC.MAX_PER_DAY === 2);
+ok('每天最多 3 輪（v807）', CC.MAX_PER_DAY === 3);
 // v804：只有單字時不出「哪一句對／有錯」
 const bad = ['Which sentence is correct?', 'Which sentence has a mistake?', 'Choose the ONE incorrect sentence:', 'Find the ONE incorrect sentence.', 'Choose the sentence where the word is used correctly:'];
 const good = ["What does 'burrowed' mean in this sentence? The rabbit burrowed under the garden.", 'Choose the word that fits: The water moved fast through the _____.', 'Choose the correct word: He had a strong _____ to explore.'];

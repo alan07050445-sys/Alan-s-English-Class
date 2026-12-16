@@ -1044,6 +1044,11 @@ function mxPetOf(id) { return MX_PETS.find(p => p.id === id) || MX_PETS[0]; }
    ⚠ 只換「長相」，`pet` 物件本身（速度、招牌動作、講的話、MX_FIT 貼合）
      完全沒動——小兔還是會跳、阿石還是慢吞吞，只是變成吸血鬼版本。
    ⚠ 平常（非節慶）回傳 pet.art，等於這個函式不存在。 */
+/* v807（Alan：「吉祥物的裝扮都收起來，變回最原本的 Claudius，我覺得太擾亂學習」）
+   true＝只畫原本的 Claudius：不戴帽子、不穿造型、不換夥伴、沒有買來的動作，裝扮室與商店入口都藏起來。
+   ⚠ 只是不顯示——買過的東西、花掉的星星一個字都沒動，改回 false 就全部回來。 */
+const MX_PLAIN = true;
+window.MX_PLAIN = MX_PLAIN;
 const MX_TONE = { clay: '#C1785A', owl: '#A9713F', flame: '#E2663C',
                   rock: '#8E8C86', bun: '#E8A0B4', sprout: '#6FA04A' };
 function mxArtOf(pet) {
@@ -1183,9 +1188,9 @@ function MascotLayer() {
     if (cur != null && isFinite(cur)) setX(Math.round(cur));
   };
 
-  const pet = mxPetOf(petId);
+  const pet = mxPetOf(MX_PLAIN ? 'clay' : petId);
   const { art: BaseArt } = pet;
-  const Art = wear.costume ? BaseArt : mxArtOf(pet);   // v615：穿著整身造型就不變吸血鬼（造型本身就是這一隻的裝扮）
+  const Art = (MX_PLAIN || wear.costume) ? BaseArt : mxArtOf(pet);   // v615：穿著整身造型就不變吸血鬼（造型本身就是這一隻的裝扮）
   /* window.mascotCheer 與攔 playSound 的那兩個 effect 不會因為換夥伴而重建
      （deps 沒有 petId），直接引用 pet 會抓到換之前的舊值 → 用 ref 帶著走。 */
   const petRef = useFxR(pet);
@@ -1234,7 +1239,7 @@ function MascotLayer() {
   const busyUntil = useFxR(0);
   useFxE(() => {
     const map = { dc_wave: 'wave', dc_spin: 'twirl', dc_dance: 'party', dc_flip: 'flip', dc_moon: 'moon' };
-    ownedActsRef.current = (window.MX_SHOP || [])
+    ownedActsRef.current = MX_PLAIN ? [] : (window.MX_SHOP || [])
       .filter(it => it.kind === 'dance' && window.mxHasItem && window.mxHasItem({ owned }, it.id))
       .map(it => map[it.id]).filter(Boolean);
   }, [owned]);
@@ -1594,7 +1599,7 @@ function MascotLayer() {
       if (!window.mxSmartLine) return false;
       if (Date.now() - smartAtRef.current < (minGap == null ? 25000 : minGap)) return false;
       const cheapest = (window.MX_SHOP || [])
-        .filter(it => it && it.cost > stars && !(window.mxHasItem && window.mxHasItem({ owned }, it.id)))
+        .filter(it => !MX_PLAIN && it && it.cost > stars && !(window.mxHasItem && window.mxHasItem({ owned }, it.id)))
         .sort((x, y) => x.cost - y.cost)[0];
       const line = window.mxSmartLine(Object.assign({
         stars,
@@ -1666,7 +1671,7 @@ function MascotLayer() {
   /* 給外面用的小 API */
   useFxE(() => {
     /* v431：商店（StarsPanel）按「去裝扮室」會叫這個；牠在睡覺就順便叫醒 */
-    window.mxOpenDress = () => { mxSetOff(''); setHidden(false); setDress(true); };
+    window.mxOpenDress = () => { if (MX_PLAIN) return; mxSetOff(''); setHidden(false); setDress(true); };
     window.mascotSay = (t) => say(String(t || ''), 2600);
     window.mascotDo  = (a) => { startAct(a, 1600, { force: true }); };
     window.mascotCheer = () => { startAct('cheer', 2200, { force: true }); say(mxLine('win', petRef.current), 3000); };
@@ -1841,8 +1846,9 @@ function MascotLayer() {
               萬聖節期間一律不戴帽子也不掛配件。
               ⚠ 只是**畫的時候不畫**——wear 這份資料一個字都沒動，
                 所以 11/01 之後他原本戴的那頂帽子會自己回來。 */}
+          {MX_PLAIN ? <Art hat="none" cos="" acc=""/> :
           <Art hat={mxFestHat((hwOn || bat) ? 'none' : (wear.hat || 'none'), wear.costume)} cos={wear.costume || ''}
-               acc={(hwOn || bat) ? '' : wear.item} bat={bat}/>
+               acc={(hwOn || bat) ? '' : wear.item} bat={bat}/>}
           {/* v407：衝刺的速度線。放在 .mx-body 裡面所以會跟著 scaleX(dir) 一起翻面，
               永遠留在「牠的身後」，不用另外算方向。 */}
           <span className="mx-trail" aria-hidden="true"><i/><i/><i/></span>
@@ -1893,14 +1899,14 @@ function MascotLayer() {
             {/* v529（Alan：「吉祥物所有功能都關掉，只留下取名字，以及讓他睡覺」）
                 ⚠ 只是在萬聖節期間收起來，不是刪掉——11/01 之後原封不動回來，
                   買過的裝扮與夥伴也都還在（資料一個字都沒動）。 */}
-            {(!hwOn || hasCostume) && <button onClick={() => { setMenu(false); if (hwOn) setDressTab('costume'); setDress(true); }}>👕 裝扮室</button>}   {/* v616：萬聖節期間只有拿到限定造型的人進得去，而且只看得到「造型」分頁 */}
-            {!hwOn && myDances.length > 0 && (
+            {!MX_PLAIN && (!hwOn || hasCostume) && <button onClick={() => { setMenu(false); if (hwOn) setDressTab('costume'); setDress(true); }}>👕 裝扮室</button>}   {/* v616：萬聖節期間只有拿到限定造型的人進得去，而且只看得到「造型」分頁 */}
+            {!MX_PLAIN && !hwOn && myDances.length > 0 && (
               <button onClick={() => { setMenu(false); playDance(myDances[Math.floor(Math.random() * myDances.length)].id); }}>
                 💃 表演一個
               </button>
             )}
             {/* v401：換夥伴——名冊做成一張小圖鑑，點頭像就換 */}
-            {!hwOn && <button onClick={() => { setMenu(false); setPetPick(true); }}>🐾 換夥伴</button>}
+            {!MX_PLAIN && !hwOn && <button onClick={() => { setMenu(false); setPetPick(true); }}>🐾 換夥伴</button>}
             {/* v392（E）：以前叫「先去睡覺」，但重新整理就跑回來了，文案跟行為對不上。
                 現在存「睡到哪一天」，文案也改成看得懂的樣子。 */}
             {/* v404：文案補上「隨時叫得回來」——按之前就知道這件事不是不可逆的 */}

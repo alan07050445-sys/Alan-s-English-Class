@@ -2758,10 +2758,10 @@ function StarsPanel({
   var mxRows = React.useMemo(() => window.mxStarRows ? window.mxStarRows(mx) : [], [mx]);
   var allRows = React.useMemo(() => [...data.entries, ...auto.entries, ...mxRows].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))), [data.entries, auto.entries, mxRows]);
   var items = shopItems && shopItems.length ? shopItems : SHOP_ITEMS;
-  var tags = ['全部', '吉祥物', ...Array.from(new Set(items.map(i => i.tag).filter(Boolean)))];
+  var tags = ['全部', ...(window.MX_PLAIN ? [] : ['吉祥物']), ...Array.from(new Set(items.map(i => i.tag).filter(Boolean)))];
   var shown = filter === '全部' ? items : filter === '吉祥物' ? [] : items.filter(i => i.tag === filter);
   // v431：吉祥物的裝扮是「按了就買到、馬上換上」的虛擬商品，跟實體商品分開一區
-  var cosmetics = filter === '全部' || filter === '吉祥物' ? (window.mxShopVisible ? window.mxShopVisible(mx) : window.MX_SHOP || []).filter(it => !it.free) : [];
+  var cosmetics = !window.MX_PLAIN && (filter === '全部' || filter === '吉祥物') ? (window.mxShopVisible ? window.mxShopVisible(mx) : window.MX_SHOP || []).filter(it => !it.free) : [];
   var buyCosmetic = async it => {
     if (window.mxHasItem && window.mxHasItem(mx, it.id)) {
       if (onOpenDress) onOpenDress();

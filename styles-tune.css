@@ -6132,3 +6132,91 @@ html.fest-xmas .swk { border-color: rgba(28,53,102,.18); box-shadow: 0 16px 36px
 .save-fail-bar.recover-ok, html.fest-xmas .save-fail-bar.recover-ok { background: #1F5A3C; color: #fff; }
 /* v806：修改沒存到、但後來又改過——要老師選，用深藍（不是警告） */
 .save-fail-bar.recover-ask, html.fest-xmas .save-fail-bar.recover-ask { background: #24406B; color: #fff; }
+
+/* ══ v807 這週進度：每一科下面直接列單元 ══ */
+.swk-top { display: flex; align-items: center; gap: 12px; padding: 12px 14px 8px; }
+.swk-row.wait .swk-top { padding-bottom: 12px; }
+.swk-row.wait .swk-wait { margin-left: auto; }
+.swk-units { list-style: none; border: 0 !important; border-radius: 0 !important; margin: 0; padding: 0 10px 10px !important; display: grid; gap: 8px; }
+.swk-unit { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; font: inherit; color: #3d3428; cursor: pointer;
+  min-height: 64px; padding: 10px 12px; background: #fbf8f1; border: 1.5px solid #eadfca; border-radius: 12px; }
+.swk-unit:hover { border-color: #5a2418; background: #fff; }
+.swk-unit:focus-visible, .uz-hit:focus-visible, .uz-back:focus-visible { outline: 3px solid #d9a441; outline-offset: 2px; }
+.swk-ut { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.swk-ut b { font-size: 16px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.swk-ut em { font-style: normal; font-size: 13.5px; font-weight: 600; color: #756a56; overflow-wrap: anywhere; }
+.swk-bar { display: block; height: 6px; margin-top: 5px; border-radius: 99px; background: #eae1cd; overflow: hidden; }
+.swk-bar i { display: block; height: 100%; background: #5d8a4e; border-radius: 99px; }
+.swk-unit .swk-go { flex-direction: column; align-items: flex-end; gap: 5px; }
+.swk-unit .swk-n { display: block; color: #756a56; }
+.swk-unit.done .swk-n { color: #3f6a33; }
+.swk-unit.done .swk-btn { background: #eef6ea; color: #3f6a33; }
+div.swk-past { padding: 0 14px 10px; font-size: 12.5px; font-weight: 700; color: #9a6b4f; }
+.tp.slim { padding: 6px 18px; }
+.tp.slim .tp-foot { margin-top: 0; }
+@media (max-width: 760px) { .swk-top { flex-wrap: wrap; gap: 4px 10px; padding: 10px 12px 8px; } .swk-units { padding: 0 8px 8px !important; } .swk-unit { gap: 10px; padding: 10px; } }
+
+/* ══ v807 單元獨立區 ══ */
+.page-mission .qm-cat-view.qm-zone { flex-direction: column; gap: 10px; }
+.qm-zone > .qm-quiz-area { width: 100%; }
+.qm-cat-view.qm-zone:not(.has-selection) > .qm-quiz-area { display: block;   /* 手機原本沒選單元時整塊藏起來 */ min-height: 0 !important; max-height: none !important; overflow: visible; padding: 0 0 24px; }
+.uz-bar { flex: none; display: flex; align-items: center; gap: 14px; min-height: 44px; }
+.uz-back { flex: none; min-height: 44px; padding: 0 18px; border: 1.5px solid #d9cfb8; border-radius: 999px; background: #fff; color: #5a2418; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.uz-back:hover { border-color: #5a2418; }
+.uz-where { min-width: 0; display: flex; flex-direction: column; }
+.uz-where b { font-size: 15px; font-weight: 800; color: #3d3428; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uz-where em { font-style: normal; font-size: 13.5px; font-weight: 600; color: #756a56; }
+.uz { max-width: 860px; margin: 0 auto; color: #3d3428; }
+.uz-head { background: #fff; border: 1.5px solid #e6dcc4; border-radius: 18px; padding: 18px 22px; }
+.uz-cat { font-size: 13.5px; font-weight: 800; color: #9a6b4f; }
+.uz-title { margin: 2px 0 0; font-size: 28px; line-height: 1.25; font-weight: 800; color: #5a2418; overflow-wrap: anywhere; }
+.uz-words { margin-top: 12px; } .uz-words b { font-size: 14px; color: #756a56; }
+.uz-words ul { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.uz-words li { font-size: 15.5px; font-weight: 700; background: #f7f0df; border-radius: 8px; padding: 4px 11px; }
+.uz-due { margin-top: 10px; font-size: 14px; font-weight: 800; color: #9b2c17; }
+.uz-res { margin-top: 10px; min-height: 44px; border: 1.5px solid #eadfca; border-radius: 12px; background: #fff; color: #5a2418; padding: 0 16px; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.uz-sub { margin: 18px 4px 8px; font-size: 15.5px; font-weight: 800; color: #5c513f; }
+.uz-steps, .uz-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; } .uz-pick { margin-top: 14px; }
+.uz-step, .uz-pick > li { background: #fff; border: 1.5px solid #e6dcc4; border-radius: 14px; }
+.uz-step.cur { border: 2.5px solid #5a2418; }
+.uz-step.done { background: #f6faf3; border-color: #cfe0c6; }
+.uz-hit { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 16px; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 12px; }
+.uz-n { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #f1e8d5; color: #7a5a3c; font-size: 16px; font-weight: 800; }
+.uz-step.cur .uz-n { background: #5a2418; color: #fff; } .uz-step.done .uz-n { background: #5d8a4e; color: #fff; }
+.uz-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.uz-t b { font-size: 18px; font-weight: 800; overflow-wrap: anywhere; } .uz-t em { font-style: normal; font-size: 14.5px; font-weight: 600; color: #756a56; }
+.uz-go { flex: none; font-size: 14.5px; font-weight: 800; color: #756a56; white-space: nowrap; }
+.uz-step.cur .uz-go { background: #5a2418; color: #fff; border-radius: 999px; padding: 9px 18px; font-size: 15.5px; }
+.uz-step.done .uz-go { color: #3f6a33; }
+.uz-parts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px 64px; }
+.uz-parts button { min-height: 44px; padding: 0 14px; border: 1.5px solid #e0d5bf; border-radius: 10px; background: #fbf8f1; font: inherit; font-size: 14px; font-weight: 700; color: #5c513f; cursor: pointer; }
+.uz-parts button.done { color: #3f6a33; background: #eef6ea; border-color: #cfe0c6; }
+/* 作答時：上面多了一條 → 作答區少 54px，整頁才不會多捲一截 */
+@media (min-width: 769px) {
+  .page-mission .qm-zone.has-selection > .qm-quiz-area { min-height: calc(100vh - 198px); max-height: calc(100vh - 198px); padding-top: 12px; }
+  html.focus-on .qm-zone .uz-bar { display: none; }
+  html.focus-on .page-mission .qm-zone.has-selection > .qm-quiz-area { min-height: calc(100vh - 54px); max-height: calc(100vh - 54px); }
+}
+@media (max-width: 760px) {
+  .uz-head { padding: 14px 15px; } .uz-title { font-size: 22px; } .uz-words li { font-size: 14.5px; padding: 3px 9px; }
+  .uz-hit { gap: 11px; padding: 10px 12px; } .uz-t b { font-size: 16.5px; } .uz-t em { font-size: 13.5px; } .uz-parts { padding-left: 57px; }
+  .uz-step.cur .uz-go { padding: 8px 13px; font-size: 14.5px; }
+}
+.uz-step.lock { background: #f7f3e9; border-style: dashed; } .uz-step.lock .uz-hit { cursor: default; } .uz-step.lock b { color: #756a56; }
+.uz-chal { margin-top: 6px; } .uz-chal.open { border-color: #d9a441; background: #fffaf0; } div.uz-hit { cursor: default; }
+.uz-chal .uz-parts button { border-color: #5a2418; background: #5a2418; color: #fff; padding: 0 20px; font-size: 15.5px; font-weight: 800; }
+.uz-dots { margin-left: auto; flex: none; display: flex; gap: 6px; } .uz-dots i { width: 11px; height: 11px; border-radius: 50%; background: #ddd2bb; }
+.uz-dots i.ok { background: #5d8a4e; } .uz-dots i.on { background: #5a2418; box-shadow: 0 0 0 3px rgba(90,36,24,.18); }
+@media (max-width: 760px) { .uz-bar { flex-wrap: wrap; gap: 6px 12px; } .uz-where { flex: 1; } .uz-dots { width: 100%; margin: 0; } .uz-back { padding: 0 13px; } }
+.qm-redo { text-align: center; } .qm-redo-big { font-size: 64px; line-height: 1.2; } .qm-redo-t { font-size: 26px; font-weight: 800; color: #5a2418; margin-top: 8px; }
+.qm-redo-n { font-size: 17px; font-weight: 800; color: #756a56; margin-top: 8px; } .qm-redo-s { font-size: 16px; font-weight: 600; color: #5c513f; margin: 8px auto 20px; max-width: 460px; }
+.qm-redo .qm-btn { white-space: nowrap; flex: none; width: auto; padding-left: 26px; padding-right: 26px; }
+.tp.slim { padding: 14px 18px 8px; } .tp-one { grid-template-columns: 1fr !important; }
+.rw-say { font-size: 16px; font-weight: 600; color: #5c513f; margin: 4px 0 12px; } .rw-say b { display: block; font-size: 20px; color: #5a2418; }
+.rw-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+.rw-card { position: relative; min-height: 116px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 8px 22px; text-align: center; font: inherit; cursor: pointer;
+  color: #3d3428; background: #fff; border: 1.5px dashed #d9cfb8; border-radius: 14px; }
+.rw-card b { font-size: 18px; font-weight: 800; overflow-wrap: anywhere; } .rw-card span { font-size: 16px; font-weight: 700; color: #3f6a33; } .rw-card i { font-style: normal; font-size: 12.5px; color: #756a56; }
+.rw-card em { font-style: normal; font-size: 13px; font-weight: 700; color: #9a6b4f; } .rw-card small { position: absolute; bottom: 5px; font-size: 11.5px; color: #85796a; }
+.rw-card.on { border-style: solid; border-color: #cfe0c6; background: #f6faf3; }
+@media (max-width: 760px) { .rw-grid { grid-template-columns: repeat(2, 1fr); } }

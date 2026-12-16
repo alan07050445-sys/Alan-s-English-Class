@@ -5191,7 +5191,7 @@ function App() {
     "aria-hidden": "true"
   }, (() => {
     try {
-      var P = window.mxPetOf && window.mxPetOf(window.mxGetPet());
+      var P = window.mxPetOf && window.mxPetOf(window.MX_PLAIN ? 'clay' : window.mxGetPet());
       if (P && P.art) {
         var Art = P.art;
         return /*#__PURE__*/React.createElement(Art, {
@@ -5307,6 +5307,7 @@ function App() {
     key: `${catView.id}-${weekId}` /* v360: 換週次時重新掛載，才會吃到新那一週的單元 */,
     cat: catView,
     initialItemId: catView.itemId || null,
+    openUnitOf: catView.unitOf || null,
     items: (week.items || {})[catView.id] || [],
     weekId: weekId,
     cloudProg: qmProgress,
@@ -5432,13 +5433,7 @@ function App() {
     })
   }, /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true"
-  }, "\u2190"), "\u4E0A\u4E00\u9801"), showToday && !/\bfest-/.test(document.documentElement.className) ? /*#__PURE__*/React.createElement(window.WeekLine, {
-    week: week,
-    weekIdx: weekIdx,
-    weekOrder: viewOrder,
-    onPrevWeek: goPrevWeek,
-    onNextWeek: goNextWeek
-  }) : !editMode && (isTeacher || viewOrder.length > 0) && /*#__PURE__*/React.createElement(window.WeekHero, {
+  }, "\u2190"), "\u4E0A\u4E00\u9801"), !(showToday && !/\bfest-/.test(document.documentElement.className)) && !editMode && (isTeacher || viewOrder.length > 0) && /*#__PURE__*/React.createElement(window.WeekHero, {
     week: week,
     weekIdx: weekIdx,
     weekOrder: viewOrder,
@@ -5452,7 +5447,7 @@ function App() {
     weekAvg: weekAvgScore,
     syncing: !cloudSeen,
     onOpenGrowth: () => setGrowthOpen(true)
-  }), showToday && /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps), !editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.SchoolWeekCard, {
+  }), !editMode && !isSummerLib && window.SchoolWeekCard && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.SchoolWeekCard, {
     pace: paceWeek,
     nextF: paceNextF,
     week: week,
@@ -5462,20 +5457,19 @@ function App() {
     weeks: weeks,
     weekOrder: viewOrder,
     isCurrent: weekIdx === bestWeekIdx(viewOrder, weeks),
-    underToday: showToday,
     onOpen: (wid, cat, itemId) => {
       var idx = viewOrder.indexOf(wid);
       if (idx >= 0 && idx !== weekIdx) {
         returnWeekRef.current = weekIdx;
         setWeekIdx(idx);
       } // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
-      setCatView(itemId ? {
+      setCatView({
         ...cat,
-        itemId
-      } : cat);
+        unitOf: itemId
+      }); // v807：進那個單元的獨立區（不是直接開第一題）
       scrollPageToTop();
     }
-  }), !editMode && !isSummerLib && !showToday && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
+  }), showToday && /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps), !editMode && !isSummerLib && !showToday && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
     className: "wh-task-cue",
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("svg", {
@@ -5523,7 +5517,7 @@ function App() {
       allItems: allItems,
       qmProg: qmProgress,
       weekId: weekId,
-      planRange: viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) ? weekRangeOf(week, weekId, new Date()) : null /* v793：這週才標「今天」 */,
+      planRange: null /* v807：不標「今天」了（Alan：不需要今天要練這個） */,
       categories: activeCategories,
       onOpenTask: (cat, itemId) => {
         setCatView({

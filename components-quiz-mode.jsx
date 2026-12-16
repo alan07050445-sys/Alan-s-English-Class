@@ -429,6 +429,158 @@ function qmDueText(dueDate) {
      標籤才是學生看到的東西，而且同一個標題在不同組會顯示成不同的標籤。
    ⚠ 只有「同一個題型名稱、而且真的有（n/m）」才收；
      沒有編號的單元一律維持原樣，不要憑空多一層。 */
+/* ══ v807 單元獨立區（Alan：「我點進去這次是 Minn part 2 單字，就要跳到那一層；
+   還可以點這週其他單字太亂，我想要的是獨立區」「學生看不懂是要測驗什麼、字義選擇什麼」）══ */
+/* 合併出題的組名是「A - part 1 + A - part 2」→ 後面重複的課名拿掉：「A - part 1 + part 2」 */
+function qmUnitName(name) {
+  const ps = String(name || '').split(/\s+\+\s+/).map(x => x.trim()).filter(Boolean);
+  if (ps.length < 2) return String(name || '').trim();
+  const cut = ps[0].match(/^(.*?\s[-–—:：]\s*)/);
+  return ps.map((p, i) => (i && cut && p.toLowerCase().startsWith(cut[1].toLowerCase()) ? p.slice(cut[1].length) : p)).join(' + ');
+}
+/* 每一種練習「要做什麼」——一句話，小朋友看得懂 */
+function qmWhatToDo(item) {
+  const it = item || {}, t = it.type, title = String(it.title || '');
+  if (t === 'quiz' || t === 'vocab-quiz') {
+    if (/字義選擇/.test(title)) return '讀一小段短文，選出單字在文章裡的意思';
+    const q = (it.questions || [])[0] || {};
+    const opts = (q.options || []).map(o => String((o && o.text) || o || ''));
+    if (/[一-鿿]/.test(String(q.q || '')) && opts.length && opts.every(o => /^[A-Za-z][A-Za-z' -]*$/.test(o))) return '看中文意思，選出正確的英文單字';
+    return '看題目，選出正確的答案';
+  }
+  if (t === 'type-answer') return { translate: '看中文，寫出英文句子', fill: '把句子的空格填好', rewrite: '照題目的要求改寫句子',
+    word: '把單字改成正確的樣子', transform: '換一種句型，再寫一次' }[it.variant] || (/填空|驗收/.test(title) ? '把句子的空格填好' : '看提示，把答案打出來');
+  return { flashcard: '先做「學習」，再做「測驗」，兩個都要通過', 'def-match': '把單字和它的意思連在一起', spelling: '聽發音，把單字拼出來',
+    fillblank: '看句子，選單字填進空格', cloze: '讀一篇短文，把空格填好', 'writing-practice': '用這些單字造句，AI 會幫你看',
+    lesson: '先看教學，學會了再練習', 'short-answer': '讀文章，用自己的話回答', 'circle-answer': '讀句子，把答案圈出來',
+    'syllable-div': '把單字切成一個一個音節', 'word-sort': '把單字分到對的那一類', 'sentence-order': '把順序排好，變成對的句子',
+    essay: '寫一篇文章，AI 會幫你看', 'story-mountain': '照故事山，一步一步寫故事', upload: '拍照上傳你的作業',
+    'guided-reading': '一段一段讀文章，邊讀邊回答', 'reading-skill': '讀文章，練習閱讀技巧', 'scale-line': '把單字照程度排在線上',
+    exam: '做一份完整的模擬考卷' }[t] || '';
+}
+/* 單字單元的固定路線（Alan）：單字卡（學習＋測驗）→ 配對 → 填空 → 字義選擇 → 短文填空 → 造句。
+   他沒提到的兩種：選擇題排在配對後面（一樣是認字），聽寫排在造句前面（要自己寫出來）。
+   老師自己排過順序（item.order）的、不是單字的單元，照原本的順序。 */
+function qmPathRank(it, vocab) {
+  if (!vocab || typeof it.order === 'number') return qmItemRank(it);
+  if (it.type === 'quiz') return /字義選擇/.test(String(it.title || '')) ? 3 : 1.5;
+  const r = { flashcard: 0, 'vocab-quiz': 1.5, 'def-match': 1, fillblank: 2, cloze: 4, spelling: 5, 'writing-practice': 6 }[it.type];
+  return r === undefined ? qmItemRank(it) : r;
+}
+/* 一週一類的單元：同一課／同一份單字＝一個單元，裡面的練習照路線排好 */
+function qmUnits(items, weekId, qmProg) {
+  return qmGroupByArticle(items).map(g => {
+    const all = g.items || [g.single], vocab = all.some(it => it.type === 'flashcard');
+    const list = all.slice().sort((a, b) => qmPathRank(a, vocab) - qmPathRank(b, vocab));
+    const name = g.items ? g.name : (g.single.title || '');
+    const words = [];
+    list.forEach(it => { if (it.type === 'flashcard') (it.cards || []).forEach(c => { const w = String((c && c.term) || '').trim(); if (w && words.indexOf(w) < 0) words.push(w); }); });
+    const isDone = (it) => !!((qmProg || {})[`${weekId}_${it.id}`] || {}).done;
+    /* 過了＝完成；做過但沒到 80 分也放行到下一關（不會卡死），只是那一關還沒打勾、要再回來拚 */
+    const passed = (it) => { const p = (qmProg || {})[`${weekId}_${it.id}`]; return !!(p && (p.done || (p.score != null && it.type !== 'flashcard'))); };
+    const steps = qmSubGroups(list, name).map(x => ({ ...x, done: x.items.every(isDone), passed: x.items.every(passed) }));
+    const stop = steps.findIndex(x => !x.passed);
+    return { key: g.key || 's:' + g.single.id, rawName: name, name: qmUnitName(name), items: list, words, steps,
+      openTo: stop < 0 ? steps.length - 1 : stop,   // 走到第幾關（後面的還鎖著）
+      done: steps.filter(x => x.done).length, total: steps.length,
+      next: (stop >= 0 ? steps[stop].items.find(it => !passed(it)) : list.find(it => !isDone(it))) || null };
+  });
+}
+/* 單元名稱下面那一行：單字單元列出單字，其他列出有哪些練習 */
+function qmUnitHint(u, n) {
+  const k = n || 5;
+  if (u.words.length) return `${u.words.length} 個單字：${u.words.slice(0, k).join('、')}${u.words.length > k ? '…' : ''}`;
+  const kinds = [];
+  qmSubGroups(u.items, u.rawName).forEach(s => { const l = s.base || qmShortLabel(s.items[0], u.rawName); const z = l === s.items[0].title ? (QM_TYPE_ZH[s.items[0].type] || l) : l; if (kinds.indexOf(z) < 0) kinds.push(z); });
+  return kinds.slice(0, 4).join('・') + (kinds.length > 4 ? '…' : '');
+}
+/* 一關叫什麼（字義選擇、配對連線…） */
+function qmStepLabel(step, rawName) {
+  const it = step.items[0], l = step.base || qmShortLabel(it, rawName);
+  const z = l === it.title ? (QM_TYPE_ZH[it.type] || l) : l;
+  return it.type === 'quiz' && z === '測驗' ? '選擇題' : z;   // 「測驗」看不出在考什麼
+}
+/* 單元獨立區的首頁：一條固定的路線，照順序一關一關過，全部過了才開放更難的 */
+function UnitHub({ cat, unit, weekId, grade, qmProg, homework, lessonLocked, isTeacher, res, onRes, onPick }) {
+  const CC = window.ChallengeCore;
+  const [lv, setLv] = useQM(null);   // 正在做的難度（null＝沒有、0＝跟作業一樣、1 難一點、2 超難）
+  const [round, setRound] = useQM(1);
+  const isDone = (it) => !!((qmProg || {})[`${weekId}_${it.id}`] || {}).done;
+  const steps = unit.steps;
+  const curI = unit.next ? steps.findIndex(s => s.items.indexOf(unit.next) >= 0) : -1;
+  const scoreOf = (it) => { const p = (qmProg || {})[`${weekId}_${it.id}`]; return p && p.total && p.score != null ? Math.round(p.score / p.total * 100) : null; };
+  const dues = Array.from(new Set(unit.items.map(it => ((homework || {})[it.id] || {}).dueDate).filter(Boolean)));
+  const src = useQMM(() => { if (!CC) return null; const x = CC.subjectSources({ weeks: { u: { items: { [cat.id]: unit.items } } }, weekIds: ['u'], cats: [cat] }); return x[0] ? { ...x[0].src, avoid: qmQuestionTexts(unit.items) } : null; }, [unit.items, cat.id]);
+  const u = window._currentUser;
+  const used = CC ? chalUsedToday(qmProg, weekId, u && u.uid) : 0;
+  const left = !CC ? 0 : isTeacher ? CC.MAX_PER_DAY : Math.max(0, CC.MAX_PER_DAY - used);
+  const allDone = !unit.next;
+  return (
+    <section className="uz" aria-label={unit.name}>
+      <div className="uz-head">
+        <div className="uz-cat">{cat.titleZh || cat.title}</div>
+        <h1 className="uz-title">{unit.name}</h1>
+        {unit.words.length > 0 && (
+          <div className="uz-words"><b>這次要學會這 {unit.words.length} 個單字</b>
+            <ul>{unit.words.map(w => <li key={w}>{w}</li>)}</ul></div>
+        )}
+        {dues.length === 1 && <div className="uz-due">📌 作業 · {String(qmDueText(dues[0])).replace(/^(\d+)\s*天$/, '還有 $1 天')}</div>}
+      </div>
+      {res && <button type="button" className="uz-res" onClick={onRes}>{res.yt ? '📺' : '📄'} 先看參考資料 →</button>}
+      <div className="uz-sub">{allDone ? `🎉 ${steps.length} 關全部完成！` : `一共 ${steps.length} 關，做完一關會自動接下一關`}</div>
+      <ol className="uz-steps">
+        {steps.map((s, i) => {
+          const dn = s.items.filter(isDone).length, cur = i === curI, lock = !isTeacher && i > unit.openTo;
+          const target = cur ? unit.next : (s.items.find(it => !isDone(it)) || s.items[0]);
+          const sc = s.items.length === 1 ? scoreOf(s.items[0]) : null;
+          const n = s.items.length;
+          return (
+            <li key={s.items[0].id} className={'uz-step' + (s.done ? ' done' : '') + (cur ? ' cur' : '') + (lock ? ' lock' : '')}>
+              <button type="button" className="uz-hit" disabled={lock} onClick={() => onPick(target)}>
+                <span className="uz-n" aria-hidden="true">{s.done ? '✓' : i + 1}</span>
+                <span className="uz-t"><b>{QM_TYPE_ICO[s.items[0].type] || ''} {qmStepLabel(s, unit.rawName)}</b>
+                  <em>{qmWhatToDo(s.items[0])}{n > 1 ? `（分 ${n} 次做，完成 ${dn} 次）` : ''}</em></span>
+                <span className="uz-go">{lock ? '🔒' : cur ? (lessonLocked(target) ? '先學教學 →' : dn ? '繼續 →' : '開始 →') : s.done ? (sc != null ? `${sc} 分` : '完成') : sc != null ? `${sc} 分 · 再拚 80 分` : ''}</span>
+              </button>
+            </li>
+          );
+        })}
+        {src && window._aiAsk && (
+          <li className={'uz-step uz-chal' + (allDone ? ' open' : ' lock')}>
+            <div className="uz-hit">
+              <span className="uz-n" aria-hidden="true">🚀</span>
+              <span className="uz-t"><b>還想多練</b><em>{!allDone ? '前面全部完成就會打開' : left > 0 ? `直接出 10 題沒做過的新題目，不用重做單字卡。今天還可以 ${left} 次` : '今天的新題目做完了，明天再來'}</em></span>
+              {!allDone && <span className="uz-go">🔒</span>}
+            </div>
+            {allDone && left > 0 && (
+              <div className="uz-parts">{[{ id: 0, zh: '跟作業一樣' }].concat(CC.LEVELS).map(l => (
+                <button key={l.id} type="button" onClick={() => { setRound(used + 1); setLv(l.id); }}>{'🔥'.repeat(l.id) || '✏️'} {l.zh}</button>))}</div>
+            )}
+          </li>
+        )}
+      </ol>
+      {lv != null && <ChallengePlayer week={null} weekId={weekId} grade={grade} round={round} src={src} level={lv} isTeacher={isTeacher}
+        label={`${unit.name}・${CC.levelZh(lv)}`} onClose={() => setLv(null)}/>}
+    </section>
+  );
+}
+/* 從「六大分類」點進來、這一類有好幾個單元：先選一個，進去之後就只有那一個 */
+function UnitPicker({ cat, units, onPick }) {
+  return (
+    <section className="uz" aria-label={`${cat.titleZh || cat.title}：選一個單元`}>
+      <div className="uz-head"><div className="uz-cat">{cat.titleZh || cat.title}</div><h1 className="uz-title">選一個單元</h1></div>
+      <ul className="uz-pick">
+        {units.map(u => (
+          <li key={u.key}><button type="button" className={'uz-hit' + (u.next ? '' : ' done')} onClick={() => onPick(u)}>
+            <span className="uz-t"><b>{u.name}</b><em>{qmUnitHint(u)}</em></span>
+            <span className="uz-go">{u.next ? `${u.done} / ${u.total} 關` : '✓ 完成'} →</span>
+          </button></li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function qmSubGroups(list, groupName) {
   const out = [];
   (list || []).forEach(it => {
@@ -498,7 +650,7 @@ function QmDoneNavBtns({ onBack, onBackToTasks, onNextTask, backLabel, seconds }
         </button>
       ) : null}
       {onBackToTasks ? (
-        <button className={'qm-btn ' + (onNextTask ? 'secondary' : 'primary')} onClick={onBackToTasks}>回本週作業</button>
+        <button className={'qm-btn ' + (onNextTask ? 'secondary' : 'primary')} onClick={onBackToTasks}>{onBackToTasks.label || '回本週作業'}</button>
       ) : (
         <button className={'qm-btn ' + (onNextTask ? 'secondary' : 'primary')} onClick={onBack}>{backLabel || '← 返回'}</button>
       )}
@@ -857,7 +1009,7 @@ function qmGroupByArticle(items) {
    CATEGORY VIEW — left sidebar + right quiz
    editMode=true → show all items (not just quiz-able), add/edit buttons
 ══════════════════════════════════════════════════════ */
-function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem, onEditItem, onDeleteItem, onMoveItem, onReorderItems, openAssignFor, onAssignOpened, weekAllItems, onAutoLinkFlashcards, groupRes, onSaveGroupRes, weekChoices, onCopyToWeeks, onMoveQuestions, onCopyGroupToWeeks, homework, onSetHomework, onSetHomeworkMany, onRegenGroup, onReviewGroup, onDeleteGroup, onRenameGroup, onMoveGroupCat, allCategories, weekQuizItems, initialItemId, cloudProg, getNextTask, onOpenTask, reviewRun }) {
+function QuizModeCategoryView({ openUnitOf, cat, items, weekId, onBack, editMode, onAddItem, onEditItem, onDeleteItem, onMoveItem, onReorderItems, openAssignFor, onAssignOpened, weekAllItems, onAutoLinkFlashcards, groupRes, onSaveGroupRes, weekChoices, onCopyToWeeks, onMoveQuestions, onCopyGroupToWeeks, homework, onSetHomework, onSetHomeworkMany, onRegenGroup, onReviewGroup, onDeleteGroup, onRenameGroup, onMoveGroupCat, allCategories, weekQuizItems, initialItemId, cloudProg, getNextTask, onOpenTask, reviewRun }) {
   const [selectedItem, setSelectedItem] = useQM(null);
   const [phase,        setPhase]        = useQM('intro'); // 'intro' | 'flashcards' | 'quiz'
   /* v694：打開一個單元就多一筆歷史；「上一頁」／邊緣滑動返回＝回單元列表（不是離開網站，也不是直接回大廳）。 */
@@ -920,6 +1072,9 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
   }, [selectedItem]);
 
   const quizItems = useQMM(() => getQuizItems(items), [items]);
+  /* v807 單元獨立區：學生（和老師沒在編輯時）一次只看得到一個單元。編輯模式、暑假題庫、複習地圖照舊。 */
+  const zoneOn = !editMode && !reviewRun && !String(weekId || '').startsWith('sl');
+  const [zoneKey, setZoneKey] = useQM(null);
   // Edit mode: show ALL items so teacher can see & edit non-quiz types too
   const sidebarItems = editMode ? (items || []) : quizItems;
   const explicitMainIds = useQMM(() => new Set((sidebarItems || [])
@@ -975,6 +1130,7 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
     if (wanted) { selectItem(wanted); return; }
     // v261: 題庫視角不自動選第一個單元——自動選會連帶展開它的分組，Alan 要「進來時全部收合」
     if (String(weekId || '').startsWith('sl')) return;
+    if (zoneOn) return;   // v807：先到單元首頁，自己按開始
     // v306+: 手機直向自由練習——不自動選單元，讓學生落在「單元列表」而不是被鎖在某一個單元
     // v315: 放寬到 900 涵蓋 iPad 直式（一次一畫面流程，先看單元列表）
     if (!initialItemId && window.matchMedia && window.matchMedia('(max-width:900px)').matches) return;
@@ -1101,14 +1257,14 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
   const viewItems = useQMM(() => {
     // ① 先套「我的單元／全部」（只在老師端；學生永遠看全部＝老師派給他的）
     let base = sidebarItems;
-    if (isTeacherView && ownerFilter === 'mine' && myEmail) {
+    if (isTeacherView && ownerFilter === 'mine' && myEmail && !zoneOn) {
       base = base.filter(it => ownerOf(it) === myEmail);
     }
     // ② 再套暑假發派濾鏡
     if (!libAdminView || stuFilter === 'all') return base;
     if (stuFilter === 'none') return base.filter(it => !assignedOf.has(it.id));
     return base.filter(it => assignedOf.has(it.id) && assignedOf.get(it.id).has(stuFilter));
-  }, [sidebarItems, libAdminView, stuFilter, assignedOf, isTeacherView, ownerFilter, myEmail]);
+  }, [sidebarItems, libAdminView, stuFilter, assignedOf, isTeacherView, ownerFilter, myEmail, zoneOn]);
   const grouped = useQMM(() => (groupsView ? qmGroupByArticle(viewItems) : null), [groupsView, viewItems]);
   /* v477（Alan：「吉祥物可以再智能化一點，跟你的舉動互動」）：
      「再 1 個就整組完成」這件事只有這裡知道（要同時有這一組的單元與進度）。
@@ -1219,6 +1375,18 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
         return { email, name: m ? m[0] : email.split('@')[0] };
       });
   }, [libAdminView, libMeta]);
+  /* v807：現在在哪一個單元——正在做的那一份所在的單元 ＞ 自己選的 ＞ 從大廳點進來的 ＞ 這一類只有一個 */
+  const units = useQMM(() => (zoneOn ? qmUnits(quizItems, weekId, qmProg) : []), [zoneOn, quizItems, weekId, qmProg]);
+  const unitWith = (id) => (id && units.find(u => u.items.some(it => it.id === id))) || null;
+  const zone = !zoneOn ? null : (unitWith(selectedItem && selectedItem.id) || units.find(u => u.key === zoneKey)
+    || (zoneKey === '' ? null : unitWith(openUnitOf)) || (units.length === 1 ? units[0] : null));
+  useQME(() => { if (zone && selectedItem && zoneKey !== zone.key) setZoneKey(zone.key); }, [selectedItem && selectedItem.id, zone && zone.key]);
+  const fromPicker = zoneOn && !openUnitOf && !initialItemId && units.length > 1;
+  const zoneBack = () => {
+    if (selectedItem) { setSelectedItem(null); setPhase('intro'); return; }
+    if (fromPicker && zone) { setZoneKey(''); return; }
+    onBack();
+  };
   const quizSwapKey = selectedItem ? `${selectedItem.id}-${phase}-${playerKey}` : 'empty';
 
   // v265: intro 的續做資訊（各題型用自己的題數驗證），與「重新開始」＝清紀錄直接進場
@@ -1249,16 +1417,33 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
   // v266: 完成頁導航——「回今天的任務」（作業項目）＋「下一個任務 →」（還有未完成作業時）
   const nextTaskTarget = (!editMode && getNextTask && selectedItem && homework && homework[selectedItem.id]) ? getNextTask(selectedItem.id) : null;
   // 同組接續優先（同一篇文章的練習一氣呵成），沒有才退回原本的「下一個作業」
-  const onNextTask = nextInGroup
+  /* v807 獨立區：接「路線上的下一關」；這一關沒到 80 分也可以先往下，但不自動跳；整條走完回單元首頁 */
+  const zoneNext = (() => {
+    if (!zone || !selectedItem) return null;
+    const ok = (it) => !!(qmProg[`${weekId}_${it.id}`] || {}).done;
+    const i = zone.items.findIndex(it => it.id === selectedItem.id);
+    const nx = zone.items.slice(i + 1).find(it => !ok(it)) || zone.items.slice(0, i).find(it => !ok(it)) || null;
+    const passed = ok(selectedItem);
+    if (!nx && !passed) return null;
+    const go = () => { if (nx) selectItem(nx); else { setSelectedItem(null); setPhase('intro'); try { window.scrollTo(0, 0); } catch (e) {} } };
+    const st = nx && zone.steps.find(x => x.items.indexOf(nx) >= 0), same = st && st.items.some(it => it.id === selectedItem.id);
+    go.label = !nx ? '🎉 全部完成！' : `${passed ? '下一關' : '先往下做'}：${qmStepLabel(st, zone.rawName)}${same ? '（下一份）' : ''} →`;
+    go.auto = !!nx && passed;
+    return go;
+  })();
+  const onNextTask = zone ? zoneNext : nextInGroup
     ? () => selectItem(nextInGroup.item)
     : ((nextTaskTarget && onOpenTask) ? () => onOpenTask(nextTaskTarget.cat, nextTaskTarget.itemId) : null);
   // 把「按鈕文字」與「要不要自動接續」掛在 function 上——所有題型都已經在傳 onNextTask，
   // 這樣不必再改十幾個呼叫點。只有同組接續才自動（一般的下一個作業維持手動）。
-  if (onNextTask && nextInGroup) {
+  if (!zone && onNextTask && nextInGroup) {
     onNextTask.label = `接著做：${qmShortLabel(nextInGroup.item, nextInGroup.groupName)} →`;
     onNextTask.auto = true;
   }
-  const onBackToTasksShared = !editMode && homework && selectedItem && homework[selectedItem.id] ? onBack : null;
+  const backToUnit = () => { setSelectedItem(null); setPhase('intro'); };
+  backToUnit.label = '回單元';
+  const onBackToTasksShared = zone ? (selectedItem ? backToUnit : null)
+    : !editMode && homework && selectedItem && homework[selectedItem.id] ? onBack : null;
 
   /* v760：互動教學沒有「開始畫面」可以退回去（其他題型的 ✕ 是退回開始畫面）——
      本來 ✕ 和學完的「開始練習 →」按了都沒反應。 */
@@ -1291,11 +1476,11 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
   return (
     /* v765：編輯模式一定要看得到單元列表。iPad 橫式預設收合，而「展開」鈕編輯模式不顯示
        → 老師打開分類只看到「Select a unit to start」，單元改不了也刪不掉。 */
-    <div className={`qm-cat-view qm-cat-enter${reviewRun && !editMode ? ' qm-rv-on' : ''}${hasSelection ? ' has-selection' : ''}${sidebarHidden && !editMode ? ' sidebar-hidden' : ''}`}>
+    <div className={`qm-cat-view qm-cat-enter${reviewRun && !editMode ? ' qm-rv-on' : ''}${hasSelection ? ' has-selection' : ''}${sidebarHidden && !editMode && !zoneOn ? ' sidebar-hidden' : ''}${zoneOn ? ' qm-zone' : ''}`}>
 
       {/* v298: 側欄收合時浮出「展開單元列表」鈕；v301: 改 fixed 跟著捲動、更醒目
           v306+: 手機直向選了單元後也浮出此鈕，點擊回到單元列表（清空 selectedItem） */}
-      {!editMode && (sidebarHidden || (isMobileView && hasSelection)) && (
+      {!editMode && !zoneOn && (sidebarHidden || (isMobileView && hasSelection)) && (
         <button
           className="qm-sidebar-reopen"
           onClick={() => { if (sidebarHidden) { toggleSidebar(); } else { setSelectedItem(null); } }}
@@ -1305,8 +1490,22 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
         </button>
       )}
 
+      {/* v807：獨立區沒有側欄，只有一條「你在哪裡、怎麼回去」 */}
+      {zoneOn && (
+        <div className="uz-bar">
+          <button type="button" className="uz-back" onClick={zoneBack}>← {selectedItem && zone ? '回單元' : (fromPicker && zone ? '選別的單元' : '回大廳')}</button>
+          {selectedItem && zone && (() => {
+            const i = zone.steps.findIndex(x => x.items.some(it => it.id === selectedItem.id)), st = zone.steps[i];
+            const k = st ? st.items.findIndex(it => it.id === selectedItem.id) : 0;
+            return (<>
+              <span className="uz-where"><b>第 {i + 1} 關 · {st ? qmStepLabel(st, zone.rawName) : ''}{st && st.items.length > 1 ? `（第 ${k + 1} 次，共 ${st.items.length} 次）` : ''}</b><em>{zone.name}</em></span>
+              <span className="uz-dots" aria-label={`第 ${i + 1} 關，共 ${zone.steps.length} 關`}>{zone.steps.map((x, j) => <i key={j} className={j === i ? 'on' : x.done ? 'ok' : ''}/>)}</span>
+            </>);
+          })()}
+        </div>
+      )}
       {/* ── Left sidebar ── */}
-      <div className="qm-sidebar">
+      {!zoneOn && <div className="qm-sidebar">
         <div className="qm-sidebar-top">
           <button className="qm-sidebar-back" onClick={reviewRun && !editMode ? reviewRun.onMap : onBack}>
             <window.Icon name="arrow-left" size={14}/> {reviewRun && !editMode ? '回複習地圖' : '返回大廳'}
@@ -1788,7 +1987,7 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
             ) : renderUnitRow(g.single));
           })()}
         </div>
-      </div>
+      </div>}
 
       {/* ── Right: intro / flashcards / quiz / placeholder ── */}
       <div className="qm-quiz-area">
@@ -1808,6 +2007,11 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
               <button className="qm-btn primary" onClick={() => selectItem(lessonGate)}>📘 去學一下 →</button>
             </div>
           </div>
+        ) : !selectedItem && zone ? (
+          <UnitHub cat={cat} unit={zone} weekId={weekId} grade={String(weekId || '').split('-')[0]} isTeacher={isTeacherView} qmProg={qmProg} homework={homework} lessonLocked={(it) => !!lessonOf(it)}
+            res={(groupRes || {})[`${cat.id}::${zone.rawName}`] || null} onRes={() => setResView(zone.rawName)} onPick={(it) => selectItem(it)}/>
+        ) : !selectedItem && zoneOn && units.length ? (
+          <UnitPicker cat={cat} units={units} onPick={(u) => { setZoneKey(u.key); try { window.scrollTo(0, 0); } catch (e) {} }}/>
         ) : !selectedItem ? (
           <div className="qm-placeholder">
             <div className="qm-placeholder-icon">👈</div>
@@ -1841,9 +2045,15 @@ function QuizModeCategoryView({ cat, items, weekId, onBack, editMode, onAddItem,
                ——學生做完了卻永遠按不下去，看起來就是「作業不會消掉」。
                qmProg 是已經把雲端併進來的那一份，改用它才跨裝置。 */
             cloudModes={((qmProg || {})[`${weekId}_${selectedItem.id}`] || {}).modes || null}
-            isHomework={!editMode && !!((homework || {})[selectedItem.id])}
+            isHomework={!editMode && !zone && !!((homework || {})[selectedItem.id])}
             onDone={(goTasks) => {
               setProgVersion(v => v + 1);
+              if (zone) {   // v807：單字卡沒有成績頁 → 直接接下一關
+                const i = zone.items.findIndex(it => it.id === selectedItem.id);
+                const nx = zone.items.slice(i + 1).find(it => !(qmProg[`${weekId}_${it.id}`] || {}).done);
+                if (nx) selectItem(nx); else backToUnit();
+                return;
+              }
               if (goTasks) onBack(); else setPhase('intro');
             }}
           />
@@ -3176,7 +3386,7 @@ function QuizResultScreen({ finalScore, total, finalPct, title, wrongList, onRes
         <button className="qm-btn secondary" onClick={onRestart}>再試一次</button>
         <QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask} backLabel="回單元列表 →"/>
       </div>
-      {onBackToTasks && (
+      {onBackToTasks && !onBackToTasks.label && (
         <button className="qm-result-alt" onClick={onBack}>留在這一類，看單元列表 →</button>
       )}
 
@@ -3214,6 +3424,14 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
      原本的 autoOnExplain（只有 type:'fillblank' 才自動跳）已刪除——
      同樣是選擇題卻一個會自己跳、一個要按，學生根本猜不到規則。現在兩者一模一樣。 */
   const { scheduleAuto, clearAuto } = useAutoNext();
+  /* v807：記每題第一次作答花多久 → 交卷時判斷是亂做還是太難（challenge.js judgeRun） */
+  const CC = window.ChallengeCore;
+  const isTea = !!(window.isAdminUser && window.isAdminUser(window._currentUser));
+  const runsRef = React.useRef([]), shownRef = React.useRef(Date.now());
+  const [verdict, setVerdict] = useQM('ok');
+  const [redoOn, setRedoOn] = useQM(false);
+  const redoSrc = useQMM(() => { const s = redoSrcOf(item, allQuizItems, cat && cat.id); return s && CC.enough(s) ? s : null; }, [item, allQuizItems]);
+  useQME(() => { shownRef.current = Date.now(); }, [deckPos, screen]);
 
   const q      = deck[deckPos];
   const total  = uniqueTotal;
@@ -3273,6 +3491,13 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
     clearAuto();
     clearResume(progressKey); // 做完了 → 清掉中途紀錄
     const wrongQuestions = finalWrongList.map(wq => ({ q: wq.q, answer: wq.options[wq.correct] }));
+    const v = CC && redoSrc && window._aiAsk && !String(weekId || '').startsWith('sl') && (isTea || redoLeft() > 0) ? CC.judgeRun(runsRef.current, total) : 'ok';
+    setVerdict(v);
+    if (v === 'rush') {   // 亂做：不算成績（老師的作答紀錄看得到），換一組新題目再算
+      if (window.recordAttempt && !isTea) window.recordAttempt(progressKey, { ...item, title: (item.title || '') + '（做太快）' }, { score: fs, total, wrongQuestions });
+      setScreen('result');
+      return;
+    }
     const prev = saveQuizModeCompletion(progressKey, item, {
       doneCount: total,
       score: fs,
@@ -3302,6 +3527,7 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
     if (selected !== null) return;
     setSelected(optIdx);
     const correct = optIdx === q.correct;
+    if (!q._retry) runsRef.current.push({ ms: Date.now() - shownRef.current, ok: correct, text: [q.hint, q.q, ...(q.options || [])].join(' ') });
     if (window.playSound) window.playSound(correct ? 'correct' : 'wrong');
     if (correct) {
       const nextFirstRight = !q._retry ? firstRight + 1 : firstRight;
@@ -3338,13 +3564,30 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
 
   const restart = () => {
     setDeck([...questions]); setDeckPos(0); setSelected(null);
-    setFirstRight(0); setScreen('quiz'); setWrongList([]); setLastRight(null); setPlusOneKey(0);
+    setFirstRight(0); setScreen('quiz'); setWrongList([]); setLastRight(null); setPlusOneKey(0); runsRef.current = []; setVerdict('ok');
   };
 
   /* ── Result ── */
   if (screen === 'result') {
     const finalScore = firstRight;
     const finalPct   = Math.round(finalScore / total * 100);
+    const say = REDO_SAY[verdict];
+    if (redoOn) return (
+      <ChallengePlayer week={null} weekId={weekId} grade={String(weekId || '').split('-')[0]} round={1} src={redoSrc} level={CC.nextLevel(verdict, 0)} label=""
+        isTeacher={isTea} saveAs={{ key: progressKey, item, onSaved: onQuizDone }} onClose={() => { setRedoOn(false); (onBackToTasks || onBack)(); }}/>
+    );
+    if (say) return (
+      <div className="qm-result qm-redo">
+        <div className="qm-redo-big">{say.big}</div>
+        <div className="qm-redo-t">{say.t}</div>
+        <div className="qm-redo-n">這次答對 {finalScore} / {total}</div>
+        <div className="qm-redo-s">{say.s}</div>
+        <div className="qm-result-btns">
+          <button className="qm-btn primary" onClick={() => { if (!isTea) redoUse(); setRedoOn(true); }}>{say.b}</button>
+          <button className="qm-btn secondary" onClick={onBackToTasks || onBack}>先休息</button>
+        </div>
+      </div>
+    );
     return (
       <QuizResultScreen
         finalScore={finalScore} total={total} finalPct={finalPct}
@@ -6676,19 +6919,56 @@ function useMyAttempts(user, isTeacher) {
    程式檢查＋AI 不看答案自己解一次，對不上的題目丟掉（見 challenge.js）。
    一題一題作答、馬上看對錯（跟錯題複習同一種作答方式）；可以按「這題怪怪的」回報給老師。
    ⚠ 老師預覽不存任何東西、不算次數上限。 */
+/* v807：最近 AI 出過的題目（這台裝置最多記 80 題），下次出題避開 */
+function askedKey() { const u = window._currentUser; return 'alan-asked:' + ((u && u.uid) || 'anon'); }
+function askedList() { try { return JSON.parse(localStorage.getItem(askedKey()) || '[]'); } catch (e) { return []; } }
+function askedAdd(qs) { try { localStorage.setItem(askedKey(), JSON.stringify(askedList().concat(qs.map(x => x.q)).slice(-80))); } catch (e) {} }
+/* 一批單元裡已經有的題目文字（老師出的選擇題、填空） */
+function qmQuestionTexts(items) {
+  const out = [];
+  (items || []).forEach(it => (it.questions || []).forEach(q => { const s = String((q && (q.sentence || q.q)) || '').replace(/\s+/g, ' ').trim(); if (/[A-Za-z].*\s.*[A-Za-z]/.test(s)) out.push(s); }));
+  return out.slice(0, 24);
+}
 async function chalGenerate({ grade, src, level }) {
   const CC = window.ChallengeCore;
   const model = (typeof GN_MODEL !== 'undefined' && GN_MODEL) || 'claude-haiku-4-5';
-  const p = CC.makePrompt({ grade, src, level });
+  const avoid = CC.avoidFor(src, askedList());
+  const p = CC.makePrompt({ grade, src, level, avoid });
   const qs = await window._aiAsk({ model, max_tokens: 3500, system: p.system, messages: [{ role: 'user', content: p.user }] },
-    (d) => { const r = CC.keepForSource(CC.parse(d && d.content && d.content[0] && d.content[0].text), src); return r.length ? r : null; }, 60000);
+    (d) => { const r = CC.dropSeen(CC.keepForSource(CC.parse(d && d.content && d.content[0] && d.content[0].text), src), avoid); return r.length ? r : null; }, 60000);
   const sp = CC.solvePrompt(qs);
   const ans = await window._aiAsk({ model, max_tokens: 400, system: sp.system, messages: [{ role: 'user', content: sp.user }] },
     (d) => CC.parseSolved(d && d.content && d.content[0] && d.content[0].text, qs.length), 40000).catch(() => null);
-  return CC.keepSolved(qs, ans).slice(0, CC.WANT);
+  const out = CC.keepSolved(qs, ans).slice(0, CC.WANT);
+  askedAdd(out);
+  return out;
 }
 function chalStartedKey(uid, ts) { return 'alan-chal-started:' + (uid || 'anon') + ':' + window.ChallengeCore.dayStamp(ts); }
-function ChallengePlayer({ week, weekId, grade, round, isTeacher, onClose, src, level, label }) {   // v803：src／level／label＝學生選的科目與難度
+/* 今天用掉幾輪：存檔的輪數與「開始過」的次數取大的——中途離開再重開也算一次，不然可以一直叫 AI 出題 */
+function chalUsedToday(qmProg, weekId, uid, tag) {
+  const CC = window.ChallengeCore, now = Date.now();
+  return Math.max(CC.roundsToday(qmProg, weekId, now, tag), (() => { try { return +localStorage.getItem(chalStartedKey(uid, now) + (tag ? ':' + tag : '')) || 0; } catch (e) { return 0; } })());
+}
+/* v807 今天還可以重出幾組（亂做／太難時換新題目；跟挑戰的輪數分開算） */
+function redoKey() { const u = window._currentUser; return 'alan-redo:' + ((u && u.uid) || 'anon') + ':' + window.ChallengeCore.dayStamp(Date.now()); }
+function redoLeft() { try { return Math.max(0, window.ChallengeCore.REDO_MAX - (+localStorage.getItem(redoKey()) || 0)); } catch (e) { return 0; } }
+function redoUse() { try { localStorage.setItem(redoKey(), String((+localStorage.getItem(redoKey()) || 0) + 1)); } catch (e) {} }
+/* 一般測驗要重出時，AI 可以用的範圍：這份題目考的那幾個單字（單字卡裡出現在題目或選項的） */
+function redoSrcOf(item, allItems, catId) {
+  const CC = window.ChallengeCore; if (!CC || !item) return null;
+  const fc = (allItems || []).find(x => x && x.type === 'flashcard' && x.id === item.linkedFlashcardId);
+  if (fc) {
+    const text = ' ' + JSON.stringify(item.questions || []).toLowerCase() + ' ';
+    const cards = (fc.cards || []).filter(c => c && c.term && text.includes(String(c.term).toLowerCase()));
+    return { ...CC.sourceOf({ items: { vocab: [{ ...fc, cards: cards.length >= 4 ? cards : fc.cards }] } }), avoid: qmQuestionTexts([item]) };
+  }
+  return catId === 'grammar' || catId === 'word' ? { ...CC.sourceOf({ items: { [catId]: [item] } }), avoid: qmQuestionTexts([item]) } : null;
+}
+const REDO_SAY = {
+  rush: { big: '🐢', t: '這次做太快了，慢慢看！', s: '有好幾題還沒讀完就按了。換一組新的題目，這次每一題先看完再選。', b: '換一組新題目 →' },
+  hard: { big: '🌱', t: '這一組有點難，沒關係！', s: '我們換一組簡單一點的，一步一步來。', b: '換一組簡單一點的 →' },
+};
+function ChallengePlayer({ week, weekId, grade, round, isTeacher, onClose, src, level: level0, label: label0, saveAs, tag, onFinish }) {   // tag='b'＝複習前幾週（輪數分開算）   // v803：src／level／label＝學生選的科目與難度
   const CC = window.ChallengeCore;
   const [st, setSt] = useQM({ phase: 'loading', qs: [], err: '' });
   const [idx, setIdx] = useQM(0);
@@ -6697,21 +6977,30 @@ function ChallengePlayer({ week, weekId, grade, round, isTeacher, onClose, src, 
   const [wrong, setWrong] = useQM([]);
   const [flagged, setFlagged] = useQM({});
   const [tick, setTick] = useQM(0);
-  const keyRef = React.useRef(CC.keyOf(weekId, Date.now(), round));
+  /* v807：亂做 → 同難度換一組；太難 → 降一級。saveAs＝從一般測驗換過來的，成績記回那一份作業 */
+  const [level, setLevel] = useQM(level0);
+  const [redo, setRedo] = useQM(0);
+  const [verdict, setVerdict] = useQM('ok');
+  const runs = React.useRef([]), shownAt = React.useRef(0);
+  const label = level === level0 ? label0 : String(label0 || '').replace(/[^・]*$/, CC.levelZh(level));
+  const keyRef = React.useRef(saveAs ? saveAs.key : CC.keyOf(weekId, Date.now(), (tag || '') + round));
   useQME(() => {
     let dead = false;
     setSt({ phase: 'loading', qs: [], err: '' }); setIdx(0); setPicked(null); setRight(0); setWrong([]);
     const u = window._currentUser;
-    if (!isTeacher) { try { const k = chalStartedKey(u && u.uid, Date.now()); localStorage.setItem(k, String((+localStorage.getItem(k) || 0) + 1)); } catch (e) {} }
+    runs.current = []; setVerdict('ok');
+    if (!isTeacher && !saveAs && !redo) { try { const k = chalStartedKey(u && u.uid, Date.now()) + (tag ? ':' + tag : ''); localStorage.setItem(k, String((+localStorage.getItem(k) || 0) + 1)); } catch (e) {} }
     chalGenerate({ grade, src: src || CC.sourceOf(week), level })
       .then(qs => { if (dead) return; if (qs.length < CC.MIN_OK) setSt({ phase: 'error', qs: [], err: '這次 AI 出的題目檢查沒過關，為了不給你錯的題目，先不出。等一下再試一次。' });
-        else setSt({ phase: 'quiz', qs: qs.map(q => CC.shuffle(q, keyRef.current)), err: '' }); })
+        else setSt({ phase: 'quiz', qs: qs.map(q => CC.shuffle(q, keyRef.current + redo)), err: '' }); })
       .catch(e => { if (!dead) setSt({ phase: 'error', qs: [], err: 'AI 現在沒有回應（' + ((e && e.message) || '連線問題').slice(0, 60) + '），等一下再試。' }); });
     return () => { dead = true; };
   }, [tick]);
   const q = st.qs[idx];
+  useQME(() => { if (st.phase === 'quiz') shownAt.current = Date.now(); }, [idx, st.phase, tick]);
   const choose = (i) => {
     if (picked != null || !q) return;
+    runs.current.push({ ms: Date.now() - shownAt.current, ok: i === q.answer, text: q.q + ' ' + q.options.join(' ') });
     setPicked(i);
     if (i === q.answer) setRight(r => r + 1);
     // v798：多存學生選了什麼＋四個選項——老師才看得出是學生錯、還是 AI 題目有兩個都對
@@ -6726,22 +7015,43 @@ function ChallengePlayer({ week, weekId, grade, round, isTeacher, onClose, src, 
   const next = () => {
     if (idx + 1 < st.qs.length) { setIdx(idx + 1); setPicked(null); return; }
     const total = st.qs.length;
-    if (!isTeacher) saveQuizModeCompletion(keyRef.current, { id: keyRef.current, title: '🚀 挑戰題' + (label ? '・' + label : ''), type: 'challenge' }, { score: right, total, wrongQuestions: wrong });
+    if (onFinish) onFinish();
+    const v = CC.judgeRun(runs.current, total), again = v !== 'ok' && (isTeacher || redoLeft() > 0);
+    setVerdict(again ? v : 'ok');
+    if (saveAs) {
+      // 亂做的不算成績（只留作答紀錄給老師看），換一組新的再算
+      if (!isTeacher) { if (v === 'rush' && again) { if (window.recordAttempt) window.recordAttempt(saveAs.key, { ...saveAs.item, title: saveAs.item.title + '（做太快）' }, { score: right, total, wrongQuestions: wrong }); }
+        else { saveQuizModeCompletion(saveAs.key, saveAs.item, { score: right, total, wrongQuestions: wrong }); if (saveAs.onSaved) saveAs.onSaved(); } }
+    } else if (!isTeacher) saveQuizModeCompletion(keyRef.current, { id: keyRef.current, title: (tag === 'b' ? '🔁 複習單字' : level >= 1 ? '🚀 挑戰題' : '✏️ 再練一組') + (label ? '・' + label : '') + (v === 'rush' ? '（做太快）' : ''), type: 'challenge' }, { score: right, total, wrongQuestions: wrong });
     setSt(s => ({ ...s, phase: 'done' }));
   };
+  const again = () => {
+    if (!isTeacher) redoUse();
+    setLevel(l => CC.nextLevel(verdict, l));
+    if (!saveAs) keyRef.current = CC.keyOf(weekId, Date.now(), (tag || '') + round) + '-r' + (redo + 1);
+    setRedo(r => r + 1); setTick(t => t + 1);
+  };
+  const homeZh = saveAs ? '回單元' : '完成，回去';
   const body = (() => {
+    if (st.phase === 'loading' && (saveAs || redo || level < 1)) return (<div className="dl-done"><div className="dl-big">✏️</div><h2>正在出新題目…</h2><div className="dl-reward dl-note">難度：{CC.levelZh(level)}，大約 20 秒。</div></div>);
     if (st.phase === 'loading') return (<div className="dl-done"><div className="dl-big">🚀</div><h2>正在出挑戰題…</h2><div className="dl-reward dl-note">用教過的單字和文法出 10 題比較難的{label ? `（${label}）` : ''}，大約 20 秒。</div></div>);
     if (st.phase === 'error') return (<div className="dl-done"><div className="dl-big">🙈</div><h2>這次沒出成功</h2><div className="dl-reward dl-note">{st.err}</div>
       <div className="dl-acts"><button className="dl-btn" onClick={onClose}>回大廳</button></div></div>);
     if (st.phase === 'done') {
-      const total = st.qs.length, pct = Math.round(right / total * 100);
-      return (<div className="dl-done"><div className="dl-big">{pct >= 80 ? '🏆' : '💪'}</div><h2>挑戰完成！</h2>
+      const total = st.qs.length, pct = Math.round(right / total * 100), say = REDO_SAY[verdict];
+      if (say) return (<div className="dl-done"><div className="dl-big">{say.big}</div><h2>{say.t}</h2>
+        <div className="dl-score"><b>{right}</b> / {total} 題答對</div><div className="dl-reward dl-note">{say.s}</div>
+        <div className="dl-acts"><button className="dl-btn primary" onClick={again}>{say.b}</button><button className="dl-btn" onClick={() => onClose(pct >= 80)}>先休息</button></div></div>);
+      if (saveAs) return (<div className="dl-done"><div className="dl-big">{pct >= 80 ? '🎉' : '💪'}</div><h2>{pct >= 80 ? '這一關過了！' : '做完了，再拚一下！'}</h2>
+        <div className="dl-score"><b>{right}</b> / {total} 題答對</div>
+        <div className="dl-acts"><button className="dl-btn primary" onClick={() => onClose(pct >= 80)}>{homeZh}</button></div></div>);
+      return (<div className="dl-done"><div className="dl-big">{pct >= 80 ? '🏆' : '💪'}</div><h2>{level >= 1 ? '挑戰完成！' : '做完了！'}</h2>
         <div className="dl-score"><b>{right}</b> / {total} 題答對</div>
         <div className="dl-reward">{isTeacher ? '（老師預覽：不存紀錄、不給星星）' : pct >= 80 ? '⭐ 80 分以上，+3 顆星！' : '再挑戰一次，80 分以上就有 3 顆星。'}</div>
-        <div className="dl-acts"><button className="dl-btn primary" onClick={onClose}>回大廳</button></div></div>);
+        <div className="dl-acts"><button className="dl-btn primary" onClick={onClose}>{homeZh}</button></div></div>);
     }
     return (<>
-      <div className="dl-top"><span>🚀 挑戰題・第 <b>{idx + 1}</b> / {st.qs.length} 題</span><span className="dl-tag">{label || '比作業難一點'}</span>
+      <div className="dl-top"><span>{tag === 'b' ? '🔁 複習' : saveAs || level < 1 ? '✏️ 新題目' : '🚀 挑戰題'}・第 <b>{idx + 1}</b> / {st.qs.length} 題</span><span className="dl-tag">{label || '比作業難一點'}</span>
         <button className="dl-x" onClick={onClose}>離開（這一輪不算）</button></div>
       <div className="dl-bar"><i style={{ width: Math.round(idx / st.qs.length * 100) + '%' }}/></div>
       <div className="dl-q">
@@ -6812,7 +7122,7 @@ function swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }) {
     const next = list.find(it => !isDone(wid, it)) || null;
     let sub2 = sub;
     if (opt && opt.showNames && list.length) { const n = names(list); sub2 = n.slice(0, 3).join('・') + (n.length > 3 ? '…' : ''); }
-    return { key, subj, topic, sub: sub2, cat: c, wid, past: wid !== weekId, total: list.length,
+    return { key, subj, topic, sub: sub2, list, cat: c, wid, past: wid !== weekId, total: list.length,
       done: list.filter(it => isDone(wid, it)).length, next };
   };
   const it = pace.it || {}, lt = pace.lt || {};
@@ -6828,73 +7138,77 @@ function swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }) {
   const MORE = ['reading', 'mock'].map(id => {
     const c = cat(id); if (!c) return null;
     const list = getQuizItems(((week && week.items) || {})[id] || []); if (!list.length) return null;
-    return { key: 'x-' + id, subj: c.titleZh || c.title, cat: c, wid: weekId, past: false, total: list.length,
+    return { key: 'x-' + id, subj: c.titleZh || c.title, list, cat: c, wid: weekId, past: false, total: list.length,
       done: list.filter(x => isDone(weekId, x)).length, next: list.find(x => !isDone(weekId, x)) || null };
   }).filter(Boolean);
   return { IT: IT.filter(Boolean), LT: LT.filter(Boolean), MORE };
 }
-/* v803：「今天要練習什麼」獨立成最上面那張（TodayPlan）；這張只管「自己選科目」。
-   underToday＝上面已經有今天那張 → 週次、考試標籤、做幾題的數字都不重複寫（Alan：學生不知道要看哪個數字）。 */
-function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, weekOrder, isCurrent, onOpen, underToday }) {
-  const rows = useQMM(() => swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }), [pace, week, weekId, categories, qmProg, weeks, weekOrder]);
-  const go = (r) => onOpen && onOpen(r.wid, r.cat, r.next ? r.next.id : null);
-  if (!rows || (!rows.IT.length && !rows.LT.length)) return null;
+/* v807（Alan：「先把這週進度放在最上面，寫清楚一點；不需要今天要練這個」）：
+   大廳第一張。每一科：學校在上什麼 → 網站上要練的單元（有哪些單字、做到第幾個）→ 一點就進那個單元的獨立區。
+   沒有匯入進度表的年級：照分類列出這週的單元。 */
+function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, weekOrder, isCurrent, onOpen }) {
+  const rows = useQMM(() => {
+    const r = swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder });
+    if (r && (r.IT.length || r.LT.length)) return r;
+    const all = (categories || []).map(c => ({ key: 'c-' + c.id, subj: c.titleZh || c.title, topic: '', sub: '', cat: c, wid: weekId, past: false,
+      list: getQuizItems(((week && week.items) || {})[c.id] || []) })).filter(x => x.list.length).map(x => ({ ...x, total: x.list.length }));
+    return all.length ? { IT: [], LT: [], MORE: [], ALL: all } : null;
+  }, [pace, week, weekId, categories, qmProg, weeks, weekOrder]);
+  const [more, setMore] = useQM({});
+  if (!rows) return null;
   const nf = nextF || {};
   const examNow = ['it', 'lt'].map(s => nf[s] && nf[s].in === 0 ? { s, name: nf[s].name } : null).filter(Boolean);
   const examSoon = ['it', 'lt'].map(s => nf[s] && nf[s].in === 1 ? { s, name: nf[s].name } : null).filter(Boolean);
   const side = (s) => (s === 'it' ? '外師' : '中師');
   const examShort = (n) => String(n || '').replace(/\s*\(.*\)\s*$/, '');
-  const Row = ({ r }) => {
-    const has = r.total > 0, all = has && r.done >= r.total;
+  const row = (r) => {
+    const units = r.total ? qmUnits(r.list, r.wid, qmProg) : [];
+    const shown = more[r.key] ? units : units.slice(0, 4);
+    const pastNo = r.past ? (String(r.wid).match(/W(\d+)/) || [])[1] : '';
     return (
-      <li className={'swk-row' + (all ? ' done' : '') + (has ? '' : ' wait')}>
-        <button type="button" className="swk-hit" disabled={!has}
-          onClick={() => has && go(r)}
-          aria-label={has ? `${r.subj} ${r.topic}，完成 ${r.done} / ${r.total}，${all ? '再練一次' : '去練習'}` : `${r.subj} ${r.topic}，老師準備中`}>
+      <li key={r.key} className={'swk-row' + (units.length ? '' : ' wait')}>
+        <div className="swk-top">
           <span className="swk-subj">{r.subj}</span>
-          <span className="swk-txt">
-            <b>{r.topic || (r.cat.titleZh || r.cat.title)}</b>
-            {r.sub ? <em>{r.sub}</em> : null}
-            {r.past ? <em className="swk-past">練習在 Week {(String(r.wid).match(/W(\d+)/) || [])[1]}</em> : null}
-          </span>
-          {has ? (
-            <span className="swk-go">
-              {all && <span className="swk-n">✓</span>}
-              <span className="swk-btn">{all ? '再練' : r.done ? '繼續' : '練習'} →</span>
-            </span>
-          ) : <span className="swk-wait">老師準備中</span>}
-        </button>
+          {r.topic ? <span className="swk-txt"><b>{r.topic}</b>{r.sub && !/ws$/.test(r.key) ? <em>{r.sub}</em> : null}</span> : null}
+          {!units.length && <span className="swk-wait">老師準備中</span>}
+        </div>
+        {units.length > 0 && (
+          <ul className="swk-units">
+            {shown.map(u => (
+              <li key={u.key}>
+                <button type="button" className={'swk-unit' + (u.next ? '' : ' done')} onClick={() => onOpen && onOpen(r.wid, r.cat, u.items[0].id)}
+                  aria-label={`${u.name}，完成 ${u.done} / ${u.total}`}>
+                  <span className="swk-ut"><b>{u.name}</b><em>{qmUnitHint(u, 4)}</em>
+                    <span className="swk-bar"><i style={{ width: Math.round(u.done / u.total * 100) + '%' }}/></span></span>
+                  <span className="swk-go"><span className="swk-n">{u.next ? `${u.done} / ${u.total} 關` : '✓ 完成'}</span>
+                    <span className="swk-btn">{!u.next ? '再練' : u.done ? '繼續' : '開始'} →</span></span>
+                </button>
+              </li>
+            ))}
+            {units.length > shown.length && <li><button type="button" className="swk-more-btn" onClick={() => setMore(m => ({ ...m, [r.key]: true }))}>還有 {units.length - shown.length} 個單元</button></li>}
+          </ul>
+        )}
+        {pastNo ? <div className="swk-past">這一課的練習在 Week {pastNo}</div> : null}
       </li>
     );
   };
-  const n = pace.n || (String(weekId).match(/W(\d+)/) || [])[1];
+  const n = (pace && pace.n) || (String(weekId).match(/W(\d+)/) || [])[1];
+  const cols = [['外師 IT', rows.IT], ['中師 LT', rows.LT], ['這週的練習', rows.ALL || []], ['這週還有', rows.MORE]].filter(c => c[1].length);
   return (
-    <section className="swk" aria-label="這週學校在上什麼">
+    <section className="swk" aria-label="這週進度">
       <div className="swk-head">
         <div>
-          {!underToday && <div className="swk-kick">🏫 WEEK {n}{week && week.dateRange ? <em>{week.dateRange}</em> : null}</div>}
-          <h2 className="swk-title">{underToday ? '🏫 ' : ''}{isCurrent ? '這週學校在上什麼' : `第 ${n} 週學校上什麼`}</h2>
+          <div className="swk-kick">WEEK {n}{week && week.dateRange ? <em>{week.dateRange}</em> : null}</div>
+          <h2 className="swk-title">🏫 {isCurrent ? '這週進度' : `第 ${n} 週進度`}</h2>
         </div>
-        {underToday ? <span className="swk-note">想自己選科目，點這裡</span> : <div className="swk-exams">
+        <div className="swk-exams">
           {examNow.map(x => <span key={x.s} className="swk-exam now">📝 這週考 {side(x.s)} {examShort(x.name)}</span>)}
           {examSoon.map(x => <span key={x.s} className="swk-exam soon">下週考 {side(x.s)} {examShort(x.name)}</span>)}
-        </div>}
+        </div>
       </div>
       <div className="swk-cols">
-        {rows.IT.length > 0 && (
-          <div className="swk-col"><div className="swk-who">外師 IT</div><ul>{rows.IT.map(r => <Row key={r.key} r={r}/>)}</ul></div>
-        )}
-        {rows.LT.length > 0 && (
-          <div className="swk-col"><div className="swk-who">中師 LT</div><ul>{rows.LT.map(r => <Row key={r.key} r={r}/>)}</ul></div>
-        )}
+        {cols.map(c => <div key={c[0]} className="swk-col"><div className="swk-who">{c[0]}</div><ul>{c[1].map(row)}</ul></div>)}
       </div>
-      {rows.MORE.length > 0 && (
-        <div className="swk-more">這週還有：{rows.MORE.map((r, i) => (
-          <button key={r.key} type="button" className="swk-more-btn" onClick={() => go(r)}>
-            {r.done >= r.total ? '✓ ' : ''}{r.subj}
-          </button>
-        ))}</div>
-      )}
     </section>
   );
 }
@@ -6906,6 +7220,7 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
   const [misOpen, setMisOpen] = useQM(false);
   const [misLoading, setMisLoading] = useQM(false);
   const [chal, setChal] = useQM(null);        // { round, src, level, label }
+  const [rvw, setRvw] = useQM(0);             // v807 複習前幾週的單字（第幾輪；0＝沒開）
   const now = Date.now();
   const catOf = (id) => (categories || []).find(c => c.id === id);
   const plan = useQMM(() => tpComputePlan({ week, weekId, allItems, categories, qmProg, range, now }),
@@ -6928,11 +7243,12 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
     const range2 = exams.reduce((a, x) => ({ from: Math.min(a.from, x.from), to: Math.max(a.to, x.to) }), { from: 99, to: 0 });
     return TP.examReview({ units, range: range2, qmProg, weak, limit: 3 });
   }, [exams, units, qmProg, weak]);
+  const rvwOk = useQMM(() => !!(TP && window.ChallengeCore && window._aiAsk) && new Set(reviewCards(units, weekId).map(c => String(c.term).toLowerCase())).size >= 6, [units, weekId]);
   const hasMistakes = useQMM(() => Object.values(progressItems || {}).some(p => p && Array.isArray(p.wrongQuestions) && p.wrongQuestions.length), [progressItems]);
   if (!plan || !plan.total) return null;
   /* 🚀 挑戰：本週作業全部做完才有；每天最多 2 輪（存檔的輪數與「開始過」的次數取大的——中途離開再重開也算一次，不然可以一直叫 AI 出題） */
   const CC = window.ChallengeCore;
-  const chalUsed = CC ? Math.max(CC.roundsToday(qmProg, weekId, now), (() => { try { return +localStorage.getItem(chalStartedKey(user && user.uid, now)) || 0; } catch (e) { return 0; } })()) : 0;
+  const chalUsed = CC ? chalUsedToday(qmProg, weekId, user && user.uid) : 0;
   const chalLeft = isTeacher ? CC && CC.MAX_PER_DAY : Math.max(0, ((CC && CC.MAX_PER_DAY) || 0) - chalUsed);
 
   const open = (t) => { const c = t.cat || catOf(t.it._cat); if (c) onOpenTask(c, t.id); };
@@ -6953,8 +7269,6 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
   const examText = exams.length ? exams.map(x => (x.side === 'it' ? '外師 ' : '中師 ') + x.name).join('、') + ' ' + TP.examWhen(exam.in) : '';
   const examNear = exams.filter(x => x.in <= 1);
   const weakText = weak.slice(0, 2).map(w => (window.skillName && window.skillName(w.skill)) || w.skill).filter(Boolean).join('、');
-  const resume = plan.next ? loadResumeMap() : null;
-  const nextResume = plan.next && resume ? resumeFromMap(resume, `${weekId}_${plan.next.id}`, null) : null;
   const term = qmTermKey(weekId), wi = (weekOrder || []).indexOf(weekId);
   const sameTerm = (wid) => !!(weeks && weeks[wid]) && !weeks[wid].archived && !(term && qmTermKey(wid) && qmTermKey(wid) !== term);
   const nextNo = (((TP.weekNo(weekId) || 0) + 1));
@@ -6966,62 +7280,32 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
     ? CC.subjectSources({ weeks, weekIds: chalWeeks, cats: ['vocab', 'ltvocab', 'word', 'grammar'].map(catOf).filter(Boolean) }) : [];
   const hasPast = hasMistakes || units.some(u => u.playable && TP.weekNo(u.wid) < TP.weekNo(weekId));
 
-  /* 清單最多列 5 個（剩兩天還沒做的同學，一天可能有十幾個）：從「正在做的前一個」開始列，號碼不變 */
-  const curI = Math.max(0, plan.today.findIndex(t => plan.next && t.id === plan.next.id));
-  const from = plan.today.length > 5 ? Math.min(Math.max(0, curI - 1), plan.today.length - 5) : 0;
-  const shown = plan.today.slice(from, from + 5);
   const Tile = ({ ico, t, s: sub, on, dis }) => (
     <button type="button" className="tp-tile" onClick={on} disabled={!!dis}>
       <span className="tp-tile-i" aria-hidden="true">{ico}</span><span className="tp-tile-t"><b>{t}</b><em>{sub}</em></span><span className="tp-tile-go" aria-hidden="true">→</span>
     </button>);
-  const reviewTile = hasPast && <Tile ico="🔁" t="複習以前的" s="錯題、分數低的、其他科目" on={() => setSheet('review')}/>;
+  const rvwUsed = rvwOk ? chalUsedToday(qmProg, weekId, user && user.uid, 'b') : 0;
+  const rvwLeft = isTeacher ? 1 : Math.max(0, ((CC && CC.REVIEW_MAX) || 0) - rvwUsed);
+  const rvwTile = rvwOk && <Tile ico="🔁" t="複習前幾週的單字" s={rvwLeft > 0 ? '幫你挑 8 個以前的字，先看一遍再做新題目' : '今天複習完了，明天再來'} dis={rvwLeft <= 0} on={() => setRvw(rvwUsed + 1)}/>;
+  const reviewTile = hasPast && <Tile ico="📕" t="其他複習" s="錯題、分數低的、文法和閱讀" on={() => setSheet('review')}/>;
 
   return (
-    <section className={'tp' + (plan.todayDone ? ' done' : '')} aria-label="今天要練習什麼">
-      <div className="tp-head">
-        <div className="tp-title">
-          {plan.allDone ? `🎉 這週的${plan.assignedMode ? '作業' : '練習'}都完成了！` : plan.todayDone ? '✓ 今天完成了！' : `今天要練習 ${plan.today.length} 個`}
-        </div>
-        <div className="swk-exams">
-          {examNear.map(x => <span key={x.side} className={'swk-exam ' + (x.in <= 0 ? 'now' : 'soon')}>📝 {x.in <= 0 ? '這週考' : '下週考'} {x.side === 'it' ? '外師' : '中師'} {String(x.name || '').replace(/\s*\(.*\)\s*$/, '')}</span>)}
-        </div>
-      </div>
-      {!plan.todayDone && !plan.allDone && plan.next && (<>
-        <ol className="tp-list">
-          {shown.map((t, i) => (
-            <li key={t.id}>
-              <button type="button" className={'tp-item' + (t.done ? ' on' : '') + (t.id === plan.next.id ? ' cur' : '')} onClick={() => open(t)}>
-                <span className="tp-chk" aria-hidden="true">{t.done ? '✓' : from + i + 1}</span>
-                <span className="tp-item-t"><b>{label(t.it)}</b>{lesson(t.it) && <em>{lesson(t.it)}</em>}</span>
-                {t.done && <span className="tp-item-s">做完了</span>}
-              </button>
-            </li>
-          ))}
-        </ol>
-        {plan.today.length > 5 && <div className="tp-note">今天一共 {plan.today.length} 個，做完一個會接著下一個</div>}
-        <button type="button" className="tp-go" onClick={() => open(plan.next)}>
-          {nextResume ? `▶ 繼續第 ${curI + 1} 個 · 從第 ${nextResume.deckPos + 1} 題` : `▶ 開始第 ${curI + 1} 個`}
-        </button>
-      </>)}
-      {plan.todayDone && !plan.allDone && (<>
-        <div className="tp-ask">還想練習嗎？</div>
-        <div className="tp-tiles">
-          {plan.next && <Tile ico="➕" t="再多做一個" s={label(plan.next.it)} on={() => open(plan.next)}/>}
-          {reviewTile}
-        </div>
-      </>)}
+    <section className={'tp' + (plan.allDone ? ' done' : ' slim')} aria-label="本週作業進度">
+      {plan.allDone && <div className="tp-head"><div className="tp-title">🎉 這週的{plan.assignedMode ? '作業' : '練習'}都完成了！</div></div>}
       {plan.allDone && (<>
         <div className="tp-ask">接下來想做什麼？</div>
         <div className="tp-tiles">
           {chalSubs.length > 0 && <Tile ico="🚀" t="挑戰更難的" s={chalLeft > 0 ? `AI 出題，今天還可以 ${chalLeft} 輪` : '今天的挑戰做完了，明天再來'} on={() => setSheet('challenge')} dis={chalLeft <= 0}/>}
+          {rvwTile}
           {reviewTile}
           {canPreview && <Tile ico="👀" t="預習下週" s="先看看下週要學什麼" on={() => setSheet('preview')}/>}
         </div>
       </>)}
+      {!plan.allDone && rvwTile && <div className="tp-tiles tp-one">{rvwTile}</div>}
       <div className="tp-foot">
         <span>{plan.assignedMode ? '本週作業' : '本週練習'} <b>{plan.done}</b> / {plan.total}</span>
         {isTeacher && <em>老師預覽：學生看到的是自己的進度</em>}
-        {!plan.todayDone && !plan.allDone && hasPast && <button type="button" className="tp-link" onClick={() => setSheet('review')}>🔁 複習以前的</button>}
+        {!plan.allDone && hasPast && <button type="button" className="tp-link" onClick={() => setSheet('review')}>📕 其他複習</button>}
       </div>
       {sheet === 'review' && <TpReviewSheet units={units} weekId={weekId} qmProg={qmProg} categories={categories} exam={review} weakText={weakText}
         label={label} lesson={lesson} hasMistakes={hasMistakes} misLoading={misLoading} onMistakes={openMistakes}
@@ -7031,12 +7315,54 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
       {sheet === 'challenge' && <TpChallengeSheet subs={chalSubs} weekId={weekId} left={chalLeft} onClose={() => setSheet('')}
         onStart={(c) => { setSheet(''); setChal({ ...c, round: chalUsed + 1 }); }}/>}
       {chal && <ChallengePlayer week={week} weekId={weekId} grade={grade} round={chal.round} src={chal.src} level={chal.level} label={chal.label} isTeacher={isTeacher} onClose={() => setChal(null)}/>}
+      {rvw > 0 && <ReviewWords units={units} weekId={weekId} grade={grade} progressItems={progressItems} isTeacher={isTeacher} round={rvw} onClose={() => setRvw(0)}/>}
       {misOpen && window.DailyMistakeReview && (
         <window.DailyMistakeReview user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={weekOrder} weekId={weekId}
           progressItems={progressItems} cloudDaily={cloudDaily} onClose={() => setMisOpen(false)}/>
       )}
     </section>
   );
+}
+
+/* ══ v807 複習前幾週的單字（Alan：「學生忘記前幾週的單字但又想複習，總不能讓他自己跑到前面幾個 week」）══
+   留在這一週就能做：系統挑 8 個以前的字 → 先一個一個點開看意思（忘記了沒關係）→ AI 出 10 題沒做過的。 */
+function reviewSeenKey() { const u = window._currentUser; return 'alan-rvw:' + ((u && u.uid) || 'anon'); }
+function reviewSeen() { try { return JSON.parse(localStorage.getItem(reviewSeenKey()) || '{}'); } catch (e) { return {}; } }
+function reviewWrong(progressItems) {
+  const m = {}, add = (w) => { const k = String(w || '').trim().toLowerCase(); if (k && k.length < 40) m[k] = (m[k] || 0) + 1; };
+  Object.values(progressItems || {}).forEach(p => (p && Array.isArray(p.wrongQuestions) ? p.wrongQuestions : []).forEach(q => add(q && q.answer)));
+  return m;
+}
+function ReviewWords({ units, weekId, grade, progressItems, isTeacher, round, onClose }) {
+  const CC = window.ChallengeCore;
+  const [open, setOpen] = useQM({});
+  const [go, setGo] = useQM(false);
+  const words = useQMM(() => CC.pickReview({ cards: reviewCards(units, weekId), wrong: reviewWrong(progressItems), seen: reviewSeen(), now: Date.now(), n: 8 }), []);
+  const left = words.filter(w => !open[w.term]).length;
+  const mark = () => { if (isTeacher) return; try { const s = reviewSeen(); words.forEach(w => { s[String(w.term).trim().toLowerCase()] = Date.now(); }); localStorage.setItem(reviewSeenKey(), JSON.stringify(s)); } catch (e) {} };
+  const src = useQMM(() => ({ ...CC.sourceOf({ items: { vocab: [{ type: 'flashcard', cards: words }] } }),
+    avoid: qmQuestionTexts((units || []).filter(u => words.some(w => w.unitId === (u.it.linkedFlashcardId || ''))).map(u => u.it)) }), [words]);
+  if (go) return <ChallengePlayer week={null} weekId={weekId} grade={grade} round={round} src={src} level={0} tag="b" label="前幾週的單字・跟作業一樣" isTeacher={isTeacher} onFinish={mark} onClose={onClose}/>;
+  return (
+    <TpSheet title="🔁 複習前幾週的單字" onClose={onClose}>
+      <div className="rw-say"><b>① 還記得這些字嗎？</b>每一個都點開看看意思，忘記了沒關係。</div>
+      <div className="rw-grid">{words.map(w => (
+        <button key={w.term} type="button" className={'rw-card' + (open[w.term] ? ' on' : '')} onClick={() => { setOpen(o => ({ ...o, [w.term]: true })); (window.speakTTS || window.speakText || (() => {}))(w.term); }}>
+          <b>{w.term}</b>{open[w.term] ? <><span>{w.zh || w.def}</span>{w.zh && w.def ? <i>{w.def}</i> : null}</> : <em>點開看意思</em>}
+          <small>{tpWk(w.wid)}</small>
+        </button>))}</div>
+      <button type="button" className="tp-go" disabled={left > 0} onClick={() => setGo(true)}>{left > 0 ? `還有 ${left} 個沒點開` : '② 開始練習 10 題 →'}</button>
+    </TpSheet>
+  );
+}
+function reviewCards(units, weekId) {
+  const TP = window.TodayPlanCore, now = TP.weekNo(weekId) || 0, out = [];
+  (units || []).forEach(u => {
+    const n = TP.weekNo(u.wid);
+    if (u.it.type !== 'flashcard' || !(n < now) || n < now - 8) return;
+    (u.it.cards || []).forEach(c => { if (c && c.term) out.push({ term: c.term, zh: c.zh || '', def: c.def || '', example: c.example || '', unit: u.wid + u.id, unitId: u.id, wid: u.wid, ago: now - n }); });
+  });
+  return out;
 }
 
 /* ══ v803 做完之後的三條路：複習以前的／預習下週／挑戰更難的 ══ */
@@ -7064,7 +7390,7 @@ function TpReviewSheet({ units, weekId, qmProg, categories, exam, weakText, labe
   const inExam = new Set(exam.map(u => u.wid + u.id));
   const list = TP.pastReview({ units: cat ? units : units.filter(u => !inExam.has(u.wid + u.id)), weekId, qmProg, cat: cat || null, limit: 6 });
   return (
-    <TpSheet title="🔁 複習以前的" onClose={onClose}>
+    <TpSheet title="📕 其他複習" onClose={onClose}>
       {hasMistakes && <button type="button" className="tp-tile" onClick={onMistakes} disabled={misLoading}>
         <span className="tp-tile-i" aria-hidden="true">📕</span><span className="tp-tile-t"><b>{misLoading ? '準備題目中…' : '做錯的題目'}</b><em>把以前答錯的再練一次</em></span><span className="tp-tile-go" aria-hidden="true">→</span></button>}
       {exam.length > 0 && <><div className="tp-sh">📝 考前先練這幾個</div><TpUnitList list={exam} label={label} lesson={lesson} onPick={onPick}/></>}

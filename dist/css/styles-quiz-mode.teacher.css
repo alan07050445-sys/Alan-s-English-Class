@@ -590,8 +590,6 @@
 .ask-redeem ul { margin: 6px 0 10px; padding-left: 18px; }
 .ask-redeem li { margin: 3px 0; }
 .ask-redeem-go { border: 0; background: #6D5BD0; color: #fff; border-radius: 999px; padding: 9px 18px; min-height: 40px; font-weight: 800; cursor: pointer; }
-/* v683：今日簡報（泡泡、面板卡、靜音鈕） */
-.ask-head-r { display: inline-flex; align-items: center; gap: 8px; }
 .ask-head-mute { border: 1px solid var(--border); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 12px; min-height: 34px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .ask-head-mute.muted { background: #F1EEF8; color: #6D5BD0; border-color: #C9C0F0; }
 .ask-brief-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }

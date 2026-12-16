@@ -1906,10 +1906,10 @@ function StarsPanel({ user, onClose, weeks, weekOrder, progItems, checkin, fixed
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))),
     [data.entries, auto.entries, mxRows]);
   const items = (shopItems && shopItems.length) ? shopItems : SHOP_ITEMS;
-  const tags  = ['全部', '吉祥物', ...Array.from(new Set(items.map(i => i.tag).filter(Boolean)))];
+  const tags  = ['全部', ...(window.MX_PLAIN ? [] : ['吉祥物']), ...Array.from(new Set(items.map(i => i.tag).filter(Boolean)))];
   const shown = filter === '全部' ? items : filter === '吉祥物' ? [] : items.filter(i => i.tag === filter);
   // v431：吉祥物的裝扮是「按了就買到、馬上換上」的虛擬商品，跟實體商品分開一區
-  const cosmetics = (filter === '全部' || filter === '吉祥物') ? (window.mxShopVisible ? window.mxShopVisible(mx) : (window.MX_SHOP || [])).filter(it => !it.free) : [];
+  const cosmetics = !window.MX_PLAIN && (filter === '全部' || filter === '吉祥物') ? (window.mxShopVisible ? window.mxShopVisible(mx) : (window.MX_SHOP || [])).filter(it => !it.free) : [];
   const buyCosmetic = async (it) => {
     if (window.mxHasItem && window.mxHasItem(mx, it.id)) { if (onOpenDress) onOpenDress(); return; }
     if (bal < it.cost) { alert(`還差 ${(it.cost - bal).toLocaleString()} 顆星星才能買「${it.zh}」，繼續加油！⭐`); return; }

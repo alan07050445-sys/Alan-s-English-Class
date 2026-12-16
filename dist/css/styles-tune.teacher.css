@@ -595,7 +595,6 @@
 .ll2-avg.mid, .ll2-p.mid, .ll2-pct b.mid { background: #FDF3E2; color: #8A5A00; }
 .ll2-avg.lo, .ll2-p.lo, .ll2-pct b.lo { background: #FBE6E2; color: #A8331F; }
 .ll2-nopace { font-size: 12px; color: var(--ink-3); }
-.ll2-head-r { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ll2-slot { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); }
 .ll2-slot select, .ll2-slot input {
   font-family: var(--sans); font-size: 13px; padding: 5px 8px;
@@ -984,6 +983,12 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
   .dash-overlay.tdash .ll2-side-h { display: flex; align-items: center; gap: 8px; white-space: nowrap; padding: 0 6px; }
   .dash-overlay.tdash .ll2-stu { width: auto; flex-direction: column; align-items: flex-start; gap: 0; white-space: nowrap; border: 1px solid var(--border); }
   .dash-overlay.tdash .ll2-stu em { margin-left: 0; }}
+.tp-chk {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: #f1e7d6; color: #7a5a3c; font-size: 12.5px; font-weight: 800;
+}
+.tp-item.on .tp-chk { background: #6f9a5f; color: #fff; }
+.tp-item.cur .tp-chk { background: #5a2418; color: #fff; }
 
 /* v792 📅 老師後台「今日概況」 */
 .tb-top { display: grid; grid-template-columns: 220px 1fr; gap: 16px; margin-bottom: 16px; }
@@ -1005,3 +1010,15 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 /* v795 📊 每週學習報告 */
 .wk-auto { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
 .wk-auto b.on { color: #1b7a3e; } .wk-auto b.off { color: #8a7a66; }
+.swk-hit {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px;
+  background: transparent; border: 0; text-align: left; cursor: pointer; color: #3d3428; font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.swk-hit:not(:disabled):hover { background: #fbf8f1; }
+.swk-hit:disabled { cursor: default; }
+@media (max-width: 760px) {
+  /* 手機：科目標籤疊到標題上面，標題才有整行可以用；按鈕靠右垂直置中 */
+  .swk-hit { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; padding: 10px 12px; }}
+.tp-list { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; gap: 8px; }
+.swk-note { font-size: 13.5px; font-weight: 600; color: #756a56; align-self: center; }

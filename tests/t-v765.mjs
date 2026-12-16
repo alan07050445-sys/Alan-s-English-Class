@@ -22,7 +22,7 @@ const qm = rd('components-quiz-mode.jsx');
 ok('⭐⭐ 考卷內容框打字時留著原文（空白、換行不會被吃掉）', /function ExamPartBox/.test(ed) && /<ExamPartBox pt=\{pt\}/.test(ed) && !/value=\{window\.examPartText \? window\.examPartText\(pt\)/.test(ed));
 ok('考卷用寬版視窗、內容框滿寬', /form\.type === "exam"\) \? "wide"/.test(ed) && /\.exed-part textarea \{ display: block; width: 100%/.test(rd('styles-quiz-mode.css')));
 ok('刪大題先問', /confirm\(`刪掉「/.test(ed));
-ok('⭐⭐ 編輯模式的單元列表不會收合不見', /sidebarHidden && !editMode \? ' sidebar-hidden'/.test(qm));
+ok('⭐⭐ 編輯模式的單元列表不會收合不見', /sidebarHidden && !editMode && !zoneOn \? ' sidebar-hidden'/.test(qm));
 ok('拍考卷存的單元蓋上作者', /items\.forEach\(it => \{ if \(!it\.owner\) it\.owner = me; \}\)/.test(rd('app.jsx')));
 console.log(fail ? `\n❌ t-v765：${pass} 過 / ${fail} 失敗` : `\n✅ t-v765：${pass} 過 / 0 失敗`);
 process.exit(fail ? 1 : 0);

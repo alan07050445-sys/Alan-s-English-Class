@@ -3692,7 +3692,7 @@ function App() {
             <div className="app-farewell-wave" aria-hidden="true">
               {(() => {
                 try {
-                  const P = window.mxPetOf && window.mxPetOf(window.mxGetPet());
+                  const P = window.mxPetOf && window.mxPetOf(window.MX_PLAIN ? 'clay' : window.mxGetPet());
                   if (P && P.art) { const Art = P.art; return <Art size={66}/>; }
                 } catch (e) {}
                 return '👋';
@@ -3796,6 +3796,7 @@ function App() {
               key={`${catView.id}-${weekId}`}   /* v360: 換週次時重新掛載，才會吃到新那一週的單元 */
               cat={catView}
               initialItemId={catView.itemId || null}
+              openUnitOf={catView.unitOf || null}
               items={(week.items || {})[catView.id] || []}
               weekId={weekId}
               cloudProg={qmProgress}
@@ -3882,10 +3883,8 @@ function App() {
                 ><span aria-hidden="true">←</span>上一頁</button>
               )}
               {/* v234: 暑假進出改由門口頁引導（呼吸箭頭＋開學標註），大廳橫幅移除 */}
-              {/* v803：有今天那張卡 → 總覽縮成一行；節慶那幾天保留原本的大張（裝飾都畫在上面） */}
-              {showToday && !/\bfest-/.test(document.documentElement.className) ? (
-                <window.WeekLine week={week} weekIdx={weekIdx} weekOrder={viewOrder} onPrevWeek={goPrevWeek} onNextWeek={goNextWeek}/>
-              ) : !editMode && (isTeacher || viewOrder.length > 0) && (
+              {/* v807：這週進度那張卡自己寫了週次與日期 → 不再多一行總覽；節慶那幾天保留原本的大張（裝飾都畫在上面） */}
+              {!(showToday && !/\bfest-/.test(document.documentElement.className)) && !editMode && (isTeacher || viewOrder.length > 0) && (
                 <window.WeekHero
                   week={week}
                   weekIdx={weekIdx}
@@ -3902,20 +3901,20 @@ function App() {
                   onOpenGrowth={() => setGrowthOpen(true)}
                 />
               )}
-              {/* v803 ▶ 今天要練習什麼：大廳第一張卡，只回答「我現在要做什麼」；做完換成挑戰／複習／預習 */}
-              {showToday && <window.TodayPlan {...todayPlanProps}/>}
               {/* v800 🏫 這週學校在上什麼：照學校進度表列出外師／中師每一科，一點就到對應的練習 */}
-              {!editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && (
+              {!editMode && !isSummerLib && window.SchoolWeekCard && viewOrder.length > 0 && (
                 <window.SchoolWeekCard pace={paceWeek} nextF={paceNextF} week={week} weekId={weekId}
                   categories={activeCategories} qmProg={qmProgress} weeks={weeks} weekOrder={viewOrder}
-                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)} underToday={showToday}
+                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)}
                   onOpen={(wid, cat, itemId) => {
                     const idx = viewOrder.indexOf(wid);
                     if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }   // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
-                    setCatView(itemId ? { ...cat, itemId } : cat);
+                    setCatView({ ...cat, unitOf: itemId });   // v807：進那個單元的獨立區（不是直接開第一題）
                     scrollPageToTop();
                   }}/>
               )}
+              {/* v807：這週的作業全做完 → 挑戰／複習／預習；還沒做完只有一行進度 */}
+              {showToday && <window.TodayPlan {...todayPlanProps}/>}
               {/* v269: 還有未完成任務時，一個呼吸的金色箭頭輕輕指向任務清單（全做完就消失） */}
               {!editMode && !isSummerLib && !showToday && getNextTask(null) && (
                 <div className="wh-task-cue" aria-hidden="true">
@@ -3955,7 +3954,7 @@ function App() {
                     allItems={allItems}
                     qmProg={qmProgress}
                     weekId={weekId}
-                    planRange={(viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks)) ? weekRangeOf(week, weekId, new Date()) : null}   /* v793：這週才標「今天」 */
+                    planRange={null}   /* v807：不標「今天」了（Alan：不需要今天要練這個） */
                     categories={activeCategories}
                     onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
                     /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */

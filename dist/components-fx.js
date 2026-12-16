@@ -3018,6 +3018,11 @@ function mxPetOf(id) {
    ⚠ 只換「長相」，`pet` 物件本身（速度、招牌動作、講的話、MX_FIT 貼合）
      完全沒動——小兔還是會跳、阿石還是慢吞吞，只是變成吸血鬼版本。
    ⚠ 平常（非節慶）回傳 pet.art，等於這個函式不存在。 */
+/* v807（Alan：「吉祥物的裝扮都收起來，變回最原本的 Claudius，我覺得太擾亂學習」）
+   true＝只畫原本的 Claudius：不戴帽子、不穿造型、不換夥伴、沒有買來的動作，裝扮室與商店入口都藏起來。
+   ⚠ 只是不顯示——買過的東西、花掉的星星一個字都沒動，改回 false 就全部回來。 */
+var MX_PLAIN = true;
+window.MX_PLAIN = MX_PLAIN;
 var MX_TONE = {
   clay: '#C1785A',
   owl: '#A9713F',
@@ -3191,11 +3196,11 @@ function MascotLayer() {
     setMoveMs(0);
     if (cur != null && isFinite(cur)) setX(Math.round(cur));
   };
-  var pet = mxPetOf(petId);
+  var pet = mxPetOf(MX_PLAIN ? 'clay' : petId);
   var {
     art: BaseArt
   } = pet;
-  var Art = wear.costume ? BaseArt : mxArtOf(pet); // v615：穿著整身造型就不變吸血鬼（造型本身就是這一隻的裝扮）
+  var Art = MX_PLAIN || wear.costume ? BaseArt : mxArtOf(pet); // v615：穿著整身造型就不變吸血鬼（造型本身就是這一隻的裝扮）
   /* window.mascotCheer 與攔 playSound 的那兩個 effect 不會因為換夥伴而重建
      （deps 沒有 petId），直接引用 pet 會抓到換之前的舊值 → 用 ref 帶著走。 */
   var petRef = useFxR(pet);
@@ -3253,7 +3258,7 @@ function MascotLayer() {
       dc_flip: 'flip',
       dc_moon: 'moon'
     };
-    ownedActsRef.current = (window.MX_SHOP || []).filter(it => it.kind === 'dance' && window.mxHasItem && window.mxHasItem({
+    ownedActsRef.current = MX_PLAIN ? [] : (window.MX_SHOP || []).filter(it => it.kind === 'dance' && window.mxHasItem && window.mxHasItem({
       owned
     }, it.id)).map(it => map[it.id]).filter(Boolean);
   }, [owned]);
@@ -3726,7 +3731,7 @@ function MascotLayer() {
     try {
       if (!window.mxSmartLine) return false;
       if (Date.now() - smartAtRef.current < (minGap == null ? 25000 : minGap)) return false;
-      var cheapest = (window.MX_SHOP || []).filter(it => it && it.cost > stars && !(window.mxHasItem && window.mxHasItem({
+      var cheapest = (window.MX_SHOP || []).filter(it => !MX_PLAIN && it && it.cost > stars && !(window.mxHasItem && window.mxHasItem({
         owned
       }, it.id))).sort((x, y) => x.cost - y.cost)[0];
       var line = window.mxSmartLine(Object.assign({
@@ -3814,6 +3819,7 @@ function MascotLayer() {
   useFxE(() => {
     /* v431：商店（StarsPanel）按「去裝扮室」會叫這個；牠在睡覺就順便叫醒 */
     window.mxOpenDress = () => {
+      if (MX_PLAIN) return;
       mxSetOff('');
       setHidden(false);
       setDress(true);
@@ -4048,7 +4054,11 @@ function MascotLayer() {
     },
     role: "img",
     "aria-label": `吉祥物 ${name || (hwOn ? MX_HW_NAME : pet.zh)}`
-  }, /*#__PURE__*/React.createElement(Art, {
+  }, MX_PLAIN ? /*#__PURE__*/React.createElement(Art, {
+    hat: "none",
+    cos: "",
+    acc: ""
+  }) : /*#__PURE__*/React.createElement(Art, {
     hat: mxFestHat(hwOn || bat ? 'none' : wear.hat || 'none', wear.costume),
     cos: wear.costume || '',
     acc: hwOn || bat ? '' : wear.item,
@@ -4110,18 +4120,18 @@ function MascotLayer() {
       setStars(v => Math.max(0, v - (r.cost || 0)));
       say(r.cost ? `我現在叫 ${nm} 了！（用了 ${r.cost} 顆星星）` : `我叫 ${nm}！`, 3000);
     }
-  }, window.mxRenameCost && window.mxRenameCost(window.__mxData) ? '✏️ 改名字（50⭐）' : '✏️ 取名字'), (!hwOn || hasCostume) && /*#__PURE__*/React.createElement("button", {
+  }, window.mxRenameCost && window.mxRenameCost(window.__mxData) ? '✏️ 改名字（50⭐）' : '✏️ 取名字'), !MX_PLAIN && (!hwOn || hasCostume) && /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       setMenu(false);
       if (hwOn) setDressTab('costume');
       setDress(true);
     }
-  }, "\uD83D\uDC55 \u88DD\u626E\u5BA4"), "   ", !hwOn && myDances.length > 0 && /*#__PURE__*/React.createElement("button", {
+  }, "\uD83D\uDC55 \u88DD\u626E\u5BA4"), "   ", !MX_PLAIN && !hwOn && myDances.length > 0 && /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       setMenu(false);
       playDance(myDances[Math.floor(Math.random() * myDances.length)].id);
     }
-  }, "\uD83D\uDC83 \u8868\u6F14\u4E00\u500B"), !hwOn && /*#__PURE__*/React.createElement("button", {
+  }, "\uD83D\uDC83 \u8868\u6F14\u4E00\u500B"), !MX_PLAIN && !hwOn && /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       setMenu(false);
       setPetPick(true);
