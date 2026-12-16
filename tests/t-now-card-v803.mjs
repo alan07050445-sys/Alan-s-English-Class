@@ -22,4 +22,11 @@ const p1 = CC.makePrompt({ grade: 'g4', src: subs[0].src }), p2 = CC.makePrompt(
 ok('沒選難度＝原本那一種', /ONE STEP HARDER/.test(p1.system) && /under 25 words/.test(p1.system));
 ok('超難的提示詞不一樣，但一樣只准用列出來的內容', /TWO STEPS HARDER/.test(p2.system) && /only with what is listed below/.test(p2.system) && /exactly 1 correct answer/.test(p2.system));
 ok('每天還是最多 2 輪', CC.MAX_PER_DAY === 2);
+// v804：只有單字時不出「哪一句對／有錯」
+const bad = ['Which sentence is correct?', 'Which sentence has a mistake?', 'Choose the ONE incorrect sentence:', 'Find the ONE incorrect sentence.', 'Choose the sentence where the word is used correctly:'];
+const good = ["What does 'burrowed' mean in this sentence? The rabbit burrowed under the garden.", 'Choose the word that fits: The water moved fast through the _____.', 'Choose the correct word: He had a strong _____ to explore.'];
+const mk = l => l.map(q => ({ q }));
+ok('單字：擋掉找對錯句，其他題型留著', CC.keepForSource(mk(bad.concat(good)), { topics: [] }).map(x => x.q).join() === good.join());
+ok('文法：找對錯句照樣可以出', CC.keepForSource(mk(bad), { topics: ['Adverbs'] }).length === bad.length);
+ok('提示詞只在單字時加這條', /Do NOT write/.test(p2.system) && !/Do NOT write/.test(CC.makePrompt({ grade: 'g4', src: subs[1].src, level: 2 }).system));
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

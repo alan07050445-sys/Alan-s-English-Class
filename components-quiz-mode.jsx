@@ -6681,7 +6681,7 @@ async function chalGenerate({ grade, src, level }) {
   const model = (typeof GN_MODEL !== 'undefined' && GN_MODEL) || 'claude-haiku-4-5';
   const p = CC.makePrompt({ grade, src, level });
   const qs = await window._aiAsk({ model, max_tokens: 3500, system: p.system, messages: [{ role: 'user', content: p.user }] },
-    (d) => { const r = CC.parse(d && d.content && d.content[0] && d.content[0].text); return r.length ? r : null; }, 60000);
+    (d) => { const r = CC.keepForSource(CC.parse(d && d.content && d.content[0] && d.content[0].text), src); return r.length ? r : null; }, 60000);
   const sp = CC.solvePrompt(qs);
   const ans = await window._aiAsk({ model, max_tokens: 400, system: sp.system, messages: [{ role: 'user', content: sp.user }] },
     (d) => CC.parseSolved(d && d.content && d.content[0] && d.content[0].text, qs.length), 40000).catch(() => null);

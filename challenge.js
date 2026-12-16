@@ -55,6 +55,11 @@
     2: { step: 'TWO STEPS HARDER than normal homework (this student chose the hardest level)', max: 32,
       means: 'longer sentences with two clauses where a clue in one clause decides the answer in the other; two listed words that are easy to confuse; find the ONE correct (or the ONE incorrect) sentence among four similar sentences; the correct form of a listed word. The sentence must contain a clear clue that makes exactly one option right. A correct/incorrect-sentence question must turn on a clear grammar or word-form mistake, or a word whose meaning plainly contradicts the sentence — never on what is merely unusual or unlikely.' },
   };
+  /* v804：只有單字（沒有文法主題）時不准出「哪一句對／哪一句有錯」——句子文法都對、只差意思合不合理，
+     AI 常出成兩個都說得通（12/16 實測：小龍蝦 burrowed in shallow water 算錯？）。提示詞講了不一定聽，spotSentence 再擋一次。 */
+  const NO_SPOT = 'Do NOT write "which sentence is correct / incorrect / has a mistake" questions: with vocabulary only, they end up with more than one true answer.';
+  const spotSentence = (q) => /\b(which|find|choose|pick|spot)\b[^.?!:]*\bsentences?\b[^.?!:]*\b(correct(ly)?|incorrect(ly)?|mistakes?|wrong|errors?|right|true)\b|\b(correct|incorrect|wrong)\s+sentence\b/i.test(String(q || ''));
+  const keepForSource = (qs, src) => (src && src.topics.length ? qs : (qs || []).filter(x => !spotSentence(x.q)));
   function makePrompt({ grade, src, n, level }) {
     const k = n || WANT, hard = HARD[level] || HARD[1];
     const system = `You write CHALLENGE questions for a Taiwanese elementary student who has already finished this week's homework.
@@ -64,7 +69,7 @@ Every question tests ENGLISH only (word meaning, word form, grammar, which word 
 The question text must say exactly what to do, e.g. 'What does "floods" mean in this sentence? …' or 'Choose the word that fits: …' — never just a sentence with no task.
 Never ask about facts from the reading or the world (what an animal does, what two things have in common) — those have more than one true answer.
 Not allowed: words or grammar the list does not contain, trick questions, more than one option that could be correct, culture or trivia knowledge.
-Every question has exactly 4 options and exactly 1 correct answer. Keep sentences under ${hard.max} words, everyday topics (school, family, pets, food, sports).
+${src.topics.length ? '' : NO_SPOT + '\n'}Every question has exactly 4 options and exactly 1 correct answer. Keep sentences under ${hard.max} words, everyday topics (school, family, pets, food, sports).
 "explain" is Traditional Chinese, under 30 characters, says why the answer is right.
 Output ONLY JSON: {"questions":[{"q":"...","options":["...","...","...","..."],"answer":0,"explain":"..."}]}`;
     const user = [
@@ -138,5 +143,5 @@ Output ONLY JSON: {"questions":[{"q":"...","options":["...","...","...","..."],"
     return out;
   }
 
-  return { LEVELS, subjectSources, MAX_PER_DAY, WANT, MIN_OK, keyOf, roundsToday, sourceOf, enough, makePrompt, checkOne, parse, solvePrompt, parseSolved, keepSolved, shuffle, dayStamp };
+  return { keepForSource, LEVELS, subjectSources, MAX_PER_DAY, WANT, MIN_OK, keyOf, roundsToday, sourceOf, enough, makePrompt, checkOne, parse, solvePrompt, parseSolved, keepSolved, shuffle, dayStamp };
 });

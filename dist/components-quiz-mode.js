@@ -8170,7 +8170,7 @@ async function chalGenerate({
       content: p.user
     }]
   }, d => {
-    var r = CC.parse(d && d.content && d.content[0] && d.content[0].text);
+    var r = CC.keepForSource(CC.parse(d && d.content && d.content[0] && d.content[0].text), src);
     return r.length ? r : null;
   }, 60000);
   var sp = CC.solvePrompt(qs);

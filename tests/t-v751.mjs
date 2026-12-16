@@ -9,7 +9,7 @@ const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++
 const a = app.indexOf('const OUTBOX_KEY'), b = app.indexOf('/* 提示條上的名字');
 const mem = {};
 const ls = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
-const F = new Function('localStorage', app.slice(a, b) + '\nreturn { obxLoad, obxStore, obxUnits, obxTrack, obxConfirm, saveFailAfterOk, saveFailAfterBad };')(ls);
+const F = new Function('localStorage', app.slice(a, b) + '\nreturn { obxLoad, obxStore, obxUnits, obxTrack, obxConfirm, saveFailAfterOk, saveFailAfterBad, obxClassify };')(ls);
 const wk = (ids, hw) => ({ w1: { items: { vocab: ids.map(id => ({ id, title: id })) }, homework: hw || {} } });
 
 console.log('\n【留底：一個單元一筆，雲端回覆成功才劃掉】');
@@ -59,6 +59,36 @@ ok('補回時週次不在就建回去、順序也存', /w\[wid\] = \{ \.\.\.week
 ok('⭐ 接回舊內容不照抄過期的截止日', (ed.match(/gkDue\(d\.due, setDue\)/g) || []).length === 4 && !/setDue\(d\.due\)/.test(ed));
 
 ok('⭐ 視窗開著時提示不蓋住取消／建立', /body:has\(\.modal-backdrop\) \.save-fail-bar \{ z-index: 90; \}/.test(rd('styles-tune.css')));
+
+console.log('\n【v805：看內容，不是只看編號】');
+{
+  const A = 1797131265409, B = 1797131369692;   // 第一次（沒存成功）、重做的那次
+  const set = (t, title, terms, q) => [
+    { id: `qs${t}fc`, type: 'flashcard', title, cards: terms.map(x => ({ term: x })) },
+    { id: `qs${t}qz0`, type: 'quiz', title: title + '（1/2）', linkedFlashcardId: `qs${t}fc`, questions: [{ id: 'q' + t, q }] },
+    { id: `qs${t}wr0`, type: 'writing-practice', title: title + '（1/4）', linkedFlashcardId: `qs${t}fc`, targets: terms },
+  ];
+  const ent = (items, w = 'w1', cat = 'vocab') => items.map(item => ({ grade: 'g4', t: A, weekId: w, cat, item }));
+  const cloud = (items) => ({ w1: { items: { vocab: items } }, w2: { items: {} } });
+  const n = (r) => [r.same.length, r.remade.length, r.lost.length].join();
+  const old = set(A, 'Minn', ['marsh', 'rapids'], 'old question');
+  const redo = set(B, 'Minn', ['rapids', 'marsh'], 'new question');
+  ok('⭐ 存失敗後用一樣的單字重做：不算遺失', n(F.obxClassify(ent(set(A, 'Minn', ['marsh', 'rapids'], 'old question')), cloud(redo))) === '0,3,0');
+  ok('單字卡後來改過名字也認得', n(F.obxClassify(ent(old), cloud([{ ...redo[0], title: 'Minn 全部' }, ...redo.slice(1)]))) === '0,3,0');
+  ok('內容一模一樣（只有編號不同）→ 直接劃掉', n(F.obxClassify(ent(old), cloud(set(B, 'Minn', ['marsh', 'rapids'], 'old question')))) === '3,0,0');
+  ok('⭐ 雲端什麼都沒有 → 全部警告', n(F.obxClassify(ent(old), cloud([]))) === '0,0,3');
+  ok('⭐ 標題一樣但單字不同 → 整組都要警告', n(F.obxClassify(ent(old), cloud(set(B, 'Minn', ['desire', 'floods'], 'new question')))) === '0,0,3');
+  ok('⭐ 重做時少了一個題型 → 少的那個要警告', F.obxClassify(ent(old), cloud(redo.slice(0, 1).concat(redo[2]))).lost.map(e => e.item.type).join() === 'quiz');
+  ok('⭐ 本來就有的舊單元不算重做', n(F.obxClassify(ent(redo), cloud(old))) === '0,0,3');
+  ok('⭐ 做在別週不算', n(F.obxClassify(ent(old, 'w2'), cloud(redo))) === '0,0,3');
+  ok('⭐ 沒連單字卡、只有標題一樣（造句練習）→ 警告', n(F.obxClassify(
+    ent([{ id: `v${A}abc`, type: 'writing-practice', title: '造句練習', targets: ['a'] }]),
+    cloud([{ id: `v${B}xyz`, type: 'writing-practice', title: '造句練習', targets: ['b'] }]))) === '0,0,1');
+  ok('那一週整個不見也不會壞掉', n(F.obxClassify(ent(old, 'w9'), cloud(redo))) === '0,0,3');
+  const sf = { grade: 'g4', weeks: {}, ids: old.map(x => x.id), msg: 'x', stale: true };
+  ok('重做成功後失敗提示收掉；沒重做的還掛著', F.saveFailAfterOk(sf, 'g4', cloud(redo), new Set(sf.ids)) === null
+    && F.saveFailAfterOk(sf, 'g4', cloud([]), new Set(sf.ids.slice(1))).ids.length === 1);
+}
 
 console.log('\n【app.jsx 接線】');
 ok('⭐ 不再有「任何成功就刪掉整份備份」', !/const ok = \(\) => \{[\s\S]{0,200}removeItem\('alan-unsaved-weeks'\)/.test(app));

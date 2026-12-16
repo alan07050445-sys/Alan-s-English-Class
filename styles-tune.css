@@ -6128,3 +6128,5 @@ html.fest-xmas .swk { border-color: rgba(28,53,102,.18); box-shadow: 0 16px 36px
 .page-lobby .shell.main-enter > .lobby-back { justify-self: start; }
 .page-lobby .shell.main-enter > .wline { margin-bottom: 0; }
 .page-lobby .shell.main-enter > .wline + .tp { margin-top: 6px; }
+/* v805：後來重做過、沒有東西遺失——不是警告，用綠色 */
+.save-fail-bar.recover-ok, html.fest-xmas .save-fail-bar.recover-ok { background: #1F5A3C; color: #fff; }

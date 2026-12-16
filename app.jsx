@@ -53,13 +53,56 @@ function obxConfirm(list, grade, sent) {
   const b = obxUnits(sent);
   return list.filter(e => !(e.grade === grade && b.has(e.item.id)));
 }
+/* ══ v805（Alan：「這 18 個雲端已經有了還一直叫，這是 bug——不然我怎麼知道是真的沒存到？」）══
+   以前只看「編號」在不在雲端。存檔失敗後重做一次，新單元編號不同 → 舊的那批永遠被當成遺失。
+   現在看內容，分三種：
+     same   同一週同一類裡有內容一模一樣的（編號不算）→ 沒有遺失，直接劃掉；
+     remade 之後在同一週同一類又用「一模一樣的單字」做了一組（單字卡改過名字也算；同組的題目還要同題型同標題）→ 說明就好，不是警告；
+     lost   其他全部 → 紅色警告。
+   ⚠ 寧可多警告也不能漏：只有標題一樣不算（「造句練習」到處都是）；看不出建立時間、比較早就有的、換了週次或分類的，一律算 lost。 */
+function obxSig(v) {
+  const strip = (x) => {
+    if (Array.isArray(x)) return x.map(y => (y === undefined ? null : strip(y)));
+    if (x && typeof x === 'object') {
+      const o = {};
+      Object.keys(x).sort().forEach(k => { if (k !== 'id' && k !== 'linkedFlashcardId' && x[k] !== undefined) o[k] = strip(x[k]); });
+      return o;
+    }
+    return x;
+  };
+  return JSON.stringify(strip(v));
+}
+/* 單元編號裡的建立時間（qs1797131265409fc → 1797131265409）；看不出來＝0 */
+function obxBorn(id) { const m = /(?:^|\D)(1\d{12})(?=\D|$)/.exec(String(id || '')); return m ? Number(m[1]) : 0; }
+function obxWords(item) {
+  const w = (item.cards || []).map(c => String((c && c.term) || '').trim().toLowerCase()).filter(Boolean);
+  return w.length ? Array.from(new Set(w)).sort().join('|') : '';
+}
+function obxClassify(entries, weeks) {
+  const out = { same: [], remade: [], lost: [] };
+  const cardsOf = new Map();   // 單字卡編號 → 單字
+  obxUnits(weeks).forEach((u, id) => { if (u.item.type === 'flashcard') cardsOf.set(id, obxWords(u.item)); });
+  entries.forEach(e => { if (e.item.type === 'flashcard') cardsOf.set(e.item.id, obxWords(e.item)); });
+  const wordsOf = (item) => item.type === 'flashcard' ? obxWords(item) : (cardsOf.get(item.linkedFlashcardId) || '');
+  entries.forEach(e => {
+    const list = (((weeks || {})[e.weekId] || {}).items || {})[e.cat] || [];
+    const peers = list.filter(x => x && x.type === e.item.type);
+    const sig = obxSig(e.item), born = obxBorn(e.item.id), words = wordsOf(e.item);
+    const name = (x) => String(x.title || '').trim();
+    if (peers.some(x => obxSig(x) === sig)) { out.same.push(e); return; }
+    const again = born && words && peers.some(x => obxBorn(x.id) > born && wordsOf(x) === words
+      && (e.item.type === 'flashcard' || name(x) === name(e.item)));
+    (again ? out.remade : out.lost).push(e);
+  });
+  return out;
+}
 /* 某一次存檔成功之後，失敗提示要怎麼辦：別的年級的成功不算數；
    失敗的單元全都跟著這次進雲端了才收掉，不然就一直掛著（stale＝不能再整份重送，會蓋掉後來的改動）。 */
-function saveFailAfterOk(f, grade, sent) {
+function saveFailAfterOk(f, grade, sent, settled) {   // settled＝內容已經在這次存檔裡的舊編號（v805）
   if (!f || f.grade !== grade) return f;
   if (f.weeks === sent) return null;
   const b = obxUnits(sent);
-  const left = f.ids.filter(id => !b.has(id));
+  const left = f.ids.filter(id => !b.has(id) && !(settled && settled.has(id)));
   if (f.ids.length && !left.length) return null;
   return { ...f, ids: left, stale: true };
 }
@@ -1039,8 +1082,22 @@ function App() {
     };
     const ok = () => {
       settle();
-      obxStore(obxConfirm(obxLoad(), g, w));     // 只劃掉「這次真的寫進雲端」的那幾筆
-      setSaveFail(f => saveFailAfterOk(f, g, w));
+      /* 只劃掉「這次真的寫進雲端」的那幾筆；v805：之前失敗、這次重做進去的也算數（內容一樣的劃掉，重做的先留著、下次打開說明一次） */
+      const rest = obxConfirm(obxLoad(), g, w);
+      const k = obxClassify(rest.filter(e => e.grade === g), w);
+      const same = new Set(k.same.map(e => e.item.id));
+      obxStore(rest.filter(e => !(e.grade === g && same.has(e.item.id))));
+      const settled = new Set(k.same.concat(k.remade).map(e => e.item.id));
+      setSaveFail(f => saveFailAfterOk(f, g, w, settled));
+      /* 「上次有內容沒存進雲端」還開著時把它重做好了 → 當場更新，不用等重新整理 */
+      setRecoverInfo(x => {
+        if (!x || x.grade !== g || !x.missing.length) return x;
+        const inCloud = obxUnits(w);
+        const c = obxClassify(x.missing.filter(e => !inCloud.has(e.item.id)), w);
+        if (c.lost.length === x.missing.length) return x;
+        const next = { ...x, missing: c.lost, remade: x.remade.concat(c.remade) };
+        return (next.missing.length || next.remade.length || next.drafts.length || next.gen.length) ? next : null;
+      });
       setSavedAt(Date.now());
       if (onOk) { try { onOk(); } catch (x) {} }
     };
@@ -1129,7 +1186,7 @@ function App() {
        c. 出題視窗裡出好、還沒按建立的內容。
      只列出來、讓老師按了才補——補的時候「只加不刪」，不會蓋掉雲端現在的內容。
      ⚠ v751：一定要等「這個年級」的雲端資料（cloudFor）——換年級的那一瞬間 weeks 還是上一個年級的。 */
-  const [recoverInfo, setRecoverInfo] = useAppState(null);   // { grade, missing:[outbox 筆], drafts:[{weekId,form,t}], gen:[] }
+  const [recoverInfo, setRecoverInfo] = useAppState(null);   // { grade, missing:[outbox 筆], remade:[outbox 筆], drafts:[{weekId,form,t}], gen:[] }
   const recoverCheckedRef = useAppRef('');
   useAppEffect(() => {
     if (!cloudSeen || !grade || !isTeacher || cloudFor !== grade) return;
@@ -1152,27 +1209,37 @@ function App() {
     const busy = new Set();
     savingIdsRef.current.forEach(j => { if (j.grade === grade) j.ids.forEach(id => busy.add(id)); });
     list = list.filter(e => !(e.grade === grade && cloud.has(e.item.id) && !busy.has(e.item.id)));
+    /* v805：看內容，不是只看編號——見 obxClassify */
+    const kinds = obxClassify(list.filter(e => e.grade === grade && !cloud.has(e.item.id) && !busy.has(e.item.id)), weeks);
+    const sameIds = new Set(kinds.same.map(e => e.item.id));
+    list = list.filter(e => !(e.grade === grade && sameIds.has(e.item.id)));
     obxStore(list);
-    const missing = list.filter(e => e.grade === grade && !cloud.has(e.item.id) && !busy.has(e.item.id));
+    const missing = kinds.lost, remade = kinds.remade;
     const drafts = (window.edDraftAll ? window.edDraftAll() : [])
       .filter(d => weeks[d.weekId] && !cloud.has(d.form.id))
       .filter(d => !missing.some(m => m.item.id === d.form.id));
     const gen = genKeptFor(grade);
-    setRecoverInfo((missing.length || drafts.length || gen.length) ? { grade, missing, drafts, gen } : null);
+    setRecoverInfo((missing.length || remade.length || drafts.length || gen.length) ? { grade, missing, remade, drafts, gen } : null);
   }, [cloudSeen, cloudFor, grade, isTeacher]);
   const restoreMissing = () => {
     if (!recoverInfo || !recoverInfo.missing.length) return;
     const r = restoreUnits(recoverInfo.missing);
     if (!r) return;
-    setRecoverInfo(x => (x && (x.drafts.length || x.gen.length)) ? { ...x, missing: [] } : null);
+    setRecoverInfo(x => (x && (x.remade.length || x.drafts.length || x.gen.length)) ? { ...x, missing: [] } : null);
     showToast(`補回 ${r.added} 個沒存到的單元${r.made ? `（連同 ${r.made} 個週次）` : ''}${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
+  };
+  /* v805：「後來重做過」的那幾個——知道了就劃掉，不再出現 */
+  const dropRemade = () => {
+    const ids = new Set(((recoverInfo && recoverInfo.remade) || []).map(m => m.item.id));
+    obxStore(obxLoad().filter(e => !(e.grade === recoverInfo.grade && ids.has(e.item.id))));
+    setRecoverInfo(x => (x && (x.missing.length || x.drafts.length || x.gen.length)) ? { ...x, remade: [] } : null);
   };
   const dropMissing = () => {
     if (!recoverInfo || !recoverInfo.missing.length) return;
     if (!window.confirm(`確定不要這 ${recoverInfo.missing.length} 個留底的單元嗎？刪掉就找不回來了。`)) return;
     const ids = new Set(recoverInfo.missing.map(m => m.item.id));
     obxStore(obxLoad().filter(e => !(e.grade === recoverInfo.grade && ids.has(e.item.id))));
-    setRecoverInfo(x => (x && (x.drafts.length || x.gen.length)) ? { ...x, missing: [] } : null);
+    setRecoverInfo(x => (x && (x.remade.length || x.drafts.length || x.gen.length)) ? { ...x, missing: [] } : null);
   };
 
   const mySummerPlan = (user && user.email && (summerMeta.students || {})[user.email.toLowerCase()]) || null;
@@ -4221,7 +4288,15 @@ function App() {
             /* 出題內容接回來、建立或丟掉之後就從提示裡拿掉 */
             const still = new Set(genKeptFor(grade).map(e => e.id));
             const gen = recoverInfo.gen.filter(e => still.has(e.id));
-            if (!recoverInfo.missing.length && !recoverInfo.drafts.length && !gen.length) return null;
+            if (!recoverInfo.missing.length && !recoverInfo.drafts.length && !gen.length) {
+              if (!recoverInfo.remade.length) return null;
+              return (
+                <div className="save-fail-bar recover-bar recover-ok" role="status">
+                  <span><b>✓ 沒有東西遺失</b>：上次有 {recoverInfo.remade.length} 個單元沒存成功，但你後來重做的已經在雲端了（{obxNames(recoverInfo.remade)}）。</span>
+                  <button onClick={dropRemade}>知道了</button>
+                </div>
+              );
+            }
             return (
             <div className="save-fail-bar recover-bar">
               <span><b>⚠ 上次有內容沒存進雲端</b>
