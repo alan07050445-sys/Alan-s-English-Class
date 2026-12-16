@@ -168,6 +168,25 @@ function generateVocabQuestions(words) {
 // Get MC questions for a single item
 // For 'quiz' type: correct answer is always stored at index 0 (teacher default),
 // so we shuffle options + question order when the quiz starts.
+/* v808 總測驗記得「考過哪些、弱的是哪一種」（這台裝置） */
+function drawKey() {
+  var u = window._currentUser;
+  return 'alan-draw:' + (u && u.uid || 'anon');
+}
+function drawMem(id) {
+  try {
+    return JSON.parse(localStorage.getItem(drawKey()) || '{}')[id] || {};
+  } catch (e) {
+    return {};
+  }
+}
+function drawSave(id, mem) {
+  try {
+    var m = JSON.parse(localStorage.getItem(drawKey()) || '{}');
+    m[id] = mem;
+    localStorage.setItem(drawKey(), JSON.stringify(m));
+  } catch (e) {}
+}
 function getItemQuestions(item) {
   if (!item) return [];
   if (item.type === 'spelling') return (item.spellWords || []).filter(w => w && w.word); // v254
@@ -210,9 +229,15 @@ function getItemQuestions(item) {
         hint: '',
         options: shuffled,
         correct: newCorrect,
-        explain: q.explain || ''
+        explain: q.explain || '',
+        ...(item.pick ? {
+          id: q.id,
+          sk: q.sk
+        } : {})
       };
     });
+    /* v808 總測驗：題庫抽 pick 題——上次錯的那一種優先、沒考過的優先 */
+    if (item.pick && window.WordRoots && _mapped.length > item.pick) return window.WordRoots.draw(_mapped, item.pick, drawMem(item.id));
     return shuffleArr(_mapped); // also shuffle question order
   }
   return [];
@@ -594,6 +619,7 @@ function qmWhatToDo(item) {
   var it = item || {},
     t = it.type,
     title = String(it.title || '');
+  if (it.todo) return it.todo; // v808：單元自己寫好要做什麼
   if (t === 'quiz' || t === 'vocab-quiz') {
     if (/字義選擇/.test(title)) return '讀一小段短文，選出單字在文章裡的意思';
     var q = (it.questions || [])[0] || {};
@@ -614,7 +640,7 @@ function qmWhatToDo(item) {
     spelling: '聽發音，把單字拼出來',
     fillblank: '看句子，選單字填進空格',
     cloze: '讀一篇短文，把空格填好',
-    'writing-practice': '用這些單字造句，AI 會幫你看',
+    'writing-practice': '用這些單字造句，照 AI 的建議改好就過關',
     lesson: '先看教學，學會了再練習',
     'short-answer': '讀文章，用自己的話回答',
     'circle-answer': '讀句子，把答案圈出來',
@@ -729,7 +755,7 @@ function UnitHub({
   var curI = unit.next ? steps.findIndex(s => s.items.indexOf(unit.next) >= 0) : -1;
   var scoreOf = it => {
     var p = (qmProg || {})[`${weekId}_${it.id}`];
-    return p && p.total && p.score != null ? Math.round(p.score / p.total * 100) : null;
+    return it.type !== 'writing-practice' && p && p.total && p.score != null ? Math.round(p.score / p.total * 100) : null;
   };
   var dues = Array.from(new Set(unit.items.map(it => ((homework || {})[it.id] || {}).dueDate).filter(Boolean)));
   var src = useQMM(() => {
@@ -1004,7 +1030,8 @@ function saveQuizModeCompletion(progressKey, item, {
   score = null,
   total = 1,
   wrongQuestions = [],
-  extra = null
+  extra = null,
+  pass = false
 } = {}) {
   var ts = Date.now();
   var localTotal = total || doneCount || 1;
@@ -1014,11 +1041,11 @@ function saveQuizModeCompletion(progressKey, item, {
   var old = prev[progressKey];
   var newPct = localScore != null ? localScore / localTotal : null;
   var oldPct = old && old.score != null && old.total ? old.score / old.total : null;
-  var keepOld = !!(old && oldPct != null && newPct != null && oldPct > newPct);
+  var keepOld = !!(old && oldPct != null && newPct != null && oldPct > newPct) && !(pass && !old.done); // 以前沒過的造句，這次寫完就要算過
   // v311 (#21): 只有 80 分以上才算「完成」（done）。無分數型（單字卡、上傳作業 score=null）照算完成；
   // 未達 80 仍把分數/錯題記下來（best-of、「上次 X 分」、老師端看得到），只是 done 留空、不計入完成度/✓。
   var scorePct = localScore == null ? null : Math.round(localScore / localTotal * 100);
-  var qualifies = scorePct == null || scorePct >= 80;
+  var qualifies = pass || scorePct == null || scorePct >= 80; // pass：v808 造句寫完就過
   /* v551：記住「第一次完成」的時間（節慶星星加倍看它）。重做、補分數都不可以把它往後推——
      不然 11 月重做一個萬聖節完成的練習，那一筆的雙倍就消失、星星變少。 */
   var firstAt = old && old.first || (qualifies ? ts : 0);
@@ -4102,6 +4129,7 @@ function QmCelebrate({
   return children;
 }
 function QuizResultScreen({
+  weakZh,
   finalScore,
   total,
   finalPct,
@@ -4147,12 +4175,14 @@ function QuizResultScreen({
     role: "note"
   }, "\uD83C\uDF83 \u842C\u8056\u7BC0\u9650\u6642 \xB7 \u9019\u6B21\u7684\u661F\u661F ", /*#__PURE__*/React.createElement("b", null, "\xD72")), /*#__PURE__*/React.createElement("div", {
     className: "qm-result-msg"
-  }, msg), /*#__PURE__*/React.createElement("div", {
+  }, msg), weakZh && /*#__PURE__*/React.createElement("div", {
+    className: "qm-result-weak"
+  }, "\u8981\u88DC\u7684\u662F\uFF1A", /*#__PURE__*/React.createElement("b", null, weakZh), "\u3002\u518D\u8003\u4E00\u6B21\u6703\u591A\u51FA\u9019\u7A2E\uFF0C\u800C\u4E14\u984C\u76EE\u662F\u65B0\u7684\u3002"), /*#__PURE__*/React.createElement("div", {
     className: "qm-result-btns"
   }, /*#__PURE__*/React.createElement("button", {
-    className: "qm-btn secondary",
+    className: 'qm-btn ' + (weakZh ? 'primary' : 'secondary'),
     onClick: onRestart
-  }, "\u518D\u8A66\u4E00\u6B21"), /*#__PURE__*/React.createElement(QmDoneNavBtns, {
+  }, weakZh ? '補弱的，再考一次 →' : '再試一次'), /*#__PURE__*/React.createElement(QmDoneNavBtns, {
     onBack: onBack,
     onBackToTasks: onBackToTasks,
     onNextTask: onNextTask,
@@ -4212,6 +4242,7 @@ function QuizModePlayer({
     shownRef = React.useRef(Date.now());
   var [verdict, setVerdict] = useQM('ok');
   var [redoOn, setRedoOn] = useQM(false);
+  var [weakZh, setWeakZh] = useQM(''); // v808 總測驗沒過：要補的是哪一種
   var redoSrc = useQMM(() => {
     var s = redoSrcOf(item, allQuizItems, cat && cat.id);
     return s && CC.enough(s) ? s : null;
@@ -4289,7 +4320,15 @@ function QuizModePlayer({
       q: wq.q,
       answer: wq.options[wq.correct]
     }));
-    var v = CC && redoSrc && window._aiAsk && !String(weekId || '').startsWith('sl') && (isTea || redoLeft() > 0) ? CC.judgeRun(runsRef.current, total) : 'ok';
+    if (item && item.pick && window.WordRoots) {
+      // v808 總測驗：記下弱的那一種，再考時補它（題庫夠，不用叫 AI）
+      var asked = deck.filter(x => !x._retry && x.id),
+        wrongIds = finalWrongList.map(x => x.id);
+      var mem = window.WordRoots.remember(drawMem(item.id), asked, wrongIds, (item.questions || []).length);
+      drawSave(item.id, mem);
+      setWeakZh(fs / total < 0.8 ? mem.weak.map(k => window.WordRoots.SK_ZH[k]).filter(Boolean).join('、') : '');
+    }
+    var v = item && item.pick ? CC && CC.judgeRun(runsRef.current, total) === 'rush' ? 'rush' : 'ok' : CC && redoSrc && window._aiAsk && !String(weekId || '').startsWith('sl') && (isTea || redoLeft() > 0) ? CC.judgeRun(runsRef.current, total) : 'ok';
     setVerdict(v);
     if (v === 'rush') {
       // 亂做：不算成績（老師的作答紀錄看得到），換一組新題目再算
@@ -4386,9 +4425,9 @@ function QuizModePlayer({
     }
   };
   var restart = () => {
-    setDeck([...questions]);
+    setDeck(item && item.pick ? getItemQuestions(item) : [...questions]);
     setDeckPos(0);
-    setSelected(null);
+    setSelected(null); // 總測驗每次抽新的
     setFirstRight(0);
     setScreen('quiz');
     setWrongList([]);
@@ -4437,6 +4476,10 @@ function QuizModePlayer({
     }, /*#__PURE__*/React.createElement("button", {
       className: "qm-btn primary",
       onClick: () => {
+        if (item && item.pick) {
+          restart();
+          return;
+        }
         if (!isTea) redoUse();
         setRedoOn(true);
       }
@@ -4448,6 +4491,7 @@ function QuizModePlayer({
       finalScore: finalScore,
       total: total,
       finalPct: finalPct,
+      weakZh: weakZh,
       title: item?.title || cat.title,
       wrongList: wrongList,
       onRestart: restart,
@@ -4635,6 +4679,10 @@ function WritingPracticePlayer({
   var [checking, setChecking] = useQM(false);
   var [scores, setScores] = useQM([]); // array of star counts (1-5)
   var [done, setDone] = useQM(false);
+  /* v808（Alan 同意的規則）：造句不看分數——沒到 4 顆星的，照 AI 的建議改一次就過關 */
+  var [fix, setFix] = useQM(''); // 正在改的時候，上一次的建議留在旁邊看
+  var [fixed, setFixed] = useQM(false); // 這一題改過了沒
+
   var current = words[idx];
   var total = words.length;
   var extractStars = text => {
@@ -4646,6 +4694,14 @@ function WritingPracticePlayer({
   };
   var submit = async () => {
     if (!sentence.trim() || checking || feedback) return;
+    if (sentence.trim().split(/\s+/).length < 4) {
+      setGradeErr('句子太短了，多寫幾個字，寫成完整的句子。');
+      return;
+    }
+    if (fix && sentence.trim() === fix.was) {
+      setGradeErr('先照下面的建議改一改，再送出。');
+      return;
+    }
     setChecking(true);
     setFeedback('');
     setGradeErr('');
@@ -4658,7 +4714,11 @@ function WritingPracticePlayer({
     }
     setFeedback(result);
     var stars = extractStars(result);
-    setScores(prev => [...prev, stars]);
+    if (fix) {
+      setScores(prev => [...prev.slice(0, -1), Math.max(prev[prev.length - 1] || 0, stars)]);
+      setFix('');
+      setFixed(true);
+    } else setScores(prev => [...prev, stars]);
     setChecking(false);
   };
   var handleSentenceKeyDown = e => {
@@ -4673,7 +4733,8 @@ function WritingPracticePlayer({
       saveQuizModeCompletion(progressKey, item, {
         doneCount: 1,
         score: avgStars,
-        total: 5
+        total: 5,
+        pass: true
       });
       setDone(true);
       return;
@@ -4681,7 +4742,10 @@ function WritingPracticePlayer({
     setIdx(idx + 1);
     setSentence('');
     setFeedback('');
+    setFix('');
+    setFixed(false);
   };
+  var needFix = !!feedback && !fixed && (scores[scores.length - 1] || 0) < 4;
   var avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
   var avgDisplay = scores.length ? avg.toFixed(1) : '—';
   if (!words.length) return /*#__PURE__*/React.createElement("div", {
@@ -4771,13 +4835,26 @@ function WritingPracticePlayer({
     spellCheck: false
   }), !feedback ? /*#__PURE__*/React.createElement(React.Fragment, null, gradeErr && /*#__PURE__*/React.createElement("div", {
     className: "qm-grade-err"
-  }, "\u26A0 ", gradeErr), /*#__PURE__*/React.createElement("button", {
+  }, "\u26A0 ", gradeErr), fix && /*#__PURE__*/React.createElement("div", {
+    className: "wp-fix"
+  }, /*#__PURE__*/React.createElement("b", null, "\u270F\uFE0F \u7167\u9019\u500B\u5EFA\u8B70\u6539\u4E00\u6B21\uFF0C\u6539\u5B8C\u5C31\u904E\u95DC"), /*#__PURE__*/React.createElement(WritingFeedback, {
+    text: fix.text
+  })), /*#__PURE__*/React.createElement("button", {
     className: "qm-btn primary wp-submit",
     onClick: submit,
     disabled: checking || !sentence.trim()
   }, checking ? '批改中…' : gradeErr ? '再送一次 →' : '送出批改 →')) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(WritingFeedback, {
     text: feedback
-  }), /*#__PURE__*/React.createElement("button", {
+  }), needFix ? /*#__PURE__*/React.createElement("button", {
+    className: "qm-btn primary wp-next",
+    onClick: () => {
+      setFix({
+        text: feedback,
+        was: sentence.trim()
+      });
+      setFeedback('');
+    }
+  }, "\u270F\uFE0F \u7167\u5EFA\u8B70\u6539\u4E00\u6B21 \u2192") : /*#__PURE__*/React.createElement("button", {
     className: "qm-btn primary wp-next",
     onClick: () => next()
   }, idx + 1 >= total ? '完成 ✦' : '下一題 →')));

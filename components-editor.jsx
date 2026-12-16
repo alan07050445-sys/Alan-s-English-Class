@@ -2450,10 +2450,31 @@ function PacingImportModal({ open, gradeKey, gradeName, existing, onClose, onSav
   ), document.body);
 }
 
+/* v808 🌱 字根：AI 想例字＋句子 → 程式檢查 → AI 不看答案再驗一次（word-roots.js） */
+async function aiMakeRoots({ text, grade, note, onProgress }) {
+  const WR = window.WordRoots, { roots, bad } = WR.parseRoots(text);
+  if (roots.length < 2) throw new Error('至少要 2 個字根，一行一個，例如：terr = land');
+  if (bad.length) throw new Error('這一行看不懂：「' + bad[0] + '」。請寫成：字根 = 意思');
+  const model = (typeof GN_MODEL !== 'undefined' && GN_MODEL) || 'claude-haiku-4-5';
+  const textOf = (d) => d && d.content && d.content[0] && d.content[0].text;
+  onProgress(1);
+  const p = WR.makePrompt({ roots, grade, note });
+  const words = await window._aiAsk({ model, max_tokens: 6000, system: p.system, messages: [{ role: 'user', content: p.user }] },
+    (d) => { const w = WR.parseWords(textOf(d), roots); return w.length >= roots.length * 2 ? w : null; }, 90000);
+  onProgress(2);
+  const c = WR.checkPrompt(words, roots);
+  const res = await window._aiAsk({ model, max_tokens: 1500, system: c.system, messages: [{ role: 'user', content: c.user }] },
+    (d) => WR.parseCheck(textOf(d), c, words), 60000);
+  const kept = WR.applyCheck(words, roots, c, res);
+  const pb = WR.problems(roots, kept);
+  if (pb.length) throw new Error('檢查後不夠用：' + pb.join('、') + '。再按一次，或在那一行後面自己加幾個字。');
+  return { roots, words: kept, dropped: words.filter(x => !kept.some(y => y.w === x.w)).map(x => x.w) };
+}
 function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent, roster, defaultTitle, defaultTopic, onClose, onCreate }) {
   const [nudgeCls, nudge] = useModalNudge();
   const [topic, setTopic] = useS('');
   const [words, setWords] = useS('');
+  const [rootText, setRootText] = useS('');
   const [title, setTitle] = useS('');
   const [cat, setCat]     = useS(defaultCat || 'word');
   const [grade, setGrade] = useS(defaultGrade || 'g4');
@@ -2468,7 +2489,7 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
 
   useE(() => {
     if (!open) return;
-    setTopic(defaultTopic || ''); setWords(''); setTitle(defaultTitle || ''); setCat(defaultCat || 'word');
+    setTopic(defaultTopic || ''); setWords(''); setRootText(''); setTitle(defaultTitle || ''); setCat(defaultCat || 'word');
     setGrade(defaultGrade || 'g4'); setNote(''); setBusy(0); setErr(''); setRes(null);
     setPicked(WS_KINDS.reduce((a, k) => (a[k.id] = true, a), {}));
     setAssign(true); setWho([]);
@@ -2476,15 +2497,17 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
   const keep = useGenKeep('wordstudy', { open, has: !!res, busy: !!busy, title: title.trim() || topic.trim(),
-    data: { topic, words, title, cat, grade, note, picked, res, assign, due, who },
-    apply: (d) => { setTopic(d.topic); setWords(d.words); setTitle(d.title); setCat(d.cat); setGrade(d.grade); setNote(d.note || '');
+    data: { topic, words, rootText, title, cat, grade, note, picked, res, assign, due, who },
+    apply: (d) => { setTopic(d.topic); setWords(d.words); setRootText(d.rootText || ''); setTitle(d.title); setCat(d.cat); setGrade(d.grade); setNote(d.note || '');
       setPicked(d.picked); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setRes(d.res); setErr(''); } });
   if (!open) return null;
 
+  const isRoots = !!(window.WordRoots && window.WordRoots.isRootTopic(topic));
   const run = async () => {
     if (!topic.trim()) { setErr('先打「這次教什麼」，例如 Syllable Pattern VCe'); return; }
     setErr(''); setBusy(0.0001);
     try {
+      if (isRoots) { const r = await aiMakeRoots({ text: rootText, grade, note, onProgress: (d) => setBusy(d) }); setRes(r); if (!title.trim()) setTitle(topic.trim()); setBusy(0); return; }
       const pack = await window.aiMakeWordStudy({ topic: topic.trim(), words, grade, teacherNote: note,
         onProgress: (d) => setBusy(d) });
       setRes(pack);
@@ -2494,7 +2517,7 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
   };
 
   const kinds = WS_KINDS.filter(k => picked[k.id]).map(k => k.id);
-  const built = res ? window.wsBuildItems({ pack: res, title: (title.trim() || res.topic || topic.trim()), kinds }) : [];
+  const built = res && res.roots ? window.WordRoots.build({ roots: res.roots, words: res.words, title: title.trim() || topic.trim() }) : res ? window.wsBuildItems({ pack: res, title: (title.trim() || res.topic || topic.trim()), kinds }) : [];
 
   /* ⚠ 不要寫成 `const AssignBox = () => …` 再用 <AssignBox/>（v380 踩過）：
      每次重繪都是新的元件型別，React 會整段拆掉重掛，勾第二個學生時第一個就點不到。 */
@@ -2553,12 +2576,19 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
                 <input value={topic} onChange={e => setTopic(e.target.value)}
                   placeholder="例：Syllable Pattern VCe／Suffixes -ty, -ity, -ic, -ment／Vowel Teams ai, ay, ea, ee"/>
               </div>
+              {isRoots ? (
+              <div className="field">
+                <label className="field-label">學校給的字根和意思（一行一個）</label>
+                <textarea rows={6} value={rootText} onChange={e => setRootText(e.target.value)}
+                  placeholder={'terr = land\ntract = pull\ndict = words\naqua = water: aquatic, aquarium\nrupt = break'}/>
+                <div className="field-help">意思<b>照你打的</b>，AI 不會改。想指定課本的字，就在後面加冒號，例如 <b>aqua = water: aquatic, aquarium</b>。</div>
+              </div>) : (
               <div className="field">
                 <label className="field-label">課本的 spelling list（選填）</label>
                 <textarea rows={4} value={words} onChange={e => setWords(e.target.value)}
                   placeholder="一行一個或用逗號分開：cooperate, acquire, envelope, participate…"/>
                 <div className="field-help">不填也可以，AI 會自己挑這個年級讀得懂的字。</div>
-              </div>
+              </div>)}
               <div className="gn-row3">
                 <div className="field">
                   <label className="field-label">年級</label>
@@ -2575,6 +2605,24 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
               </div>
               <window.AiNoteBox value={note} onChange={setNote}
                 placeholder="例：只用課本那 20 個字／短文請寫學校生活"/>
+            </>
+          ) : res.roots ? (
+            <>
+              <div className="field-help" style={{ marginBottom: 10 }}>請看一下字和意思對不對。不要的字按 ✕，題目會跟著變。
+                {(res.dropped || []).length > 0 && <><br/>檢查時自動拿掉的：{res.dropped.join('、')}（不是從這個字根來的，或不夠好）</>}</div>
+              <div className="field">
+                <label className="field-label">這一組叫什麼</label>
+                <input value={title} onChange={e => setTitle(e.target.value)}/>
+              </div>
+              <div className="wr-prev">{res.roots.map(r => (
+                <div key={r.root} className="wr-root"><div className="wr-root-h">{r.root} = {r.meaning}</div>
+                  {res.words.filter(x => x.root === r.root).map(x => (
+                    <div key={x.w} className="wr-word"><b>{x.w}</b>{x.isNew && <i>猜新單字用</i>}<span>{x.def}　{x.zh}</span>{x.sq ? <span className="wr-s">✎ {x.s}</span> : null}
+                      <button type="button" aria-label={'拿掉 ' + x.w} disabled={res.words.filter(y => y.root === r.root).length <= 2}
+                        onClick={() => setRes(o => ({ ...o, words: o.words.filter(y => y.w !== x.w).map(y => (y.sq && y.sq.options.indexOf(x.w) >= 0 ? { ...y, sq: null } : y)) }))}>✕</button></div>))}
+                </div>))}</div>
+              <div className="field-help">會建立 <b>{built.length}</b> 關：{built.map(b => b.title.replace(/^.*· /, '')).join(' → ')}</div>
+              {assignBox()}
             </>
           ) : (
             <>
@@ -2617,8 +2665,8 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => keep.close(onClose)}>取消</button>
           {!res
-            ? <button className="btn primary" disabled={!topic.trim() || !!busy} onClick={run}>
-                {busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/3）` : '✨ 出題 →'}
+            ? <button className="btn primary" disabled={!topic.trim() || !!busy || (isRoots && !rootText.trim())} onClick={run}>
+                {busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/${isRoots ? 2 : 3}）` : '✨ 出題 →'}
               </button>
             : <>
                 <button className="btn ghost" onClick={() => { setRes(null); setErr(''); }}>↻ 重出一次</button>

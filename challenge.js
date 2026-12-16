@@ -39,7 +39,7 @@
       if (it.type === 'flashcard') (it.cards || []).forEach(c => addW(c.term, c.zh, c.example));
       if (it.type === 'vocab-quiz') (it.words || []).forEach(w => addW(w.en, w.zh));
       if (cat === 'grammar' || cat === 'word') {
-        const t = clean(String(it.title || '').replace(TYPE_TAIL, '')); if (t) topics.add(t);
+        const t = clean(it.aiTopic || String(it.title || '').replace(TYPE_TAIL, '')); if (t) topics.add(t);   // v808：字根單元自己寫好「字根＝意思（例字）」
         (it.questions || []).slice(0, 2).forEach(q => { const s = clean(q && (q.sentence || q.q || q.text)); if (s && samples.length < 8) samples.push(s); });
       }
     }));

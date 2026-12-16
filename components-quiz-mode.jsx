@@ -131,6 +131,10 @@ function generateVocabQuestions(words) {
 // Get MC questions for a single item
 // For 'quiz' type: correct answer is always stored at index 0 (teacher default),
 // so we shuffle options + question order when the quiz starts.
+/* v808 總測驗記得「考過哪些、弱的是哪一種」（這台裝置） */
+function drawKey() { const u = window._currentUser; return 'alan-draw:' + ((u && u.uid) || 'anon'); }
+function drawMem(id) { try { return (JSON.parse(localStorage.getItem(drawKey()) || '{}'))[id] || {}; } catch (e) { return {}; } }
+function drawSave(id, mem) { try { const m = JSON.parse(localStorage.getItem(drawKey()) || '{}'); m[id] = mem; localStorage.setItem(drawKey(), JSON.stringify(m)); } catch (e) {} }
 function getItemQuestions(item) {
   if (!item) return [];
   if (item.type === 'spelling') return (item.spellWords || []).filter(w => w && w.word); // v254
@@ -166,8 +170,10 @@ function getItemQuestions(item) {
         const newCorrect = shuffled.indexOf(correctText);      // find new index
         // Strip leading question numbers like "1. " / "1) " / "（1）"
         const qText = (q.q || q.text || '').replace(/^[\(（]?\d+[\)）\.\s、：:]+\s*/, '');
-        return { q: qText, hint: '', options: shuffled, correct: newCorrect, explain: q.explain || '' };
+        return { q: qText, hint: '', options: shuffled, correct: newCorrect, explain: q.explain || '', ...(item.pick ? { id: q.id, sk: q.sk } : {}) };
       });
+    /* v808 總測驗：題庫抽 pick 題——上次錯的那一種優先、沒考過的優先 */
+    if (item.pick && window.WordRoots && mapped.length > item.pick) return window.WordRoots.draw(mapped, item.pick, drawMem(item.id));
     return shuffleArr(mapped); // also shuffle question order
   }
   return [];
@@ -441,6 +447,7 @@ function qmUnitName(name) {
 /* 每一種練習「要做什麼」——一句話，小朋友看得懂 */
 function qmWhatToDo(item) {
   const it = item || {}, t = it.type, title = String(it.title || '');
+  if (it.todo) return it.todo;   // v808：單元自己寫好要做什麼
   if (t === 'quiz' || t === 'vocab-quiz') {
     if (/字義選擇/.test(title)) return '讀一小段短文，選出單字在文章裡的意思';
     const q = (it.questions || [])[0] || {};
@@ -451,7 +458,7 @@ function qmWhatToDo(item) {
   if (t === 'type-answer') return { translate: '看中文，寫出英文句子', fill: '把句子的空格填好', rewrite: '照題目的要求改寫句子',
     word: '把單字改成正確的樣子', transform: '換一種句型，再寫一次' }[it.variant] || (/填空|驗收/.test(title) ? '把句子的空格填好' : '看提示，把答案打出來');
   return { flashcard: '先做「學習」，再做「測驗」，兩個都要通過', 'def-match': '把單字和它的意思連在一起', spelling: '聽發音，把單字拼出來',
-    fillblank: '看句子，選單字填進空格', cloze: '讀一篇短文，把空格填好', 'writing-practice': '用這些單字造句，AI 會幫你看',
+    fillblank: '看句子，選單字填進空格', cloze: '讀一篇短文，把空格填好', 'writing-practice': '用這些單字造句，照 AI 的建議改好就過關',
     lesson: '先看教學，學會了再練習', 'short-answer': '讀文章，用自己的話回答', 'circle-answer': '讀句子，把答案圈出來',
     'syllable-div': '把單字切成一個一個音節', 'word-sort': '把單字分到對的那一類', 'sentence-order': '把順序排好，變成對的句子',
     essay: '寫一篇文章，AI 會幫你看', 'story-mountain': '照故事山，一步一步寫故事', upload: '拍照上傳你的作業',
@@ -508,7 +515,7 @@ function UnitHub({ cat, unit, weekId, grade, qmProg, homework, lessonLocked, isT
   const isDone = (it) => !!((qmProg || {})[`${weekId}_${it.id}`] || {}).done;
   const steps = unit.steps;
   const curI = unit.next ? steps.findIndex(s => s.items.indexOf(unit.next) >= 0) : -1;
-  const scoreOf = (it) => { const p = (qmProg || {})[`${weekId}_${it.id}`]; return p && p.total && p.score != null ? Math.round(p.score / p.total * 100) : null; };
+  const scoreOf = (it) => { const p = (qmProg || {})[`${weekId}_${it.id}`]; return it.type !== 'writing-practice' && p && p.total && p.score != null ? Math.round(p.score / p.total * 100) : null; };
   const dues = Array.from(new Set(unit.items.map(it => ((homework || {})[it.id] || {}).dueDate).filter(Boolean)));
   const src = useQMM(() => { if (!CC) return null; const x = CC.subjectSources({ weeks: { u: { items: { [cat.id]: unit.items } } }, weekIds: ['u'], cats: [cat] }); return x[0] ? { ...x[0].src, avoid: qmQuestionTexts(unit.items) } : null; }, [unit.items, cat.id]);
   const u = window._currentUser;
@@ -709,7 +716,7 @@ function examCountsAsTask(p) {
   return !!K && !!K.auto && !K.noScore;
 }
 
-function saveQuizModeCompletion(progressKey, item, { doneCount = 1, score = null, total = 1, wrongQuestions = [], extra = null } = {}) {
+function saveQuizModeCompletion(progressKey, item, { doneCount = 1, score = null, total = 1, wrongQuestions = [], extra = null, pass = false } = {}) {
   const ts = Date.now();
   const localTotal = total || doneCount || 1;
   const localScore = typeof score === 'number' ? score : null;
@@ -718,11 +725,11 @@ function saveQuizModeCompletion(progressKey, item, { doneCount = 1, score = null
   const old = prev[progressKey];
   const newPct = localScore != null ? localScore / localTotal : null;
   const oldPct = (old && old.score != null && old.total) ? old.score / old.total : null;
-  const keepOld = !!(old && oldPct != null && newPct != null && oldPct > newPct);
+  const keepOld = !!(old && oldPct != null && newPct != null && oldPct > newPct) && !(pass && !old.done);   // 以前沒過的造句，這次寫完就要算過
   // v311 (#21): 只有 80 分以上才算「完成」（done）。無分數型（單字卡、上傳作業 score=null）照算完成；
   // 未達 80 仍把分數/錯題記下來（best-of、「上次 X 分」、老師端看得到），只是 done 留空、不計入完成度/✓。
   const scorePct = localScore == null ? null : Math.round((localScore / localTotal) * 100);
-  const qualifies = scorePct == null || scorePct >= 80;
+  const qualifies = pass || scorePct == null || scorePct >= 80;   // pass：v808 造句寫完就過
   /* v551：記住「第一次完成」的時間（節慶星星加倍看它）。重做、補分數都不可以把它往後推——
      不然 11 月重做一個萬聖節完成的練習，那一筆的雙倍就消失、星星變少。 */
   const firstAt = (old && old.first) || (qualifies ? ts : 0);
@@ -3333,7 +3340,7 @@ function QmCelebrate({ pct, children }) {
   return children;
 }
 
-function QuizResultScreen({ finalScore, total, finalPct, title, wrongList, onRestart, onBack, onBackToTasks, onNextTask }) {
+function QuizResultScreen({ weakZh, finalScore, total, finalPct, title, wrongList, onRestart, onBack, onBackToTasks, onNextTask }) {
   const starCount  = starsFromScore(finalPct);
   const reached    = finalPct >= 80;  // v311 (#21): 80 分達成任務
   // v311 (#8): 每個孩子做完都先被肯定「你完成了這一輪」，再誠實顯示達標狀態——低分也不冷。
@@ -3381,9 +3388,10 @@ function QuizResultScreen({ finalScore, total, finalPct, title, wrongList, onRes
         <div className="hw-x2-chip" role="note">🎃 萬聖節限時 · 這次的星星 <b>×2</b></div>
       )}
       <div className="qm-result-msg">{msg}</div>
+      {weakZh && <div className="qm-result-weak">要補的是：<b>{weakZh}</b>。再考一次會多出這種，而且題目是新的。</div>}
 
       <div className="qm-result-btns">
-        <button className="qm-btn secondary" onClick={onRestart}>再試一次</button>
+        <button className={'qm-btn ' + (weakZh ? 'primary' : 'secondary')} onClick={onRestart}>{weakZh ? '補弱的，再考一次 →' : '再試一次'}</button>
         <QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask} backLabel="回單元列表 →"/>
       </div>
       {onBackToTasks && !onBackToTasks.label && (
@@ -3430,6 +3438,7 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
   const runsRef = React.useRef([]), shownRef = React.useRef(Date.now());
   const [verdict, setVerdict] = useQM('ok');
   const [redoOn, setRedoOn] = useQM(false);
+  const [weakZh, setWeakZh] = useQM('');   // v808 總測驗沒過：要補的是哪一種
   const redoSrc = useQMM(() => { const s = redoSrcOf(item, allQuizItems, cat && cat.id); return s && CC.enough(s) ? s : null; }, [item, allQuizItems]);
   useQME(() => { shownRef.current = Date.now(); }, [deckPos, screen]);
 
@@ -3491,7 +3500,13 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
     clearAuto();
     clearResume(progressKey); // 做完了 → 清掉中途紀錄
     const wrongQuestions = finalWrongList.map(wq => ({ q: wq.q, answer: wq.options[wq.correct] }));
-    const v = CC && redoSrc && window._aiAsk && !String(weekId || '').startsWith('sl') && (isTea || redoLeft() > 0) ? CC.judgeRun(runsRef.current, total) : 'ok';
+    if (item && item.pick && window.WordRoots) {   // v808 總測驗：記下弱的那一種，再考時補它（題庫夠，不用叫 AI）
+      const asked = deck.filter(x => !x._retry && x.id), wrongIds = finalWrongList.map(x => x.id);
+      const mem = window.WordRoots.remember(drawMem(item.id), asked, wrongIds, (item.questions || []).length);
+      drawSave(item.id, mem);
+      setWeakZh(fs / total < 0.8 ? mem.weak.map(k => window.WordRoots.SK_ZH[k]).filter(Boolean).join('、') : '');
+    }
+    const v = item && item.pick ? (CC && CC.judgeRun(runsRef.current, total) === 'rush' ? 'rush' : 'ok') : CC && redoSrc && window._aiAsk && !String(weekId || '').startsWith('sl') && (isTea || redoLeft() > 0) ? CC.judgeRun(runsRef.current, total) : 'ok';
     setVerdict(v);
     if (v === 'rush') {   // 亂做：不算成績（老師的作答紀錄看得到），換一組新題目再算
       if (window.recordAttempt && !isTea) window.recordAttempt(progressKey, { ...item, title: (item.title || '') + '（做太快）' }, { score: fs, total, wrongQuestions });
@@ -3563,7 +3578,7 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
   };
 
   const restart = () => {
-    setDeck([...questions]); setDeckPos(0); setSelected(null);
+    setDeck(item && item.pick ? getItemQuestions(item) : [...questions]); setDeckPos(0); setSelected(null);   // 總測驗每次抽新的
     setFirstRight(0); setScreen('quiz'); setWrongList([]); setLastRight(null); setPlusOneKey(0); runsRef.current = []; setVerdict('ok');
   };
 
@@ -3583,14 +3598,14 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
         <div className="qm-redo-n">這次答對 {finalScore} / {total}</div>
         <div className="qm-redo-s">{say.s}</div>
         <div className="qm-result-btns">
-          <button className="qm-btn primary" onClick={() => { if (!isTea) redoUse(); setRedoOn(true); }}>{say.b}</button>
+          <button className="qm-btn primary" onClick={() => { if (item && item.pick) { restart(); return; } if (!isTea) redoUse(); setRedoOn(true); }}>{say.b}</button>
           <button className="qm-btn secondary" onClick={onBackToTasks || onBack}>先休息</button>
         </div>
       </div>
     );
     return (
       <QuizResultScreen
-        finalScore={finalScore} total={total} finalPct={finalPct}
+        finalScore={finalScore} total={total} finalPct={finalPct} weakZh={weakZh}
         title={item?.title || cat.title}
         wrongList={wrongList}
         onRestart={restart} onBack={onBack}
@@ -3751,6 +3766,9 @@ function WritingPracticePlayer({ item, catItems, progressKey, onBack, onBackToTa
   const [checking, setChecking] = useQM(false);
   const [scores, setScores]     = useQM([]); // array of star counts (1-5)
   const [done, setDone]         = useQM(false);
+  /* v808（Alan 同意的規則）：造句不看分數——沒到 4 顆星的，照 AI 的建議改一次就過關 */
+  const [fix, setFix]           = useQM('');    // 正在改的時候，上一次的建議留在旁邊看
+  const [fixed, setFixed]       = useQM(false); // 這一題改過了沒
 
   const current = words[idx];
   const total   = words.length;
@@ -3765,6 +3783,8 @@ function WritingPracticePlayer({ item, catItems, progressKey, onBack, onBackToTa
 
   const submit = async () => {
     if (!sentence.trim() || checking || feedback) return;
+    if (sentence.trim().split(/\s+/).length < 4) { setGradeErr('句子太短了，多寫幾個字，寫成完整的句子。'); return; }
+    if (fix && sentence.trim() === fix.was) { setGradeErr('先照下面的建議改一改，再送出。'); return; }
     setChecking(true);
     setFeedback(''); setGradeErr('');
     const result = await window.checkWriting(current.word, sentence, current.instruction || '', current.zh || '');
@@ -3775,7 +3795,8 @@ function WritingPracticePlayer({ item, catItems, progressKey, onBack, onBackToTa
     }
     setFeedback(result);
     const stars = extractStars(result);
-    setScores(prev => [...prev, stars]);
+    if (fix) { setScores(prev => [...prev.slice(0, -1), Math.max(prev[prev.length - 1] || 0, stars)]); setFix(''); setFixed(true); }
+    else setScores(prev => [...prev, stars]);
     setChecking(false);
   };
 
@@ -3789,14 +3810,15 @@ function WritingPracticePlayer({ item, catItems, progressKey, onBack, onBackToTa
   const next = () => {
     if (idx + 1 >= total) {
       const avgStars = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
-      saveQuizModeCompletion(progressKey, item, { doneCount: 1, score: avgStars, total: 5 });
+      saveQuizModeCompletion(progressKey, item, { doneCount: 1, score: avgStars, total: 5, pass: true });
       setDone(true);
       return;
     }
     setIdx(idx + 1);
     setSentence('');
-    setFeedback('');
+    setFeedback(''); setFix(''); setFixed(false);
   };
+  const needFix = !!feedback && !fixed && (scores[scores.length - 1] || 0) < 4;
 
   const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
   const avgDisplay = scores.length ? avg.toFixed(1) : '—';
@@ -3862,6 +3884,7 @@ function WritingPracticePlayer({ item, catItems, progressKey, onBack, onBackToTa
       {!feedback ? (
         <>
           {gradeErr && <div className="qm-grade-err">⚠ {gradeErr}</div>}
+          {fix && <div className="wp-fix"><b>✏️ 照這個建議改一次，改完就過關</b><WritingFeedback text={fix.text}/></div>}
           <button className="qm-btn primary wp-submit" onClick={submit} disabled={checking || !sentence.trim()}>
             {checking ? '批改中…' : gradeErr ? '再送一次 →' : '送出批改 →'}
           </button>
@@ -3871,9 +3894,10 @@ function WritingPracticePlayer({ item, catItems, progressKey, onBack, onBackToTa
           <WritingFeedback text={feedback} />
           {/* v392: 全檔統一 () => next()——onClick={next} 會把 SyntheticEvent 當參數傳進去，
               這裡的 next 雖然不吃參數，但同一個坑在音節切割題炸過（見檔頭 v392 說明） */}
+{needFix ? <button className="qm-btn primary wp-next" onClick={() => { setFix({ text: feedback, was: sentence.trim() }); setFeedback(''); }}>✏️ 照建議改一次 →</button> : (
           <button className="qm-btn primary wp-next" onClick={() => next()}>
             {idx + 1 >= total ? '完成 ✦' : '下一題 →'}
-          </button>
+          </button>)}
         </>
       )}
     </div>
