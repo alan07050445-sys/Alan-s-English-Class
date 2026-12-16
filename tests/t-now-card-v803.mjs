@@ -1,0 +1,25 @@
+/* v803 ▶ 今天要練習什麼：做完之後的三條路（挑戰選科目難度／複習以前的／預習下週）的計算 */
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const TP = require('../today-plan.js'), CC = require('../challenge.js');
+let pass = 0, fail = 0; const ok = (n, c) => { if (c) pass++; else { fail++; console.log('✗ ' + n); } };
+const U = (w, id, catId) => ({ wid: 'g4-2026F-W' + w, id, catId: catId || 'vocab', playable: true });
+const units = [U('13', 'a'), U('14', 'b'), U('14', 'g', 'grammar'), U('15', 'c'), U('16', 'now'), U('16', 'nowLow'), U('17', 'next'), { ...U('15', 'x'), playable: false }];
+const qm = { 'g4-2026F-W13_a': { done: 1, score: 10, total: 10, ts: 5 }, 'g4-2026F-W14_b': { done: 1, score: 6, total: 10 }, 'g4-2026F-W16_nowLow': { done: 1, score: 5, total: 10 } };
+const r = TP.pastReview({ units, weekId: 'g4-2026F-W16', qmProg: qm });
+ok('分數低的先，再來沒做的（近的先），最後是會了的', r.map(x => x.id).join() === 'nowLow,b,c,g,a');
+ok('下週的、這週還沒做的、空單元都不算複習', !r.some(x => ['next', 'now', 'x'].includes(x.id)));
+ok('可以只看一科', TP.pastReview({ units, weekId: 'g4-2026F-W16', qmProg: qm, cat: 'grammar' }).map(x => x.id).join() === 'g');
+ok('limit', TP.pastReview({ units, weekId: 'g4-2026F-W16', qmProg: qm, limit: 2 }).length === 2);
+const fc = (n, p) => ({ type: 'flashcard', title: 'L', cards: Array.from({ length: n }, (_, i) => ({ term: p + i, zh: '字' })) });
+const weeks = { W16: { items: { vocab: [fc(8, 'new')], grammar: [] } }, W13: { items: { vocab: [fc(8, 'old')], grammar: [{ type: 'quiz', title: 'Adverbs · 選擇', questions: [] }] } } };
+const subs = CC.subjectSources({ weeks, weekIds: ['W16', 'W13'], cats: [{ id: 'vocab', titleZh: '外師單字' }, { id: 'grammar', titleZh: '文法' }, { id: 'word', titleZh: '字根字首' }] });
+ok('這週有的科目用這週的字', subs[0].wid === 'W16' && subs[0].src.words[0].term === 'new0');
+ok('這週沒有文法 → 用最近一次教的', subs[1].id === 'grammar' && subs[1].wid === 'W13' && subs[1].src.topics[0] === 'Adverbs');
+ok('文法只給文法的內容，不混進單字', subs[1].src.words.length === 0);
+ok('完全沒有內容的科目不出現', subs.length === 2);
+const p1 = CC.makePrompt({ grade: 'g4', src: subs[0].src }), p2 = CC.makePrompt({ grade: 'g4', src: subs[0].src, level: 2 });
+ok('沒選難度＝原本那一種', /ONE STEP HARDER/.test(p1.system) && /under 25 words/.test(p1.system));
+ok('超難的提示詞不一樣，但一樣只准用列出來的內容', /TWO STEPS HARDER/.test(p2.system) && /only with what is listed below/.test(p2.system) && /exactly 1 correct answer/.test(p2.system));
+ok('每天還是最多 2 輪', CC.MAX_PER_DAY === 2);
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

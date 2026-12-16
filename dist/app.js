@@ -4817,7 +4817,7 @@ function App() {
   // IMPORTANT: LoadingScreen must never change its tree position between renders.
   // If it does, React unmounts+remounts it and the CSS animations reset.
   // Solution: one Fragment, appContent slot first, LoadingScreen always last.
-  /* v792 今天做這個／v802 收進進度卡：只有今天所在的那一週才有；老師開上課模式（投影）時不出現個人份量 */
+  /* v792 今天做這個：只有今天所在的那一週才有；老師開上課模式（投影）時不出現個人份量 */
   var todayPlanProps = !editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher) ? {
     week,
     weekId,
@@ -4853,6 +4853,8 @@ function App() {
       scrollPageToTop();
     }
   } : null;
+  var showToday = !!todayPlanProps && allItems.some(it => window.getQuizItems([it]).length > 0); // 這週沒有能練的 → 照舊顯示總覽
+
   return /*#__PURE__*/React.createElement(React.Fragment, null, farewell && /*#__PURE__*/React.createElement("div", {
     className: "app-farewell",
     role: "status",
@@ -5105,7 +5107,13 @@ function App() {
     })
   }, /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true"
-  }, "\u2190"), "\u4E0A\u4E00\u9801"), !editMode && (isTeacher || viewOrder.length > 0) && /*#__PURE__*/React.createElement(window.WeekHero, {
+  }, "\u2190"), "\u4E0A\u4E00\u9801"), showToday && !/\bfest-/.test(document.documentElement.className) ? /*#__PURE__*/React.createElement(window.WeekLine, {
+    week: week,
+    weekIdx: weekIdx,
+    weekOrder: viewOrder,
+    onPrevWeek: goPrevWeek,
+    onNextWeek: goNextWeek
+  }) : !editMode && (isTeacher || viewOrder.length > 0) && /*#__PURE__*/React.createElement(window.WeekHero, {
     week: week,
     weekIdx: weekIdx,
     weekOrder: viewOrder,
@@ -5119,7 +5127,7 @@ function App() {
     weekAvg: weekAvgScore,
     syncing: !cloudSeen,
     onOpenGrowth: () => setGrowthOpen(true)
-  }), !editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.SchoolWeekCard, {
+  }), showToday && /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps), !editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.SchoolWeekCard, {
     pace: paceWeek,
     nextF: paceNextF,
     week: week,
@@ -5129,7 +5137,7 @@ function App() {
     weeks: weeks,
     weekOrder: viewOrder,
     isCurrent: weekIdx === bestWeekIdx(viewOrder, weeks),
-    today: todayPlanProps,
+    underToday: showToday,
     onOpen: (wid, cat, itemId) => {
       var idx = viewOrder.indexOf(wid);
       if (idx >= 0 && idx !== weekIdx) {
@@ -5142,7 +5150,7 @@ function App() {
       } : cat);
       scrollPageToTop();
     }
-  }), !editMode && !isSummerLib && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
+  }), !editMode && !isSummerLib && !showToday && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
     className: "wh-task-cue",
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("svg", {
@@ -5156,7 +5164,7 @@ function App() {
     strokeLinejoin: "round"
   }, /*#__PURE__*/React.createElement("path", {
     d: "M5 9l7 7 7-7"
-  }))), todayPlanProps && !(paceWeek && window.SchoolWeekCard) && /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps), !editMode && !isSummerLib && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
+  }))), !editMode && !isSummerLib && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
     rp: rpProg,
     isTeacher: isTeacher,
     onOpen: () => setRpOpen(true),

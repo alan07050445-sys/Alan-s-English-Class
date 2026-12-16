@@ -41,7 +41,7 @@ const data = fs.readFileSync(new URL('../data.js', import.meta.url), 'utf8');
 ok('星星規則：挑戰題 80 分 +3', /challenge: 'chal3'/.test(data) && /kind === 'chal3'\)\s*return \(pct != null && pct >= 80\) \? 3 : 0/.test(data));
 const qm = fs.readFileSync(new URL('../components-quiz-mode.jsx', import.meta.url), 'utf8');
 ok('老師預覽不存檔', /if \(!isTeacher\) saveQuizModeCompletion\(keyRef\.current/.test(qm));
-ok('挑戰按鈕只在本週全部做完才出現', /plan\.allDone && chalSrcOk/.test(qm));
+ok('挑戰按鈕只在本週全部做完才出現', /const chalSubs = plan\.allDone && CC/.test(qm) && /\{plan\.allDone && \(<>[\s\S]{0,200}chalSubs\.length > 0 && <Tile ico="🚀"/.test(qm));
 ok('開始過也算一輪（防一直叫 AI）', /chalStartedKey\(user && user\.uid, now\)/.test(qm));
 ok('本週作業改名', /📌 本週作業/.test(qm) && !/📌 今天的任務/.test(qm));
 ok('上下兩張用同一份順序', /function tpComputePlan/.test(qm) && /tpOrderTasks\(hwItems, categories\)/.test(qm));

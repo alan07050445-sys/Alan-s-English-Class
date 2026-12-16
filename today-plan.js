@@ -106,6 +106,26 @@
     return tried.concat(todo).slice(0, limit || 3);
   }
 
+  /* v803 複習以前的：這週以前（加上這週做過但沒到 90 分）的單元，
+     ① 沒到 90 分的，分數低的在前 ② 還沒做的，離現在近的週次在前 ③ 都會了的，最久沒碰的在前。cat 不給＝全部科目。 */
+  function pastReview({ units, weekId, qmProg, cat, limit }) {
+    const now = weekNo(weekId), low = [], todo = [], known = [];
+    (units || []).forEach(u => {
+      const n = weekNo(u.wid);
+      if (!u.playable || !n || !now || n > now || (cat && u.catId !== cat)) return;
+      const p = (qmProg || {})[u.wid + '_' + u.id];
+      const pct = p && p.total && p.score != null ? Math.round(p.score / p.total * 100) : null;
+      if (pct != null && pct < 90) low.push({ ...u, pct });
+      else if (n === now) return;
+      else if (p && p.done) known.push({ ...u, pct, ts: p.ts || 0 });
+      else todo.push({ ...u, pct: null });
+    });
+    low.sort((a, b) => a.pct - b.pct);
+    todo.sort((a, b) => weekNo(b.wid) - weekNo(a.wid));
+    known.sort((a, b) => a.ts - b.ts);
+    return low.concat(todo, known).slice(0, limit || 6);
+  }
+
   /* 這 7 天有幾天練習過（家長看的「這週練了幾天」）。 */
   function activeDays(qmProg, attempts, now) {
     const since = midnight(now) - 6 * DAY; const days = new Set();
@@ -114,5 +134,5 @@
     return days.size;
   }
 
-  return { dayKey, daysLeft, planToday, weekNo, examRange, nextExams, examWhen, skillStats, weakSkills, examReview, activeDays };
+  return { dayKey, daysLeft, planToday, weekNo, examRange, nextExams, examWhen, skillStats, weakSkills, examReview, pastReview, activeDays };
 });

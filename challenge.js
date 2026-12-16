@@ -47,16 +47,24 @@
   const enough = (src) => !!src && (src.words.length >= 4 || src.topics.length >= 1);
 
   const GRADE = { g1: 'Grade 1 (age 7)', g2: 'Grade 2 (age 8)', g3: 'Grade 3 (age 9, CEFR A1)', g4: 'Grade 4 (age 10, CEFR A1-A2)', g5: 'Grade 5 (age 11, CEFR A2)', g6: 'Grade 6 (age 12, CEFR A2)' };
-  function makePrompt({ grade, src, n }) {
-    const k = n || WANT;
+  /* v803：難度可以選。1＝難一點（原本那一種）、2＝超難。超難也只用列出來的字和文法，難在句子和辨析，不是超出範圍。 */
+  const LEVELS = [{ id: 1, zh: '難一點' }, { id: 2, zh: '超難' }];
+  const HARD = {
+    1: { step: 'ONE STEP HARDER than normal homework', max: 25,
+      means: 'the word in a new, longer sentence; distractors that look or sound similar; spot the sentence with the mistake; choose the best word for the context.' },
+    2: { step: 'TWO STEPS HARDER than normal homework (this student chose the hardest level)', max: 32,
+      means: 'longer sentences with two clauses where a clue in one clause decides the answer in the other; two listed words that are easy to confuse; find the ONE correct (or the ONE incorrect) sentence among four similar sentences; the correct form of a listed word. The sentence must contain a clear clue that makes exactly one option right. A correct/incorrect-sentence question must turn on a clear grammar or word-form mistake, or a word whose meaning plainly contradicts the sentence — never on what is merely unusual or unlikely.' },
+  };
+  function makePrompt({ grade, src, n, level }) {
+    const k = n || WANT, hard = HARD[level] || HARD[1];
     const system = `You write CHALLENGE questions for a Taiwanese elementary student who has already finished this week's homework.
-Student: ${GRADE[grade] || GRADE.g4}. Make the questions ONE STEP HARDER than normal homework, but only with what is listed below.
-Hard means: the word in a new, longer sentence; distractors that look or sound similar; spot the sentence with the mistake; choose the best word for the context.
+Student: ${GRADE[grade] || GRADE.g4}. Make the questions ${hard.step}, but only with what is listed below.
+Hard means: ${hard.means}
 Every question tests ENGLISH only (word meaning, word form, grammar, which word fits): it must be answerable from the sentence itself.
 The question text must say exactly what to do, e.g. 'What does "floods" mean in this sentence? …' or 'Choose the word that fits: …' — never just a sentence with no task.
 Never ask about facts from the reading or the world (what an animal does, what two things have in common) — those have more than one true answer.
 Not allowed: words or grammar the list does not contain, trick questions, more than one option that could be correct, culture or trivia knowledge.
-Every question has exactly 4 options and exactly 1 correct answer. Keep sentences under 25 words, everyday topics (school, family, pets, food, sports).
+Every question has exactly 4 options and exactly 1 correct answer. Keep sentences under ${hard.max} words, everyday topics (school, family, pets, food, sports).
 "explain" is Traditional Chinese, under 30 characters, says why the answer is right.
 Output ONLY JSON: {"questions":[{"q":"...","options":["...","...","...","..."],"answer":0,"explain":"..."}]}`;
     const user = [
@@ -116,5 +124,19 @@ Output ONLY JSON: {"questions":[{"q":"...","options":["...","...","...","..."],"
     return { ...x, options: idx.map(i => x.options[i]), answer: idx.indexOf(x.answer) };
   }
 
-  return { MAX_PER_DAY, WANT, MIN_OK, keyOf, roundsToday, sourceOf, enough, makePrompt, checkOne, parse, solvePrompt, parseSolved, keepSolved, shuffle, dayStamp };
+  /* v803：挑戰可以選科目。這週那一科沒有內容 → 往前找最近一週有的（同學期、最多 8 週，weekIds 由新到舊，畫面那邊先濾好）。 */
+  function subjectSources({ weeks, weekIds, cats }) {
+    const out = [];
+    (cats || []).forEach(c => {
+      for (const wid of (weekIds || [])) {
+        const list = (((weeks || {})[wid] || {}).items || {})[c.id];
+        if (!list || !list.length) continue;
+        const src = sourceOf({ items: { [c.id]: list } });
+        if (enough(src)) { out.push({ id: c.id, title: c.titleZh || c.title, wid, src }); return; }
+      }
+    });
+    return out;
+  }
+
+  return { LEVELS, subjectSources, MAX_PER_DAY, WANT, MIN_OK, keyOf, roundsToday, sourceOf, enough, makePrompt, checkOne, parse, solvePrompt, parseSolved, keepSolved, shuffle, dayStamp };
 });

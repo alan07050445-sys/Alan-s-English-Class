@@ -4924,59 +4924,23 @@ textarea.ta-input.long { display: block; width: 100%; resize: none; }   /* v761�
   padding: 16px 20px 14px; margin: 14px 0 0; box-shadow: 0 8px 22px rgba(21, 19, 14, 0.05);
 }
 .tp.done { border-color: #b9d3b0; }
-.tp-row { display: flex; gap: 18px; align-items: flex-start; justify-content: space-between; }
-.tp-main { min-width: 0; flex: 1; }
-.tp-kick { font-size: 11.5px; letter-spacing: .08em; font-weight: 800; color: #9a6b4f; }
-.tp-kick em { font-style: normal; font-weight: 600; letter-spacing: 0; color: #a39a86; margin-left: 6px; }
 .tp-title { font-size: 22px; font-weight: 800; color: #5a2418; margin: 2px 0 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.tp-sub { font-size: 13.5px; font-weight: 600; color: #8a7f6a; }
-.tp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.tp-chip {
-  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 40px;
-  border: 1.5px solid #eadfca; background: #fbf8f1; color: #3d3428; border-radius: 999px;
-  padding: 6px 14px 6px 7px; font-size: 14px; font-weight: 700; cursor: pointer; text-align: left;
-}
-.tp-chip:hover { border-color: #d6b98f; }
-.tp-chip.cur { border-color: #5a2418; background: #fff; box-shadow: 0 0 0 3px rgba(90, 36, 24, .08); }
-.tp-chip.on { background: #eef6ea; border-color: #c8dfbf; color: #4b6a41; }
-.tp-chip-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
-.tp-chip em { font-style: normal; font-weight: 600; font-size: 12px; color: #9a8f78; white-space: nowrap; }
 .tp-chk {
   flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
   background: #f1e7d6; color: #7a5a3c; font-size: 12.5px; font-weight: 800;
 }
-.tp-chip.on .tp-chk { background: #6f9a5f; color: #fff; }
-.tp-chip.cur .tp-chk { background: #5a2418; color: #fff; }
-.tp-side { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 210px; }
+.tp-item.on .tp-chk { background: #6f9a5f; color: #fff; }
+.tp-item.cur .tp-chk { background: #5a2418; color: #fff; }
 .tp-go {
   border: 0; border-radius: 14px; background: #5a2418; color: #fff; font-size: 17px; font-weight: 800;
   min-height: 52px; padding: 0 22px; cursor: pointer; box-shadow: 0 10px 22px -14px rgba(90, 36, 24, .9);
 }
 .tp-go:hover { filter: brightness(1.08); }
-.tp-go.soft { background: #f4ece0; color: #5a2418; box-shadow: none; }
 .tp-go:disabled { opacity: .6; cursor: default; }
-.tp-meta { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #7d725e; }
-.tp-meta b { color: #5a2418; }
-.tp-exam { font-size: 13px; font-weight: 700; color: #7d725e; background: #f7f2e8; border-radius: 10px; padding: 6px 10px; text-align: center; }
-.tp-exam.near { background: #fdecd9; color: #a24a16; }
-.tp-bar { height: 6px; border-radius: 99px; background: #efe8da; margin: 12px 0 0; overflow: hidden; }
-.tp-bar i { display: block; height: 100%; background: #8aa47c; border-radius: 99px; transition: width .4s; }
-.tp-review { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #eadfca; }
-.tp-review > b { color: #a24a16; font-size: 14.5px; }
-.tp-review > span { font-size: 13px; color: #8a7f6a; margin-right: 2px; }
-.tp-weak { margin-top: 10px; font-size: 13px; color: #8a7f6a; }
-.tp-weak b { color: #5a2418; }
 @media (max-width: 760px) {
   .tp { padding: 14px 14px 12px; }
-  .tp-row { flex-direction: column; gap: 12px; }
-  .tp-side { width: 100%; min-width: 0; }
   .tp-title { font-size: 20px; }
-  .tp-chip-t { max-width: 230px; }
 }
-.tp-chip em.tp-chip-l { overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
-/* v793 🚀 挑戰更難的 */
-.tp-go.tp-chal { background: linear-gradient(135deg, #2f4a7a, #5a2418); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
-.tp-go.tp-chal em { font-style: normal; font-size: 12px; font-weight: 600; opacity: .85; margin-top: 2px; }
 /* v793 本週作業：編號、今天、下一個 */
 .tt-check:not(.on) { font-size: 12px; font-weight: 800; color: #7a6a55; display: inline-flex; align-items: center; justify-content: center; }
 .tt-today { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #fff1d6; color: #8a4b00; border: 1px solid #f0c987; font-size: 12px; font-weight: 800; vertical-align: 1px; white-space: nowrap; }
@@ -5126,19 +5090,57 @@ html.fc-match-lock, html.fc-match-lock body { overscroll-behavior: none; }
 html.fest-xmas .swk { border-color: rgba(28,53,102,.18); box-shadow: 0 16px 36px -30px rgba(18,32,68,.8); }
 .swk-txt em.swk-past { color: #9a6b4f; }
 
-/* ══ v802 「今天做這個」收進進度卡：一顆大按鈕＋下面兩顆小按鈕 ══ */
-.swk-today { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 2px 0 14px; }
-.swk-start {
-  flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px;
-  min-height: 60px; padding: 12px 20px; border: 0; border-radius: 14px; background: #5a2418; color: #fff;
-  font: inherit; text-align: left; cursor: pointer; box-shadow: 0 8px 18px rgba(90, 36, 24, .18); -webkit-tap-highlight-color: transparent;
+/* ══ v803 ▶ 今天要練習什麼：大廳第一張卡 ══
+   還沒做完＝清單＋一顆大按鈕；做完＝挑戰／複習／預習三顆。 */
+.wline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 40px; margin: 4px 0 0; font-size: 14px; font-weight: 600; color: #6f6552; }
+.wline b { font-size: 16px; font-weight: 800; color: #5a2418; }
+.tp-head { margin-bottom: 8px; display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+.tp .tp-title { font-size: 26px; }
+.tp-list { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; gap: 8px; }
+.tp-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; text-align: left; font: inherit; cursor: pointer;
+  background: #fbf8f1; color: #3d3428; border: 1.5px solid #eadfca; border-radius: 12px; -webkit-tap-highlight-color: transparent;
 }
-.swk-start:hover { filter: brightness(1.08); }
-.swk-start b { font-size: 19px; font-weight: 800; }
-.swk-start span { font-size: 14px; font-weight: 700; color: #f6e6d8; }
-.swk-fin { font-size: 17px; font-weight: 800; color: #3f5f36; background: #eef6ea; border: 1.5px solid #c8dfbf; border-radius: 12px; padding: 10px 16px; }
-.swk-note { font-size: 13px; font-weight: 600; color: #7d725e; }
-.swk-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.swk-today .swk-more-btn, .swk-tools .swk-more-btn { min-height: 44px; padding: 8px 16px; font-size: 14px; }
-.swk-review { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.swk-review .swk-note { flex: 1 1 100%; }
+.tp-item:hover { border-color: #d6b98f; }
+.tp-item.cur { background: #fff; border-color: #5a2418; }
+.tp-item.on { background: #eef6ea; border-color: #c8dfbf; }
+.tp-item-t, .tp-tile-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tp-item-t b { font-size: 17px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.tp-item-t em, .tp-tile-t em { font-style: normal; font-size: 13.5px; font-weight: 600; color: #756a56; }
+.tp-item-s { flex: none; font-size: 13px; font-weight: 700; color: #756a56; }
+.tp-item.on .tp-item-s { color: #3f5f36; }
+.tp .tp-go, .tp-sheet .tp-go { display: block; width: 100%; min-height: 60px; font: inherit; font-size: 20px; font-weight: 800; }
+.tp-ask { font-size: 15.5px; font-weight: 700; color: #6f6552; margin: 0 0 10px; }
+.tp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.tp-tile {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 16px; text-align: left; font: inherit; cursor: pointer;
+  background: #fff; color: #3d3428; border: 2px solid #d9c6a6; border-radius: 14px; -webkit-tap-highlight-color: transparent;
+}
+.tp-tile:hover:not(:disabled) { border-color: #5a2418; }
+.tp-tile:disabled { opacity: .6; cursor: default; }
+.tp-tile-i { font-size: 26px; line-height: 1; }
+.tp-tile-t b { font-size: 17.5px; font-weight: 800; color: #5a2418; }
+.tp-tile-go { flex: none; font-size: 18px; font-weight: 800; color: #9a6b4f; }
+.tp-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; min-height: 32px; font-size: 13.5px; font-weight: 600; color: #756a56; }
+.tp-foot b { color: #5a2418; }
+.tp-foot em { font-style: normal; font-size: 12.5px; }
+.tp-link { margin-left: auto; min-height: 44px; padding: 0 6px; border: 0; background: none; color: #5a2418; font: inherit; font-size: 14.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tp-note { font-size: 14px; font-weight: 600; color: #756a56; margin: 8px 0; }
+.tp-sheet { gap: 8px; }
+.tp-sheet-h { font-size: 21px; font-weight: 800; color: #5a2418; }
+.tp-sh { font-size: 15px; font-weight: 800; color: #6f6552; margin-top: 12px; }
+.tp-ulist { display: grid; gap: 8px; }
+.tp-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.tp-pick { min-height: 46px; padding: 8px 18px; border: 2px solid #d9c6a6; border-radius: 999px; background: #fff; color: #3d3428; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.tp-pick.on { background: #5a2418; border-color: #5a2418; color: #fff; }
+.tp-pick em { font-style: normal; font-size: 12.5px; font-weight: 600; margin-left: 6px; opacity: .8; }
+.tp-sheet .tp-go { margin-top: 16px; }
+.tp-topics { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tp-topics li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 16px; }
+.swk-note { font-size: 13.5px; font-weight: 600; color: #756a56; align-self: center; }
+@media (max-width: 760px) { .tp .tp-title { font-size: 23px; } .tp-tiles { grid-template-columns: 1fr; } }
+.swk { margin-bottom: 14px; }
+/* 電腦版大廳是 grid：「上一頁」不要被拉成整列寬；週次那行貼近今天那張卡 */
+.page-lobby .shell.main-enter > .lobby-back { justify-self: start; }
+.page-lobby .shell.main-enter > .wline { margin-bottom: 0; }
+.page-lobby .shell.main-enter > .wline + .tp { margin-top: 6px; }

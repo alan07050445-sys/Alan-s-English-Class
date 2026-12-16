@@ -3467,7 +3467,7 @@ function App() {
   // IMPORTANT: LoadingScreen must never change its tree position between renders.
   // If it does, React unmounts+remounts it and the CSS animations reset.
   // Solution: one Fragment, appContent slot first, LoadingScreen always last.
-  /* v792 今天做這個／v802 收進進度卡：只有今天所在的那一週才有；老師開上課模式（投影）時不出現個人份量 */
+  /* v792 今天做這個：只有今天所在的那一週才有；老師開上課模式（投影）時不出現個人份量 */
   const todayPlanProps = (!editMode && !isSummerLib && window.TodayPlan && viewOrder.length > 0 && weekIdx === bestWeekIdx(viewOrder, weeks) && !(classMode && isTeacher)) ? {
     week, weekId, allItems, categories: activeCategories, qmProg: qmProgress, weeks, weekOrder: viewOrder,
     range: weekRangeOf(week, weekId, new Date()), pacing, grade, user, isTeacher, progressItems: myProgressItems, cloudDaily: myDaily,
@@ -3479,6 +3479,7 @@ function App() {
       scrollPageToTop();
     },
   } : null;
+  const showToday = !!todayPlanProps && allItems.some(it => window.getQuizItems([it]).length > 0);   // 這週沒有能練的 → 照舊顯示總覽
 
   return (
     <React.Fragment>
@@ -3682,7 +3683,10 @@ function App() {
                 ><span aria-hidden="true">←</span>上一頁</button>
               )}
               {/* v234: 暑假進出改由門口頁引導（呼吸箭頭＋開學標註），大廳橫幅移除 */}
-              {!editMode && (isTeacher || viewOrder.length > 0) && (
+              {/* v803：有今天那張卡 → 總覽縮成一行；節慶那幾天保留原本的大張（裝飾都畫在上面） */}
+              {showToday && !/\bfest-/.test(document.documentElement.className) ? (
+                <window.WeekLine week={week} weekIdx={weekIdx} weekOrder={viewOrder} onPrevWeek={goPrevWeek} onNextWeek={goNextWeek}/>
+              ) : !editMode && (isTeacher || viewOrder.length > 0) && (
                 <window.WeekHero
                   week={week}
                   weekIdx={weekIdx}
@@ -3699,11 +3703,13 @@ function App() {
                   onOpenGrowth={() => setGrowthOpen(true)}
                 />
               )}
-              {/* v800 🏫 這週學校在上什麼：大廳最上面，照學校進度表列出外師／中師每一科，一點就到對應的練習 */}
+              {/* v803 ▶ 今天要練習什麼：大廳第一張卡，只回答「我現在要做什麼」；做完換成挑戰／複習／預習 */}
+              {showToday && <window.TodayPlan {...todayPlanProps}/>}
+              {/* v800 🏫 這週學校在上什麼：照學校進度表列出外師／中師每一科，一點就到對應的練習 */}
               {!editMode && !isSummerLib && paceWeek && window.SchoolWeekCard && viewOrder.length > 0 && (
                 <window.SchoolWeekCard pace={paceWeek} nextF={paceNextF} week={week} weekId={weekId}
                   categories={activeCategories} qmProg={qmProgress} weeks={weeks} weekOrder={viewOrder}
-                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)} today={todayPlanProps}
+                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)} underToday={showToday}
                   onOpen={(wid, cat, itemId) => {
                     const idx = viewOrder.indexOf(wid);
                     if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }   // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
@@ -3712,15 +3718,13 @@ function App() {
                   }}/>
               )}
               {/* v269: 還有未完成任務時，一個呼吸的金色箭頭輕輕指向任務清單（全做完就消失） */}
-              {!editMode && !isSummerLib && getNextTask(null) && (
+              {!editMode && !isSummerLib && !showToday && getNextTask(null) && (
                 <div className="wh-task-cue" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="26" height="26" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M5 9l7 7 7-7"/>
                   </svg>
                 </div>
               )}
-              {/* v792 ▶ 今天做這個：v802 起收進上面那張進度卡；只有沒匯入進度表的年級才用原本這張 */}
-              {todayPlanProps && !(paceWeek && window.SchoolWeekCard) && <window.TodayPlan {...todayPlanProps}/>}
               {!editMode && !isSummerLib && (isTeacher || (rpProg && rpProg.published)) && window.ReviewPathCard && (
                 <window.ReviewPathCard rp={rpProg} isTeacher={isTeacher} onOpen={() => setRpOpen(true)} onEdit={() => setRpEdit(true)}/>
               )}
