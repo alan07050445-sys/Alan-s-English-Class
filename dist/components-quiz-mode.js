@@ -9574,7 +9574,7 @@ function wgSay({
     var w = wgUniq(wait.filter(x => side && x.side === side).map(x => x.subj));
     if (w.length) lines.push(`${parts.length || !examTxt ? side + '的 ' : name + examTxt}${w.join('、')} 老師還在準備，好了就會出現在這裡。`);
     var p = others.find(o => side && o.side === side && o.pastNo && o.unit.next);
-    if (p) lines.push(`${side}的 ${p.subj} 在 Week ${p.pastNo}，放在最下面的「其他練習」。`);
+    if (p) lines.push(`${side}的 ${p.subj} 用 Week ${p.pastNo} 的練習，按「開始準備」就找得到。`);
   });
   return lines;
 }
