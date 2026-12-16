@@ -5146,3 +5146,5 @@ html.fest-xmas .swk { border-color: rgba(28,53,102,.18); box-shadow: 0 16px 36px
 .page-lobby .shell.main-enter > .wline + .tp { margin-top: 6px; }
 /* v805：後來重做過、沒有東西遺失——不是警告，用綠色 */
 .save-fail-bar.recover-ok, html.fest-xmas .save-fail-bar.recover-ok { background: #1F5A3C; color: #fff; }
+/* v806：修改沒存到、但後來又改過——要老師選，用深藍（不是警告） */
+.save-fail-bar.recover-ask, html.fest-xmas .save-fail-bar.recover-ask { background: #24406B; color: #fff; }

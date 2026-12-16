@@ -96,7 +96,7 @@ console.log('\n【5】存檔失敗不可以假裝成功');
 ok('⭐ 失敗會掛在畫面上（不是只跳一次 alert）', /save-fail-bar/.test(app) && /'剛剛那次變更' : `\$\{gName\} 的一次變更`\}沒有存進雲端/.test(app));
 ok('可以「再存一次」', /再存一次/.test(app) && /saveWeeksSafe\(saveFail\.weeks\)/.test(app));
 ok('⭐ 沒存到的單元先寫進 localStorage（重新整理也還在）', /localStorage\.setItem\(OUTBOX_KEY/.test(app));
-ok("成功之後只清掉真的寫進雲端的那幾筆（v751，詳見 t-v751；v805 另外認得重做過的）", /const rest = obxConfirm\(obxLoad\(\), g, w\);/.test(app) && /setSaveFail\(f => saveFailAfterOk\(f, g, w, settled\)\)/.test(app));
+ok("成功之後只清掉真的寫進雲端的那幾筆（v751，詳見 t-v751；v805 另外認得重做過的）", /const rest = obxConfirm\(obxLoad\(\), g, w\);/.test(app) && /setSaveFail\(f => saveFailAfterOk\(f, g, w, settled, editsLeft\)\)/.test(app));
 ok('CSS 有樣式', /\.save-fail-bar/.test(css));
 
 console.log(fail ? `\n❌ ${fail} failed, ${pass} passed` : `\n🎉 全部通過：${pass} passed, 0 failed`);

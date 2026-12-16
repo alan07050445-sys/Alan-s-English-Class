@@ -9,7 +9,7 @@ const ok = (m, c) => { if (c) { pass++; console.log('  ✅', m); } else { fail++
 const a = app.indexOf('const OUTBOX_KEY'), b = app.indexOf('/* 提示條上的名字');
 const mem = {};
 const ls = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
-const F = new Function('localStorage', app.slice(a, b) + '\nreturn { obxLoad, obxStore, obxUnits, obxTrack, obxConfirm, saveFailAfterOk, saveFailAfterBad, obxClassify };')(ls);
+const F = new Function('localStorage', app.slice(a, b) + '\nreturn { obxLoad, obxStore, obxUnits, obxTrack, obxConfirm, saveFailAfterOk, saveFailAfterBad, obxClassify, oeLoad, oeStore, oeHash, oeId, oeUnits, oeTrack, oeState, oeClassify, oeApply };')(ls);
 const wk = (ids, hw) => ({ w1: { items: { vocab: ids.map(id => ({ id, title: id })) }, homework: hw || {} } });
 
 console.log('\n【留底：一個單元一筆，雲端回覆成功才劃掉】');
@@ -88,6 +88,47 @@ console.log('\n【v805：看內容，不是只看編號】');
   const sf = { grade: 'g4', weeks: {}, ids: old.map(x => x.id), msg: 'x', stale: true };
   ok('重做成功後失敗提示收掉；沒重做的還掛著', F.saveFailAfterOk(sf, 'g4', cloud(redo), new Set(sf.ids)) === null
     && F.saveFailAfterOk(sf, 'g4', cloud([]), new Set(sf.ids.slice(1))).ids.length === 1);
+}
+
+console.log('\n【v806：舊單元的修改也要補得回來】');
+{
+  const J = x => JSON.parse(JSON.stringify(x));
+  const W = (q, hw, extra) => ({ w1: { items: { vocab: [{ id: 'u', title: 'U', q }] }, homework: hw ? { u: hw } : {} }, w2: { items: { vocab: [{ id: 'u', title: 'U', q: 'other week' }].concat(extra || []) }, homework: {} } });
+  const kinds = (l, w) => { const r = F.oeClassify(l, w); return [r.done.length, r.lost.length, r.clash.length].join(); };
+  const o = W('old'), e1 = W('new');
+  const l1 = F.oeTrack([], 'g4', o, e1, 1);
+  ok('⭐ 改了舊單元就記一筆；另一週同編號的不會混在一起', l1.length === 1 && l1[0].weekId === 'w1' && l1[0].item.q === 'new');
+  ok('沒改不記（欄位順序不同也不算改）', F.oeTrack([], 'g4', o, J(o), 1).length === 0
+    && F.oeHash({ a: 1, b: 2, c: undefined }) === F.oeHash({ b: 2, a: 1 }));
+  ok('⭐ 雲端還是舊的 → 沒存到', kinds(l1, o) === '0,1,0');
+  ok('雲端已經是新的 → 存好了', kinds(l1, e1) === '1,0,0');
+  ok('⭐ 雲端後來又改成別的 → 不直接蓋，要問', kinds(l1, W('third')) === '0,0,1');
+  const l2 = F.oeTrack(l1, 'g4', o, W('old', null, [{ id: 'n', title: 'N' }]), 2);
+  ok('⭐ 失敗退回舊版後，別的存檔成功，不會把修改當成存好', l2.length === 1 && l2[0].item.q === 'new' && kinds(l2, W('old')) === '0,1,0');
+  const l3 = F.oeTrack(l1, 'g4', e1, W('newer'), 2);
+  ok('還沒確認又接著改 → 同一筆，用最新的', l3.length === 1 && l3[0].item.q === 'newer' && kinds(l3, o) === '0,1,0');
+  ok('⭐ 前一次存到、後一次沒存到 → 算沒存到，不是後來又改過', kinds(l3, e1) === '0,1,0');
+  ok('同樣的修改重做一次不會變兩筆', F.oeTrack(l1, 'g4', o, e1, 3).length === 1);
+  ok('老師刪掉單元就劃掉；別的年級不動', F.oeTrack(l1, 'g4', e1, { w1: { items: { vocab: [] } }, w2: o.w2 }, 3).length === 0
+    && F.oeTrack(l1, 'g3', e1, { w1: { items: { vocab: [] } }, w2: o.w2 }, 3).length === 1);
+  const a1 = J(o); F.oeApply(a1, l1[0]);
+  ok('⭐ 補回：換成改過的內容，不會多一個，另一週不動', a1.w1.items.vocab.length === 1 && a1.w1.items.vocab[0].q === 'new' && a1.w2.items.vocab[0].q === 'other week');
+  const due = { dueDate: '2026-12-20' }, h1 = F.oeTrack([], 'g4', o, W('old', due), 1);
+  ok('只改作業期限也記', h1.length === 1 && kinds(h1, o) === '0,1,0');
+  const a2 = W('content changed later'); F.oeApply(a2, h1[0]);
+  ok('⭐ 只補有改的那一半：補期限不會蓋掉後來改的題目', kinds(h1, W('content changed later')) === '0,1,0' && a2.w1.items.vocab[0].q === 'content changed later' && a2.w1.homework.u.dueDate === '2026-12-20');
+  const a3 = W('old', due); F.oeApply(a3, F.oeTrack([], 'g4', W('old', due), o, 1)[0]);
+  ok('取消作業沒存到，補回＝取消', !a3.w1.homework.u);
+  ok('單元在雲端被刪掉 → 要問；補回會放回去；整週不在就不補', kinds(l1, { w1: { items: {} } }) === '0,0,1'
+    && (() => { const x = { w1: { items: {} } }; return F.oeApply(x, l1[0]) && x.w1.items.vocab[0].q === 'new'; })() && F.oeApply({}, l1[0]) === false);
+  ok('還沒進雲端的新單元不重複記', F.oeTrack([], 'g4', o, e1, 1, new Set(['u'])).length === 0);
+  ok('localStorage 讀寫', F.oeStore(l1) && F.oeLoad().length === 1 && F.oeStore([]) && F.oeLoad().length === 0);
+  const id = F.oeId(l1[0]);
+  const b1 = F.saveFailAfterBad(null, 'g4', e1, 'x', [], 1, [id]);
+  ok('第一次失敗可以整份重送', b1.stale === false && b1.edits.length === 1);
+  ok('⭐ 又失敗一次、那份沒帶到前面的修改 → 不給整份重送', F.saveFailAfterBad(b1, 'g4', W('old'), 'x', [], 2, []).stale === true);
+  ok('⭐ 別的存檔成功，修改還沒進去 → 提示繼續掛著；進去了才收', F.saveFailAfterOk(b1, 'g4', W('old'), null, new Set([id])).edits.length === 1
+    && F.saveFailAfterOk(b1, 'g4', W('new'), null, new Set()) === null);
 }
 
 console.log('\n【app.jsx 接線】');

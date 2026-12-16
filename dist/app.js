@@ -152,32 +152,195 @@ function obxClassify(entries, weeks) {
 }
 /* 某一次存檔成功之後，失敗提示要怎麼辦：別的年級的成功不算數；
    失敗的單元全都跟著這次進雲端了才收掉，不然就一直掛著（stale＝不能再整份重送，會蓋掉後來的改動）。 */
-function saveFailAfterOk(f, grade, sent, settled) {
-  // settled＝內容已經在這次存檔裡的舊編號（v805）
+/* ══ v806（Alan：「修改舊單元存檔失敗也要能補回」）══════════════════════════════
+   每一筆「改過的舊單元」存之前也記一筆，雲端確認有這個版本才劃掉。和新單元不同的地方：
+     · 以「週次＋分類＋編號」認單元——同一個單元會同時放在兩週；
+     · 題目內容和作業期限分開看，只補有改的那一半；
+     · 記住改之前的樣子（指紋）：雲端還是那個樣子＝真的沒存到（lost）；
+       雲端已經是這一版＝存好了（done）；兩個都不是＝後來又改過（clash），不可以直接蓋掉，要問老師。 */
+var OUTEDIT_KEY = 'alan-outedit.v1';
+function oeLoad() {
+  try {
+    var a = JSON.parse(localStorage.getItem(OUTEDIT_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(e => e && e.edit && e.grade && e.item && e.item.id && Array.isArray(e.bI) && Array.isArray(e.bH)) : [];
+  } catch (e) {
+    return [];
+  }
+}
+function oeStore(list) {
+  try {
+    if (list.length) localStorage.setItem(OUTEDIT_KEY, JSON.stringify(list.slice(-300)));else localStorage.removeItem(OUTEDIT_KEY);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+/* 內容指紋：欄位順序、undefined 不算差別（雲端來回一趟順序會變） */
+function oeHash(v) {
+  var norm = x => {
+    if (Array.isArray(x)) return x.map(y => y === undefined ? null : norm(y));
+    if (x && typeof x === 'object') {
+      var o = {};
+      Object.keys(x).sort().forEach(k => {
+        if (x[k] !== undefined) o[k] = norm(x[k]);
+      });
+      return o;
+    }
+    return x;
+  };
+  var str = JSON.stringify(norm(v === undefined ? null : v));
+  var a = 0xdeadbeef,
+    b = 0x41c6ce57;
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return str.length + '.' + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+function oeKey(e) {
+  return e.weekId + '|' + e.cat + '|' + e.item.id;
+}
+function oeId(e) {
+  return e.grade + '|' + oeKey(e) + '|' + oeHash(e.item) + '|' + oeHash(e.hw || null);
+}
+function oeUnits(weeks) {
+  var m = new Map();
+  Object.keys(weeks || {}).forEach(weekId => {
+    var wk = weeks[weekId] || {};
+    Object.keys(wk.items || {}).forEach(cat => (wk.items[cat] || []).forEach(item => {
+      if (item && item.id) {
+        var u = {
+          weekId,
+          cat,
+          item,
+          hw: (wk.homework || {})[item.id] || null
+        };
+        m.set(oeKey(u), u);
+      }
+    }));
+  });
+  return m;
+}
+/* skip＝還沒進雲端的新單元（那一本帳已經記著最新版本） */
+function oeTrack(list, grade, prev, next, now, skip) {
+  var a = oeUnits(prev),
+    b = oeUnits(next);
+  var out = list.filter(e => !(e.grade === grade && a.has(oeKey(e)) && !b.has(oeKey(e)))); // 老師自己刪掉的
+  b.forEach((u, key) => {
+    var old = a.get(key);
+    if (!old || skip && skip.has(u.item.id)) return;
+    if (JSON.stringify([old.item, old.hw]) === JSON.stringify([u.item, u.hw])) return;
+    var oI = oeHash(old.item),
+      oH = oeHash(old.hw),
+      nI = oeHash(u.item),
+      nH = oeHash(u.hw);
+    if (oI === nI && oH === nH) return;
+    var mine = out.filter(e => e.grade === grade && oeKey(e) === key);
+    if (mine.some(e => oeHash(e.item) === nI && oeHash(e.hw || null) === nH)) return; // 同樣的修改再做一次
+    var go = mine.find(e => oeHash(e.item) === oI && oeHash(e.hw || null) === oH);
+    if (go) {
+      // 上一次修改還沒確認，接著又改 → 同一筆更新，中間的版本也記著
+      var add = (l, h) => l.indexOf(h) >= 0 ? l : l.concat([h]);
+      out = out.map(e => e === go ? {
+        ...e,
+        ...u,
+        t: now,
+        bI: add(e.bI, oI),
+        bH: add(e.bH, oH)
+      } : e);
+    } else out.push({
+      edit: true,
+      grade,
+      t: now,
+      ...u,
+      bI: [oI],
+      bH: [oH]
+    });
+  });
+  return out;
+}
+/* 一筆修改和雲端比：每一半（內容 I／期限 H）各自是 done／lost／clash */
+function oeState(e, cloudUnit) {
+  if (!cloudUnit) return {
+    kind: 'clash',
+    I: 'clash',
+    H: 'clash'
+  };
+  var part = (v, bases, cv) => {
+    var h = oeHash(v === undefined ? null : v),
+      c = oeHash(cv === undefined ? null : cv);
+    if (c === h || bases.length === 1 && bases[0] === h) return 'done'; // 已經是這一版，或這一半根本沒改
+    return bases.indexOf(c) >= 0 ? 'lost' : 'clash';
+  };
+  var I = part(e.item, e.bI, cloudUnit.item),
+    H = part(e.hw || null, e.bH, cloudUnit.hw || null);
+  return {
+    I,
+    H,
+    kind: I === 'clash' || H === 'clash' ? 'clash' : I === 'lost' || H === 'lost' ? 'lost' : 'done'
+  };
+}
+function oeClassify(entries, weeks) {
+  var m = oeUnits(weeks),
+    out = {
+      done: [],
+      lost: [],
+      clash: []
+    };
+  entries.forEach(e => out[oeState(e, m.get(oeKey(e))).kind].push(e));
+  return out;
+}
+/* 把修改放回 w（直接改 w）。只動有改的那一半；單元已經不在就放回那一週。回傳有沒有放進去 */
+function oeApply(w, e) {
+  var wk = w[e.weekId];
+  if (!wk) return false;
+  wk.items = wk.items || {};
+  var cur = oeUnits(w).get(oeKey(e)),
+    st = oeState(e, cur);
+  if (!cur) wk.items[e.cat] = (wk.items[e.cat] || []).concat([e.item]);else if (st.I !== 'done') wk.items[e.cat] = wk.items[e.cat].map(x => x && x.id === e.item.id ? e.item : x);
+  if (st.H !== 'done') {
+    wk.homework = {
+      ...(wk.homework || {})
+    };
+    if (e.hw) wk.homework[e.item.id] = e.hw;else delete wk.homework[e.item.id];
+  }
+  return true;
+}
+function saveFailAfterOk(f, grade, sent, settled, editsLeft) {
+  // settled＝內容已經在這次存檔裡的舊編號（v805）；editsLeft＝還沒存到的修改（v806）
   if (!f || f.grade !== grade) return f;
   if (f.weeks === sent) return null;
   var b = obxUnits(sent);
   var left = f.ids.filter(id => !b.has(id) && !(settled && settled.has(id)));
-  if (f.ids.length && !left.length) return null;
+  var eds = (f.edits || []).filter(id => !editsLeft || editsLeft.has(id));
+  if ((f.ids.length || (f.edits || []).length) && !left.length && !eds.length) return null;
   return {
     ...f,
     ids: left,
+    edits: eds,
     stale: true
   };
 }
 /* v752：又失敗一次。前一次失敗之後才送出的這一份，裡面沒有前一次的改動（雲端拒絕後畫面已經退回）——
    整份重送只救得回後面這次，提示卻會收掉。所以這種情況不給「再存一次」，改用「補回」。 */
-function saveFailAfterBad(f, grade, sent, msg, ids, at) {
+function saveFailAfterBad(f, grade, sent, msg, ids, at, edits) {
   var old = f && f.grade === grade ? f : null;
   var all = Array.from(new Set((old ? old.ids : []).concat(ids || [])));
   var b = obxUnits(sent);
+  var eds = Array.from(new Set((old && old.edits || []).concat(edits || [])));
+  var has = eds.length ? new Set(Array.from(oeUnits(sent).values()).map(u => oeId({
+    ...u,
+    grade
+  }))) : null;
   return {
     grade,
     msg,
     at,
     weeks: sent,
     ids: all,
-    stale: !!(old && old.stale) || all.some(id => !b.has(id))
+    edits: eds,
+    stale: !!(old && old.stale) || all.some(id => !b.has(id)) || eds.some(id => !has.has(id))
   };
 }
 /* 視窗裡出好、還沒按建立的題目（components-editor.jsx 的 useGenKeep 寫的） */
@@ -191,6 +354,10 @@ var GEN_KIND_ZH = {
   examdraft: '跟 AI 出大考考卷',
   ask: '小助手'
 };
+/* 找回提示還有沒有東西要講 */
+function recoverLeft(x) {
+  return x && ['missing', 'remade', 'edits', 'clash', 'drafts', 'gen'].some(k => x[k].length) ? x : null;
+}
 /* 提示條上的名字：同一組常常好幾個單元同名，只列一次 */
 function obxNames(entries) {
   var a = Array.from(new Set(entries.map(e => e.item.title || e.item.id)));
@@ -1412,9 +1579,9 @@ function App() {
      ——他以為存好了，重新整理才發現沒有。現在改成「失敗就一直掛在畫面上，可以再試一次」。
      v751：失敗的單元一筆一筆留在 outbox，提示不會被別的成功存檔收掉。 */
   var [saveFail, setSaveFail] = useAppState(null); // { grade, msg, at, weeks, ids, stale }
-  var markSaveFail = (g, w, e, ids) => {
+  var markSaveFail = (g, w, e, ids, edits) => {
     var msg = e && e.message || String(e || '存檔失敗');
-    setSaveFail(f => saveFailAfterBad(f, g, w, msg, ids, Date.now()));
+    setSaveFail(f => saveFailAfterBad(f, g, w, msg, ids, Date.now(), edits));
   };
   /* 🔴 v486（Alan 截到聯絡簿整排都是 qs1791348746400sp 這種亂碼）：
      那些是「幽靈作業」——單元早就刪了，week.homework 裡那一筆 id 還留著。
@@ -1500,13 +1667,22 @@ function App() {
       /* v638：沒有 onOk 的呼叫端（AI 一鍵生成、匯入、批次整理…）不會處理 false，
          內容已經先顯示在畫面上卻沒進雲端 → 先把新單元留底在這台裝置，重新整理後會跳「補回」黃條（只加不刪）。 */
       if (!onOk) {
-        setKeepFailed(!obxStore(obxTrack(obxLoad(), g, prev, w, Date.now()).list));
+        var kept = obxTrack(obxLoad(), g, prev, w, Date.now());
+        var a = obxStore(kept.list),
+          b = oeStore(oeTrack(oeLoad(), g, prev, w, Date.now(), new Set(kept.ids)));
+        setKeepFailed(!a || !b);
       }
       return false;
     }
     pruneGhostHomework(w); // v486：存進去的永遠不帶幽靈作業
     var tracked = obxTrack(obxLoad(), g, prev, w, Date.now());
-    setKeepFailed(!obxStore(tracked.list));
+    /* v806：改過的舊單元也記；這次送出去的就是這些版本 */
+    var oeList = oeTrack(oeLoad(), g, prev, w, Date.now(), new Set(tracked.ids));
+    var kept1 = obxStore(tracked.list),
+      kept2 = oeStore(oeList);
+    setKeepFailed(!kept1 || !kept2);
+    var sentUnits = oeUnits(w);
+    var editIds = oeList.filter(e => e.grade === g && sentUnits.has(oeKey(e)) && oeState(e, sentUnits.get(oeKey(e))).kind === 'done').map(oeId);
     /* 失敗提示還掛著時又做了別的事 → 那一份舊的不能再整份重送 */
     setSaveFail(f => f && f.grade === g && f.weeks !== w ? {
       ...f,
@@ -1514,7 +1690,8 @@ function App() {
     } : f);
     var job = {
       grade: g,
-      ids: tracked.ids
+      ids: tracked.ids,
+      edits: editIds
     };
     savingIdsRef.current.add(job);
     savePendingRef.current++;
@@ -1532,19 +1709,26 @@ function App() {
       var same = new Set(k.same.map(e => e.item.id));
       obxStore(rest.filter(e => !(e.grade === g && same.has(e.item.id))));
       var settled = new Set(k.same.concat(k.remade).map(e => e.item.id));
-      setSaveFail(f => saveFailAfterOk(f, g, w, settled));
+      /* v806：雲端已經是這一版的修改劃掉；「後來又改過」的留著，下次打開問一次 */
+      var ek = oeClassify(oeLoad().filter(e => e.grade === g), w);
+      var eDone = new Set(ek.done.map(oeId));
+      if (eDone.size) oeStore(oeLoad().filter(e => !eDone.has(oeId(e))));
+      var editsLeft = new Set(ek.lost.map(oeId));
+      setSaveFail(f => saveFailAfterOk(f, g, w, settled, editsLeft));
       /* 「上次有內容沒存進雲端」還開著時把它重做好了 → 當場更新，不用等重新整理 */
       setRecoverInfo(x => {
-        if (!x || x.grade !== g || !x.missing.length) return x;
+        if (!x || x.grade !== g) return x;
         var inCloud = obxUnits(w);
         var c = obxClassify(x.missing.filter(e => !inCloud.has(e.item.id)), w);
-        if (c.lost.length === x.missing.length) return x;
-        var next = {
+        var ec = oeClassify(x.edits.concat(x.clash), w);
+        if (c.lost.length === x.missing.length && ec.lost.length === x.edits.length && ec.clash.length === x.clash.length) return x;
+        return recoverLeft({
           ...x,
           missing: c.lost,
-          remade: x.remade.concat(c.remade)
-        };
-        return next.missing.length || next.remade.length || next.drafts.length || next.gen.length ? next : null;
+          remade: x.remade.concat(c.remade),
+          edits: ec.lost,
+          clash: ec.clash
+        });
       });
       setSavedAt(Date.now());
       if (onOk) {
@@ -1555,7 +1739,7 @@ function App() {
     };
     var bad = e => {
       settle();
-      markSaveFail(g, w, e, tracked.ids);
+      markSaveFail(g, w, e, tracked.ids, editIds);
     };
     try {
       var p = window.saveWeeks(w);
@@ -1595,14 +1779,20 @@ function App() {
     var have = obxUnits(w);
     var made = [];
     var added = 0,
-      gone = 0;
-    entries.forEach(({
-      weekId: wid,
-      cat,
-      item,
-      hw,
-      week
-    }) => {
+      gone = 0,
+      fixed = 0;
+    entries.forEach(entry => {
+      var {
+        weekId: wid,
+        cat,
+        item,
+        hw,
+        week
+      } = entry;
+      if (entry.edit) {
+        if (oeApply(w, entry)) fixed++;else gone++;
+        return;
+      } // v806：舊單元的修改
       if (have.has(item.id)) return;
       if (!w[wid]) {
         if (!week) {
@@ -1625,7 +1815,7 @@ function App() {
       }
       added++;
     });
-    if (added) {
+    if (added || fixed) {
       if (!saveWeeksSafe(w)) return null;
       setWeeks(w);
       if (made.length) {
@@ -1641,6 +1831,7 @@ function App() {
     }
     return {
       added,
+      fixed,
       gone,
       made: made.length
     };
@@ -1675,7 +1866,7 @@ function App() {
        c. 出題視窗裡出好、還沒按建立的內容。
      只列出來、讓老師按了才補——補的時候「只加不刪」，不會蓋掉雲端現在的內容。
      ⚠ v751：一定要等「這個年級」的雲端資料（cloudFor）——換年級的那一瞬間 weeks 還是上一個年級的。 */
-  var [recoverInfo, setRecoverInfo] = useAppState(null); // { grade, missing:[outbox 筆], remade:[outbox 筆], drafts:[{weekId,form,t}], gen:[] }
+  var [recoverInfo, setRecoverInfo] = useAppState(null); // { grade, missing:[outbox 筆], remade:[outbox 筆], edits:[修改沒存到], clash:[修改沒存到、雲端後來又改過], drafts:[{weekId,form,t}], gen:[] }
   var recoverCheckedRef = useAppRef('');
   useAppEffect(() => {
     if (!cloudSeen || !grade || !isTeacher || cloudFor !== grade) return;
@@ -1711,44 +1902,84 @@ function App() {
     obxStore(list);
     var missing = kinds.lost,
       remade = kinds.remade;
+    /* v806：舊單元的修改 */
+    var sending = new Set();
+    savingIdsRef.current.forEach(j => {
+      if (j.grade === grade) (j.edits || []).forEach(id => sending.add(id));
+    });
+    var ek = oeClassify(oeLoad().filter(e => e.grade === grade && !sending.has(oeId(e))), weeks);
+    if (ek.done.length) {
+      var d = new Set(ek.done.map(oeId));
+      oeStore(oeLoad().filter(e => !d.has(oeId(e))));
+    }
     var drafts = (window.edDraftAll ? window.edDraftAll() : []).filter(d => weeks[d.weekId] && !cloud.has(d.form.id)).filter(d => !missing.some(m => m.item.id === d.form.id));
     var gen = genKeptFor(grade);
-    setRecoverInfo(missing.length || remade.length || drafts.length || gen.length ? {
+    setRecoverInfo(recoverLeft({
       grade,
       missing,
       remade,
+      edits: ek.lost,
+      clash: ek.clash,
       drafts,
       gen
-    } : null);
+    }));
   }, [cloudSeen, cloudFor, grade, isTeacher]);
   var restoreMissing = () => {
-    if (!recoverInfo || !recoverInfo.missing.length) return;
-    var r = restoreUnits(recoverInfo.missing);
+    var all = recoverInfo ? recoverInfo.missing.concat(recoverInfo.edits) : [];
+    if (!all.length) return;
+    var r = restoreUnits(all);
     if (!r) return;
-    setRecoverInfo(x => x && (x.remade.length || x.drafts.length || x.gen.length) ? {
+    setRecoverInfo(x => recoverLeft(x && {
       ...x,
-      missing: []
-    } : null);
-    showToast(`補回 ${r.added} 個沒存到的單元${r.made ? `（連同 ${r.made} 個週次）` : ''}${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
+      missing: [],
+      edits: []
+    }));
+    showToast(`補回${r.added ? ` ${r.added} 個沒存到的單元` : ''}${r.added && r.fixed ? '、' : ''}${r.fixed ? ` ${r.fixed} 個單元的修改` : ''}${r.made ? `（連同 ${r.made} 個週次）` : ''}${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了，沒有補` : ''}`);
+  };
+  /* v806：沒存到的修改 vs 雲端後來又改過的版本——老師決定用哪一個 */
+  var dropEdits = list => {
+    var ids = new Set(list.map(oeId));
+    oeStore(oeLoad().filter(e => !ids.has(oeId(e))));
+  };
+  var clashKeep = () => {
+    dropEdits(recoverInfo.clash);
+    setRecoverInfo(x => recoverLeft(x && {
+      ...x,
+      clash: []
+    }));
+  };
+  var clashUse = () => {
+    var list = recoverInfo.clash;
+    if (!window.confirm(`確定要把這 ${list.length} 個單元換成「沒存到的那一版」嗎？\n雲端現在的內容會被蓋掉。`)) return;
+    var r = restoreUnits(list);
+    if (!r) return;
+    setRecoverInfo(x => recoverLeft(x && {
+      ...x,
+      clash: []
+    }));
+    showToast(`換回 ${r.fixed} 個單元的修改${r.gone ? `；另外 ${r.gone} 個原本那一週已經不在了` : ''}`);
   };
   /* v805：「後來重做過」的那幾個——知道了就劃掉，不再出現 */
   var dropRemade = () => {
     var ids = new Set((recoverInfo && recoverInfo.remade || []).map(m => m.item.id));
     obxStore(obxLoad().filter(e => !(e.grade === recoverInfo.grade && ids.has(e.item.id))));
-    setRecoverInfo(x => x && (x.missing.length || x.drafts.length || x.gen.length) ? {
+    setRecoverInfo(x => recoverLeft(x && {
       ...x,
       remade: []
-    } : null);
+    }));
   };
   var dropMissing = () => {
-    if (!recoverInfo || !recoverInfo.missing.length) return;
-    if (!window.confirm(`確定不要這 ${recoverInfo.missing.length} 個留底的單元嗎？刪掉就找不回來了。`)) return;
+    var n = recoverInfo ? recoverInfo.missing.length + recoverInfo.edits.length : 0;
+    if (!n) return;
+    if (!window.confirm(`確定不要這 ${n} 個留底的單元嗎？刪掉就找不回來了。`)) return;
     var ids = new Set(recoverInfo.missing.map(m => m.item.id));
     obxStore(obxLoad().filter(e => !(e.grade === recoverInfo.grade && ids.has(e.item.id))));
-    setRecoverInfo(x => x && (x.remade.length || x.drafts.length || x.gen.length) ? {
+    dropEdits(recoverInfo.edits);
+    setRecoverInfo(x => recoverLeft(x && {
       ...x,
-      missing: []
-    } : null);
+      missing: [],
+      edits: []
+    }));
   };
   var mySummerPlan = user && user.email && (summerMeta.students || {})[user.email.toLowerCase()] || null;
   var hasSummerPlan = !!(mySummerPlan && Object.values(mySummerPlan.weeks || {}).some(a => a && a.length));
@@ -5890,7 +6121,18 @@ function App() {
     /* 出題內容接回來、建立或丟掉之後就從提示裡拿掉 */
     var still = new Set(genKeptFor(grade).map(e => e.id));
     var gen = recoverInfo.gen.filter(e => still.has(e.id));
-    if (!recoverInfo.missing.length && !recoverInfo.drafts.length && !gen.length) {
+    var lostN = recoverInfo.missing.length + recoverInfo.edits.length;
+    if (!lostN && !recoverInfo.drafts.length && !gen.length) {
+      /* v806：修改沒存到，但雲端後來又改過——不能直接蓋，讓老師選 */
+      if (recoverInfo.clash.length) return /*#__PURE__*/React.createElement("div", {
+        className: "save-fail-bar recover-bar recover-ask",
+        role: "status"
+      }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u6709 ", recoverInfo.clash.length, " \u500B\u55AE\u5143\u7684\u4FEE\u6539\u4E0A\u6B21\u6C92\u5B58\u5230\uFF0C\u4F46\u5F8C\u4F86\u53C8\u6539\u904E"), "\uFF08", obxNames(recoverInfo.clash), "\uFF09\u3002\u5982\u679C\u73FE\u5728\u7684\u5167\u5BB9\u662F\u5C0D\u7684\uFF0C\u5C31\u7528\u73FE\u5728\u7684\u3002"), /*#__PURE__*/React.createElement("button", {
+        onClick: clashKeep
+      }, "\u7528\u73FE\u5728\u7684"), /*#__PURE__*/React.createElement("button", {
+        className: "ghost",
+        onClick: clashUse
+      }, "\u63DB\u56DE\u6C92\u5B58\u5230\u7684\u90A3\u4E00\u7248"));
       if (!recoverInfo.remade.length) return null;
       return /*#__PURE__*/React.createElement("div", {
         className: "save-fail-bar recover-bar recover-ok",
@@ -5901,12 +6143,12 @@ function App() {
     }
     return /*#__PURE__*/React.createElement("div", {
       className: "save-fail-bar recover-bar"
-    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u4E0A\u6B21\u6709\u5167\u5BB9\u6C92\u5B58\u9032\u96F2\u7AEF"), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\uFF1A\u627E\u5230 ", recoverInfo.missing.length, " \u500B\u55AE\u5143\uFF08", obxNames(recoverInfo.missing), "\uFF09\u3002"), recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \u7DE8\u8F2F\u5230\u4E00\u534A\u7684\u8349\u7A3F\uFF1A", recoverInfo.drafts.slice(0, 3).map(d => `${d.form.title || '(沒標題)'}（${(weeks[d.weekId] || {}).label || d.weekId}）`).join('、'), "\u3002\u5230\u90A3\u4E00\u9031\u6309\u300C\u65B0\u589E\u300D\u9078\u540C\u4E00\u7A2E\u984C\u578B\uFF0C\u5C31\u6703\u554F\u4F60\u8981\u4E0D\u8981\u63A5\u56DE\u4F86\u3002"), gen.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \u51FA\u597D\u9084\u6C92\u5EFA\u7ACB\u7684\u984C\u76EE\uFF1A", gen.slice(0, 3).map(e => `${e.title || '(沒取名)'}（打開「${GEN_KIND_ZH[e.kind] || e.kind}」接回來）`).join('、'), "\u3002")), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u4E0A\u6B21\u6709\u5167\u5BB9\u6C92\u5B58\u9032\u96F2\u7AEF"), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\uFF1A\u627E\u5230 ", recoverInfo.missing.length, " \u500B\u55AE\u5143\uFF08", obxNames(recoverInfo.missing), "\uFF09\u3002"), recoverInfo.edits.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, recoverInfo.missing.length ? '還有 ' : '：找到 ', recoverInfo.edits.length, " \u500B\u820A\u55AE\u5143\u7684\u4FEE\u6539\uFF08", obxNames(recoverInfo.edits), "\uFF09\u3002"), recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \u7DE8\u8F2F\u5230\u4E00\u534A\u7684\u8349\u7A3F\uFF1A", recoverInfo.drafts.slice(0, 3).map(d => `${d.form.title || '(沒標題)'}（${(weeks[d.weekId] || {}).label || d.weekId}）`).join('、'), "\u3002\u5230\u90A3\u4E00\u9031\u6309\u300C\u65B0\u589E\u300D\u9078\u540C\u4E00\u7A2E\u984C\u578B\uFF0C\u5C31\u6703\u554F\u4F60\u8981\u4E0D\u8981\u63A5\u56DE\u4F86\u3002"), gen.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, " \u51FA\u597D\u9084\u6C92\u5EFA\u7ACB\u7684\u984C\u76EE\uFF1A", gen.slice(0, 3).map(e => `${e.title || '(沒取名)'}（打開「${GEN_KIND_ZH[e.kind] || e.kind}」接回來）`).join('、'), "\u3002")), lostN > 0 && /*#__PURE__*/React.createElement("button", {
       onClick: restoreMissing
-    }, "\u88DC\u56DE ", recoverInfo.missing.length, " \u500B\u55AE\u5143"), recoverInfo.missing.length > 0 && /*#__PURE__*/React.createElement("button", {
+    }, "\u88DC\u56DE ", lostN, " \u500B\u55AE\u5143"), lostN > 0 && /*#__PURE__*/React.createElement("button", {
       className: "ghost",
       onClick: dropMissing
-    }, "\u4E0D\u8981\u4E86"), recoverInfo.missing.length === 0 && recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement("button", {
+    }, "\u4E0D\u8981\u4E86"), lostN === 0 && recoverInfo.drafts.length > 0 && /*#__PURE__*/React.createElement("button", {
       onClick: () => goWeekId(recoverInfo.drafts[0].weekId)
     }, "\u53BB\u90A3\u4E00\u9031"), /*#__PURE__*/React.createElement("button", {
       className: "ghost",
@@ -5914,7 +6156,7 @@ function App() {
     }, "\u5148\u95DC\u6389"));
   })(), saveFail && (() => {
     var here = saveFail.grade === grade;
-    var held = obxLoad().filter(e => e.grade === saveFail.grade && saveFail.ids.indexOf(e.item.id) >= 0);
+    var held = obxLoad().filter(e => e.grade === saveFail.grade && saveFail.ids.indexOf(e.item.id) >= 0).concat(oeLoad().filter(e => (saveFail.edits || []).indexOf(oeId(e)) >= 0)); // v806：舊單元的修改也算
     var gName = String(saveFail.grade || '').toUpperCase();
     return /*#__PURE__*/React.createElement("div", {
       className: "save-fail-bar"
@@ -5927,7 +6169,7 @@ function App() {
         var r = restoreUnits(held);
         if (r) {
           setSaveFail(null);
-          showToast(`補回 ${r.added} 個單元`);
+          showToast(`補回 ${r.added + r.fixed} 個單元`);
         }
       }
     }, "\u88DC\u56DE ", held.length, " \u500B\u55AE\u5143"), /*#__PURE__*/React.createElement("button", {
@@ -5937,7 +6179,7 @@ function App() {
   })(), isTeacher && !saveFail && (pendingN > 0 || savedAt > 0) && /*#__PURE__*/React.createElement("div", {
     className: 'sync-chip' + (pendingN > 0 ? syncSlow ? ' slow' : '' : ' ok'),
     role: "status"
-  }, pendingN === 0 ? '✓ 已存進雲端' : !syncSlow ? '⏳ 存進雲端中…' : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u9084\u6C92\u5B58\u9032\u96F2\u7AEF"), "\uFF1A", typeof navigator !== 'undefined' && navigator.onLine === false ? '現在沒有網路。' : '雲端一直沒回應。', "\u5148\u4E0D\u8981\u95DC\u6389\u6216\u91CD\u65B0\u6574\u7406\u9019\u500B\u9801\u9762\u3002", keepFailed ? '（這台瀏覽器空間不夠，沒辦法留底）' : '（新建的單元有留底在這台裝置）')), mistakesOpen && user && /*#__PURE__*/React.createElement(window.MistakesPanel, {
+  }, pendingN === 0 ? '✓ 已存進雲端' : !syncSlow ? '⏳ 存進雲端中…' : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "\u26A0 \u9084\u6C92\u5B58\u9032\u96F2\u7AEF"), "\uFF1A", typeof navigator !== 'undefined' && navigator.onLine === false ? '現在沒有網路。' : '雲端一直沒回應。', "\u5148\u4E0D\u8981\u95DC\u6389\u6216\u91CD\u65B0\u6574\u7406\u9019\u500B\u9801\u9762\u3002", keepFailed ? '（這台瀏覽器空間不夠，沒辦法留底）' : '（新建和修改的單元都有留底在這台裝置）')), mistakesOpen && user && /*#__PURE__*/React.createElement(window.MistakesPanel, {
     user: user,
     progressItems: myProgressItems,
     weeks: weeks,
