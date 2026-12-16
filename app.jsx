@@ -1772,6 +1772,7 @@ function App() {
   };
 
   const [slideDir, setSlideDir] = useAppState(null); // 'left' | 'right'
+  const [flowPage, setFlowPage] = useAppState(null);   // v809 學生四頁：現在在哪一頁（練習時大廳會卸載，所以放這裡）
   const [mainKey,  setMainKey]  = useAppState(0);    // increments on back-to-main
 
   useAppEffect(() => {
@@ -3678,7 +3679,88 @@ function App() {
       scrollPageToTop();
     },
   } : null;
+  /* v809（Alan 同意）：一般年級的大廳只留「這週進度」——「本週作業」「六大分類」學生端拿掉（老師按編輯才有）。
+     暑假、文法專區沒有學校進度表，照舊用那兩塊。 */
+  const slimLobby = !isSummer && grade !== (window.GRAMMAR_TRACK || 'gr') && !!window.GuideFlow;
+  /* 單元做完 → 路線上的下一個（補做前幾週的不接） */
+  const guideNext = (slimLobby && !editMode && returnWeekRef.current == null) ? (itemId) => {
+    if (!window.wgFin(window.wgPlan({ pace: paceWeek, week, weekId, categories: activeCategories, qmProg: qmProgress, weeks, weekOrder: viewOrder }), itemId)) return null;
+    return { label: '完成，下一頁 →', go: () => { setFlowPage({ p: 'fin', wk: weekId, id: itemId }); setCatView(null); setMainKey(k => k + 1); scrollPageToTop(); } };
+  } : null;
+  const openUnit = (wid, cat, itemId, direct) => {
+    const idx = viewOrder.indexOf(wid);
+    if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }   // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
+    setCatView(direct ? { ...cat, itemId } : { ...cat, unitOf: itemId });   // v807：進那個單元的獨立區（不是直接開第一題）
+    scrollPageToTop();
+  };
+  const leaveLobby = () => runWave(() => {
+    setCatView(null);
+    setOpenCat(null);
+    setEntered(false);
+    try { sessionStorage.removeItem('alan-entered'); } catch(e) {}
+    scrollPageToTop();
+  });
   const showToday = !!todayPlanProps && allItems.some(it => window.getQuizItems([it]).length > 0);   // 這週沒有能練的 → 照舊顯示總覽
+  /* 大廳的零件：一般年級放進 GuideFlow 的各頁，暑假／文法專區照舊直接排在頁面上 */
+  const reviewEl = !editMode && !isSummerLib && viewOrder.length > 0 && (isTeacher || (rpProg && rpProg.published)) && window.ReviewPathCard && (
+                <window.ReviewPathCard rp={rpProg} isTeacher={isTeacher} onOpen={() => setRpOpen(true)} onEdit={() => setRpEdit(true)}/>
+              );
+  const growthEl = !editMode && viewOrder.length > 0 && (
+                <div className="growth-summary-row">
+                  {/* v499（Alan：「然後家長也可以同步看到」）：家長在家用的就是孩子的帳號 */}
+                  {!editMode && user && window.TeacherLog && <window.TeacherLog email={String(user.email || '').toLowerCase()}/>}
+                  <window.GrowthInlineCard
+                    weeks={weeks}
+                    weekOrder={viewOrder}
+                    qmProg={qmProgress}
+                    categories={activeCategories}
+                    isSummer={isSummer}
+                    onOpen={() => setGrowthOpen(true)}
+                  />
+                  <window.WeekSummaryTiles
+                    done={totalDone}
+                    total={totalItems}
+                    avg={weekAvgScore}
+                    streak={localStreak.count || (user && userProfile.streak ? userProfile.streak.count : 0)}
+                  />
+                </div>
+              );
+  const lobbyTasks = () => {
+                const tasksEl = (
+                <window.TodayTasks
+                    slim={slimLobby}   /* v809：只留「還有 N 項沒補做」那一行＋全部做完的慶祝 */
+                    syncing={!cloudSeen}
+                    week={week}
+                    allItems={allItems}
+                    qmProg={qmProgress}
+                    weekId={weekId}
+                    planRange={null}   /* v807：不標「今天」了（Alan：不需要今天要練這個） */
+                    categories={activeCategories}
+                    onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
+                    /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */
+                    weeks={weeks}
+                    weekOrder={viewOrder}
+                    onOpenPastTask={(wid, cat, itemId) => {
+                      const idx = viewOrder.indexOf(wid);
+                      if (idx >= 0 && idx !== weekIdx) {
+                        returnWeekRef.current = weekIdx;   // 記住原本這一週，補完就回來
+                        setWeekIdx(idx);
+                      }
+                      setCatView({ ...cat, itemId });
+                      scrollPageToTop();
+                    }}
+                  />
+                );
+                /* v776 每日練習：有開的人，大廳最上面是「開始今天的練習」，原本的任務清單收在它下面（沒開／還沒載入就是原樣） */
+                /* v785：老師開上課模式時，「今天的練習」預覽卡和 🧪 重置按鈕也收起來（只剩原本的任務清單） */
+                return (dailyOn && dailyReady && window.DailyLobby && !(classMode && isTeacher)) ? (<>
+                  {slimLobby && tasksEl}
+                  <window.DailyLobby user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={viewOrder} weekId={weekId} grade={grade}
+                    qmProg={qmProgress} progressItems={myProgressItems} cloudDaily={myDaily} checkin={myCheckin} ready={cloudSeen} lockActive={dailyLock}>
+                    {slimLobby ? null : tasksEl}
+                  </window.DailyLobby>
+                </>) : tasksEl;
+  };
 
   return (
     <React.Fragment>
@@ -3793,7 +3875,8 @@ function App() {
           <div key={weekId} className={slideDir ? `week-slide-${slideDir}` : ''}>
           {catView ? (
             <window.QuizModeCategoryView
-              key={`${catView.id}-${weekId}`}   /* v360: 換週次時重新掛載，才會吃到新那一週的單元 */
+              guideNext={guideNext} backLabel={slimLobby ? '上一頁' : ''}
+              key={`${catView.id}-${weekId}-${catView.unitOf || ''}`}   /* v360: 換週次時重新掛載，才會吃到新那一週的單元 */
               cat={catView}
               initialItemId={catView.itemId || null}
               openUnitOf={catView.unitOf || null}
@@ -3870,21 +3953,15 @@ function App() {
           ) : (
             <div key={mainKey} className="shell main-enter">
               {/* v254: 明確的「上一頁」——小朋友不用知道要點 logo 才能回門口 */}
-              {!editMode && (
+              {!editMode && !(slimLobby && viewOrder.length > 0) && (
                 <button
                   className="lobby-back"
-                  onClick={() => runWave(() => {
-                    setCatView(null);
-                    setOpenCat(null);
-                    setEntered(false);
-                    try { sessionStorage.removeItem('alan-entered'); } catch(e) {}
-                    scrollPageToTop();
-                  })}
+                  onClick={leaveLobby}
                 ><span aria-hidden="true">←</span>上一頁</button>
               )}
               {/* v234: 暑假進出改由門口頁引導（呼吸箭頭＋開學標註），大廳橫幅移除 */}
               {/* v807：這週進度那張卡自己寫了週次與日期 → 不再多一行總覽；節慶那幾天保留原本的大張（裝飾都畫在上面） */}
-              {!(showToday && !/\bfest-/.test(document.documentElement.className)) && !editMode && (isTeacher || viewOrder.length > 0) && (
+              {!slimLobby && !(showToday && !/\bfest-/.test(document.documentElement.className)) && !editMode && (isTeacher || viewOrder.length > 0) && (
                 <window.WeekHero
                   week={week}
                   weekIdx={weekIdx}
@@ -3902,30 +3979,22 @@ function App() {
                 />
               )}
               {/* v800 🏫 這週學校在上什麼：照學校進度表列出外師／中師每一科，一點就到對應的練習 */}
-              {!editMode && !isSummerLib && window.SchoolWeekCard && viewOrder.length > 0 && (
+              {!editMode && !slimLobby && !isSummerLib && window.SchoolWeekCard && viewOrder.length > 0 && (
                 <window.SchoolWeekCard pace={paceWeek} nextF={paceNextF} week={week} weekId={weekId}
                   categories={activeCategories} qmProg={qmProgress} weeks={weeks} weekOrder={viewOrder}
-                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)}
-                  onOpen={(wid, cat, itemId) => {
-                    const idx = viewOrder.indexOf(wid);
-                    if (idx >= 0 && idx !== weekIdx) { returnWeekRef.current = weekIdx; setWeekIdx(idx); }   // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
-                    setCatView({ ...cat, unitOf: itemId });   // v807：進那個單元的獨立區（不是直接開第一題）
-                    scrollPageToTop();
-                  }}/>
+                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)} onOpen={openUnit}/>
               )}
               {/* v807：這週的作業全做完 → 挑戰／複習／預習；還沒做完只有一行進度 */}
-              {showToday && <window.TodayPlan {...todayPlanProps}/>}
+              {showToday && !slimLobby && <window.TodayPlan {...todayPlanProps}/>}
               {/* v269: 還有未完成任務時，一個呼吸的金色箭頭輕輕指向任務清單（全做完就消失） */}
-              {!editMode && !isSummerLib && !showToday && getNextTask(null) && (
+              {!editMode && !slimLobby && !isSummerLib && !showToday && getNextTask(null) && (
                 <div className="wh-task-cue" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="26" height="26" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M5 9l7 7 7-7"/>
                   </svg>
                 </div>
               )}
-              {!editMode && !isSummerLib && (isTeacher || (rpProg && rpProg.published)) && window.ReviewPathCard && (
-                <window.ReviewPathCard rp={rpProg} isTeacher={isTeacher} onOpen={() => setRpOpen(true)} onEdit={() => setRpEdit(true)}/>
-              )}
+              {!slimLobby && reviewEl}
               {editMode ? (
                 <window.WeeklyContactBook
                   week={week}
@@ -3946,40 +4015,7 @@ function App() {
               ) : isSummerLib ? (
                 /* v317 (#6): Alan 要求移除「📌 題庫模式」說明卡（不必要）。 */
                 null
-              ) : (!isTeacher && viewOrder.length === 0) ? null : (() => {
-                const tasksEl = (
-                <window.TodayTasks
-                    syncing={!cloudSeen}
-                    week={week}
-                    allItems={allItems}
-                    qmProg={qmProgress}
-                    weekId={weekId}
-                    planRange={null}   /* v807：不標「今天」了（Alan：不需要今天要練這個） */
-                    categories={activeCategories}
-                    onOpenTask={(cat, itemId) => { setCatView({ ...cat, itemId }); scrollPageToTop(); }}
-                    /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */
-                    weeks={weeks}
-                    weekOrder={viewOrder}
-                    onOpenPastTask={(wid, cat, itemId) => {
-                      const idx = viewOrder.indexOf(wid);
-                      if (idx >= 0 && idx !== weekIdx) {
-                        returnWeekRef.current = weekIdx;   // 記住原本這一週，補完就回來
-                        setWeekIdx(idx);
-                      }
-                      setCatView({ ...cat, itemId });
-                      scrollPageToTop();
-                    }}
-                  />
-                );
-                /* v776 每日練習：有開的人，大廳最上面是「開始今天的練習」，原本的任務清單收在它下面（沒開／還沒載入就是原樣） */
-                /* v785：老師開上課模式時，「今天的練習」預覽卡和 🧪 重置按鈕也收起來（只剩原本的任務清單） */
-                return (dailyOn && dailyReady && window.DailyLobby && !(classMode && isTeacher)) ? (
-                  <window.DailyLobby user={user} isTeacher={isTeacher} weeks={weeks} weekOrder={viewOrder} weekId={weekId} grade={grade}
-                    qmProg={qmProgress} progressItems={myProgressItems} cloudDaily={myDaily} checkin={myCheckin} ready={cloudSeen} lockActive={dailyLock}>
-                    {tasksEl}
-                  </window.DailyLobby>
-                ) : tasksEl;
-              })()}
+              ) : ((!isTeacher && viewOrder.length === 0) || slimLobby) ? null : lobbyTasks()}
               {/* v319: Alan 選「先移除加強複習功能」——大廳不放複習區、header 也拿掉 📕（見 components-shell）。
                   錯題資料照常收集、MistakesPanel/ReviewFlashcardModal 元件都留著＝之後想加回很快。
                   星號複習改由單字卡的「⭐ 星號單字」分頁（v318）提供。 */}
@@ -3991,7 +4027,7 @@ function App() {
                   <div className="week-empty-sub">課程一放上來，這裡就會出現本週要練的東西。</div>
                   <button className="qm-btn secondary" onClick={() => runWave(() => setViewLanding(true))}>← 回首頁</button>
                 </div>
-              ) : (
+              ) : (slimLobby && !editMode) ? null : (
               <window.QuizModeBlocks
                 syncing={!cloudSeen}
                 week={week}
@@ -4011,25 +4047,12 @@ function App() {
                 onAddItem={handleAddItem}
               />
               )}
-              {!editMode && viewOrder.length > 0 && (
-                <div className="growth-summary-row">
-                  {/* v499（Alan：「然後家長也可以同步看到」）：家長在家用的就是孩子的帳號 */}
-                  {!editMode && user && window.TeacherLog && <window.TeacherLog email={String(user.email || '').toLowerCase()}/>}
-                  <window.GrowthInlineCard
-                    weeks={weeks}
-                    weekOrder={viewOrder}
-                    qmProg={qmProgress}
-                    categories={activeCategories}
-                    isSummer={isSummer}
-                    onOpen={() => setGrowthOpen(true)}
-                  />
-                  <window.WeekSummaryTiles
-                    done={totalDone}
-                    total={totalItems}
-                    avg={weekAvgScore}
-                    streak={localStreak.count || (user && userProfile.streak ? userProfile.streak.count : 0)}
-                  />
-                </div>
+              {!slimLobby && growthEl}
+              {!editMode && slimLobby && viewOrder.length > 0 && (
+                <window.GuideFlow page={flowPage} setPage={(x) => { setFlowPage(x); scrollPageToTop(); }} pace={paceWeek} nextF={paceNextF} week={week} weekId={weekId}
+                  categories={activeCategories} qmProg={qmProgress} weeks={weeks} weekOrder={viewOrder}
+                  isCurrent={weekIdx === bestWeekIdx(viewOrder, weeks)} syncing={!cloudSeen} onOpen={openUnit} onExit={leaveLobby}
+                  past={lobbyTasks()} plan={showToday ? <window.TodayPlan {...todayPlanProps}/> : null} review={reviewEl} me={growthEl}/>
               )}
             </div>
           )}

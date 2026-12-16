@@ -74,7 +74,7 @@ console.log('\n【畫面有接上】');
 const app = rd('app.jsx'), qmj = rd('components-quiz-mode.jsx'), html = rd('index.html'), sw = rd('sw.js'), daily = rd('components-daily.jsx'), dash = rd('components-dashboard.jsx');
 ok('首頁載入 today-plan.js，離線快取也有', /<script src="today-plan\.js\?v=\d+"><\/script>/.test(html) && sw.includes("asset('/today-plan.js' + q)"));
 ok('⭐ 只在今天所在的那一週顯示', /window\.TodayPlan && viewOrder\.length > 0 && weekIdx === bestWeekIdx\(viewOrder, weeks\)/.test(app));
-ok('⭐ 放在任務清單前面、不是包住它（左右版面只認 .shell > .tt）', app.indexOf('<window.TodayPlan') > 0 && app.indexOf('<window.TodayPlan') < app.indexOf('<window.TodayTasks'));
+ok('⭐ 放在任務清單前面、不是包住它（左右版面只認 .shell > .tt）', /!slimLobby && <window\.TodayPlan/.test(app) && app.indexOf('!slimLobby && <window.TodayPlan') < app.lastIndexOf('lobbyTasks()}'));
 ok('TodayPlan 有匯出', /TodayTasks, TodayPlan,/.test(qmj));
 ok('⭐ 錯題複習用到才載入（學生平常不下載每日練習）', /window\.loadDailyBundle\(\)\.then\(\(\) => setMisOpen\(true\)\)/.test(qmj));
 ok('錯題複習只出錯題與到期（作業／本週／確認／挑戰都是 0）', /quotas: \{ main: 0, review: 1, confirm: 0, challenge: 0 \}/.test(daily) && /currentWeek: \[\], assignments: \[\]/.test(daily));

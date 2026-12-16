@@ -27,7 +27,7 @@ ok('選擇題寫得出在考什麼', F.qmWhatToDo(set('P')[1]) === '看中文意
 const types = Object.keys(new Function(cut('var QM_TYPE_ZH', 'var QM_TYPE_ICO') + 'return QM_TYPE_ZH')());
 ok('每一種題型都有一句說明：' + types.filter(t => !F.qmWhatToDo({ type: t })).join(), types.every(t => F.qmWhatToDo({ type: t })));
 ok('獨立區沒有側欄；編輯模式、題庫、複習地圖照舊', /const zoneOn = !editMode && !reviewRun && !String\(weekId \|\| ''\)\.startsWith\('sl'\)/.test(src) && /\{!zoneOn && <div className="qm-sidebar">/.test(src));
-ok('從進度卡進去是單元首頁', /setCatView\(\{ \.\.\.cat, unitOf: itemId \}\)/.test(app));
+ok('從進度卡進去是單元首頁', /\{ \.\.\.cat, unitOf: itemId \}\);/.test(app));
 ok('吉祥物只畫原本的 Claudius', /const MX_PLAIN = true;/.test(fx) && /mxPetOf\(MX_PLAIN \? 'clay' : petId\)/.test(fx) && /MX_PLAIN \? <Art hat="none" cos="" acc=""\/>/.test(fx));
 ok('裝扮室、表演、換夥伴、商店都藏起來', (fx.match(/\{!MX_PLAIN && /g) || []).length === 3 && /const cosmetics = !window\.MX_PLAIN &&/.test(shell));
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

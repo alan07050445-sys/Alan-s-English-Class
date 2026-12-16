@@ -735,6 +735,7 @@ function qmStepLabel(step, rawName) {
 }
 /* 單元獨立區的首頁：一條固定的路線，照順序一關一關過，全部過了才開放更難的 */
 function UnitHub({
+  guideNext,
   cat,
   unit,
   weekId,
@@ -801,7 +802,14 @@ function UnitHub({
     onClick: onRes
   }, res.yt ? '📺' : '📄', " \u5148\u770B\u53C3\u8003\u8CC7\u6599 \u2192"), /*#__PURE__*/React.createElement("div", {
     className: "uz-sub"
-  }, allDone ? `🎉 ${steps.length} 關全部完成！` : `一共 ${steps.length} 關，做完一關會自動接下一關`), /*#__PURE__*/React.createElement("ol", {
+  }, allDone ? `🎉 ${steps.length} 關全部完成！` : `一共 ${steps.length} 關，做完一關會自動接下一關`), allDone && guideNext && (() => {
+    var g = guideNext(unit.items[0].id);
+    return g ? /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "gf-go uz-nextup",
+      onClick: g.go
+    }, g.label) : null;
+  })(), /*#__PURE__*/React.createElement("ol", {
     className: "uz-steps"
   }, steps.map((s, i) => {
     var dn = s.items.filter(isDone).length,
@@ -1396,6 +1404,8 @@ function qmGroupByArticle(items) {
    editMode=true → show all items (not just quiz-able), add/edit buttons
 ══════════════════════════════════════════════════════ */
 function QuizModeCategoryView({
+  guideNext,
+  backLabel,
   openUnitOf,
   cat,
   items,
@@ -1910,6 +1920,12 @@ function QuizModeCategoryView({
     };
     var st = nx && zone.steps.find(x => x.items.indexOf(nx) >= 0),
       same = st && st.items.some(it => it.id === selectedItem.id);
+    /* v809：整個單元做完 → 直接接路線上的下一個，不用回大廳自己找 */
+    var gn = !nx && guideNext ? guideNext(selectedItem.id) : null;
+    if (gn) {
+      gn.go.label = gn.label;
+      return gn.go;
+    }
     go.label = !nx ? '🎉 全部完成！' : `${passed ? '下一關' : '先往下做'}：${qmStepLabel(st, zone.rawName)}${same ? '（下一份）' : ''} →`;
     go.auto = !!nx && passed;
     return go;
@@ -1987,7 +2003,7 @@ function QuizModeCategoryView({
       type: "button",
       className: "uz-back",
       onClick: zoneBack
-    }, "\u2190 ", selectedItem && zone ? '回單元' : fromPicker && zone ? '選別的單元' : '回大廳'), selectedItem && zone && (() => {
+    }, "\u2190 ", selectedItem && zone ? '回單元' : fromPicker && zone ? '選別的單元' : backLabel || '回大廳'), selectedItem && zone && (() => {
       var i = zone.steps.findIndex(x => x.items.some(it => it.id === selectedItem.id)),
         st = zone.steps[i];
       var k = st ? st.items.findIndex(it => it.id === selectedItem.id) : 0;
@@ -2535,6 +2551,7 @@ function QuizModeCategoryView({
       className: "qm-btn primary",
       onClick: () => selectItem(lessonGate)
     }, "\uD83D\uDCD8 \u53BB\u5B78\u4E00\u4E0B \u2192"))) : !selectedItem && zone ? /*#__PURE__*/React.createElement(UnitHub, {
+      guideNext: guideNext,
       cat: cat,
       unit: zone,
       weekId: weekId,
@@ -9237,9 +9254,10 @@ function swkRows({
   var gr = clean(lt.grammarHw || lt.grammar);
   if (gr) LT.push(row('lt-g', 'Grammar', gr, '', 'grammar'));
   // 學校進度表上沒有、但這週老師有出的：閱讀寫作／綜合考卷（有東西才列，不往回找）
-  var MORE = ['reading', 'mock'].map(id => {
-    var c = cat(id);
-    if (!c) return null;
+  /* v809：大廳只剩這一張卡了 → **每一類**都要檢查（進度表那週沒排文法、但老師有出文法，以前在六大分類看得到，現在也不能漏） */
+  var covered = new Set([...IT, ...LT].filter(Boolean).map(r => r.cat.id));
+  var MORE = (categories || []).filter(c => !covered.has(c.id)).map(c => {
+    var id = c.id;
     var list = getQuizItems((week && week.items || {})[id] || []);
     if (!list.length) return null;
     return {
@@ -9263,6 +9281,25 @@ function swkRows({
 /* v807（Alan：「先把這週進度放在最上面，寫清楚一點；不需要今天要練這個」）：
    大廳第一張。每一科：學校在上什麼 → 網站上要練的單元（有哪些單字、做到第幾個）→ 一點就進那個單元的獨立區。
    沒有匯入進度表的年級：照分類列出這週的單元。 */
+/* v809：「📌 作業」還剩幾天——本週作業清單拿掉之後，期限寫在單元上 */
+function swkDue(d, now) {
+  if (!d) return '';
+  var a = new Date(now || Date.now());
+  a.setHours(0, 0, 0, 0);
+  var n = Math.round((new Date(d + 'T00:00:00') - a) / 86400000);
+  return n > 1 ? `${n} 天後到期` : n === 1 ? '明天到期' : n === 0 ? '今天到期' : '已過期';
+}
+/* 這個單元是不是作業、期限哪一天、作業的部分做完了沒。hw＝那一週的 homework（{ 單元id: { dueDate } }） */
+function swkHw(u, hw, wid, qmProg) {
+  var list = u.items.filter(it => (hw || {})[it.id]);
+  if (!list.length) return null;
+  var left = list.filter(it => !((qmProg || {})[`${wid}_${it.id}`] || {}).done);
+  var due = left.map(it => hw[it.id].dueDate).filter(Boolean).sort()[0] || '';
+  return {
+    done: !left.length,
+    due
+  };
+}
 function SchoolWeekCard({
   pace,
   nextF,
@@ -9395,6 +9432,483 @@ function SchoolWeekCard({
   }, /*#__PURE__*/React.createElement("div", {
     className: "swk-who"
   }, c[0]), /*#__PURE__*/React.createElement("ul", null, c[1].map(row))))));
+}
+
+/* ══ v809 這週的路線（Alan：「這週進度還是太複雜，應該直接有我的口語說：這週外師要準備…、中師要準備…，
+   然後就先從單字開始，再到下一個」「改成英文：Minn 的 Vocabulary、Word Study 的什麼、中師要準備 Grammar 的…」）══
+   一次只給一件事：① 老師用講的 ② 一個大按鈕 ③ 後面的步驟排成一列。純函式，測試直接跑。 */
+var WG_SUBJ = {
+  vocab: 'Vocabulary',
+  ltvocab: 'Vocabulary',
+  word: 'Word Study',
+  grammar: 'Grammar',
+  reading: 'Reading',
+  mock: 'Practice Exam'
+};
+var WG_RANK = ['Vocabulary', 'Word Study', 'Grammar', 'Reading', 'Practice Exam'];
+var wgSubj = c => /單字$/.test(c.titleZh || '') ? 'Vocabulary' : WG_SUBJ[c.id] || c.title || c.titleZh || '';
+/* 外師／中師：分類名稱有寫就照寫；學校課表上 Word Study 是外師、Grammar 是中師（沒有課表的年級不猜） */
+var wgSide = (c, pace) => (String(c.titleZh || '').match(/^(外師|中師)/) || [])[1] || (pace ? {
+  word: '外師',
+  grammar: '中師'
+}[c.id] : '') || '';
+var wgName = s => String(s || '').replace(/^from\s+/i, '').replace(/\s*相關的字$/, '').trim();
+var wgUniq = a => Array.from(new Set(a.filter(Boolean)));
+var wgList = (a, n) => a.length > n ? a.slice(0, n).join('、') + ` 等 ${a.length} 組` : a.join('、');
+var wgLabel = s => (s.side ? s.side + ' ' : '') + s.subj;
+function wgPlan(props) {
+  var {
+    pace,
+    week,
+    weekId,
+    categories,
+    qmProg
+  } = props;
+  var r = swkRows(props);
+  if (!r || !(r.IT.length || r.LT.length)) r = {
+    IT: [],
+    LT: [],
+    MORE: (categories || []).map(c => ({
+      key: 'c-' + c.id,
+      cat: c,
+      wid: weekId,
+      past: false,
+      list: getQuizItems((week && week.items || {})[c.id] || [])
+    })).filter(x => x.list.length)
+  };
+  var hw = week && week.homework || {};
+  var steps = [],
+    others = [],
+    wait = [];
+  [...r.IT, ...r.LT, ...r.MORE].forEach(row => {
+    var side = wgSide(row.cat, pace),
+      subj = wgSubj(row.cat),
+      base = {
+        side,
+        subj,
+        cat: row.cat,
+        wid: row.wid
+      };
+    if (!row.list.length) {
+      wait.push(base);
+      return;
+    }
+    var all = qmUnits(row.list, row.wid, qmProg).map(u => ({
+      ...u,
+      hw: row.past ? null : swkHw(u, hw, row.wid, qmProg)
+    }));
+    var other = u => others.push({
+      ...base,
+      unit: u,
+      pastNo: row.past ? (String(row.wid).match(/W(\d+)/) || [])[1] : ''
+    });
+    if (row.past) {
+      all.forEach(other);
+      return;
+    } // 前幾週的：不排進這週的路線
+    var hasHw = all.some(u => u.hw);
+    var pick = all.filter(u => !hasHw || u.hw); // 這一科有指定作業 → 只排作業；沒有指定 → 全部都排
+    if (hasHw) all.filter(u => !u.hw).forEach(other);
+    var done = u => u.hw ? u.hw.done : !u.next;
+    var make = us => {
+      var left = us.filter(u => !done(u)),
+        one = us.length === 1 ? us[0] : null;
+      return {
+        ...base,
+        key: row.cat.id + ':' + us[0].key,
+        units: us,
+        isHw: hasHw,
+        names: wgUniq(us.map(u => wgName(u.name))),
+        words: one ? one.words.length : 0,
+        total: one ? one.total : us.length,
+        did: one ? left.length ? one.done : one.total : us.length - left.length,
+        unitWord: one ? '關' : '組',
+        done: !left.length,
+        next: left[0] || us[0],
+        due: left.map(u => u.hw && u.hw.due).filter(Boolean).sort()[0] || ''
+      };
+    };
+    /* 只有一關的小單元（Bio、Phon、Scope…）合成一個步驟，不要六列長得一樣 */
+    var small = pick.filter(u => u.total === 1),
+      big = pick.filter(u => u.total !== 1);
+    big.slice().sort((a, b) => (/ \+ /.test(a.name) ? 1 : 0) - (/ \+ /.test(b.name) ? 1 : 0)).forEach(u => steps.push(make([u])));
+    if (small.length) steps.push(make(small));
+  });
+  var SD = ['外師', '中師', ''],
+    rank = s => (s.isHw ? 0 : 1000) + SD.indexOf(s.side) * 100 + (WG_RANK.indexOf(s.subj) + 1 || 50);
+  steps.sort((a, b) => rank(a) - rank(b)); // 作業先；外師→中師；單字→Word Study→Grammar→Reading（sort 是穩定的）
+  return {
+    steps,
+    others,
+    wait,
+    cur: steps.findIndex(s => !s.done)
+  };
+}
+/* 老師講的話：照課表和作業組出來，不用每週打字 */
+function wgSay({
+  steps,
+  others,
+  wait
+}, {
+  nextF,
+  when
+} = {}) {
+  var lines = [],
+    wk = when || '這週';
+  ['外師', '中師', ''].forEach(side => {
+    var mine = steps.filter(s => s.side === side),
+      bySubj = {};
+    mine.forEach(s => {
+      (bySubj[s.subj] = bySubj[s.subj] || []).push(...s.names);
+    });
+    var parts = Object.keys(bySubj).map(k => {
+      var ns = wgUniq(bySubj[k].map(n => k === 'Vocabulary' ? n.replace(/\s*[-–—]\s*part\b.*$/i, '') : n));
+      return k === 'Vocabulary' ? `${wgList(ns, 2)} 的 Vocabulary` : `${k} 的 ${wgList(ns, 3)}`;
+    });
+    var f = side && nextF && nextF[side === '外師' ? 'it' : 'lt'],
+      fn = f ? String(f.name || '').replace(/\s*\(.*\)\s*$/, '') : '';
+    var exam = !fn ? '' : f.in === 0 ? `${wk}要考 ${fn}` : f.in === 1 ? `下週要考 ${fn}` : '';
+    var name = side ? lines.length ? side : wk + side : lines.length ? '另外' : wk;
+    var examTxt = exam ? (name.startsWith(wk) ? exam.replace(wk, '') : exam) + '，' : '';
+    if (parts.length) lines.push(`${name}${examTxt}要準備 ${parts.join('，還有 ')}。`);
+    var w = wgUniq(wait.filter(x => side && x.side === side).map(x => x.subj));
+    if (w.length) lines.push(`${parts.length || !examTxt ? side + '的 ' : name + examTxt}${w.join('、')} 老師還在準備，好了就會出現在這裡。`);
+    var p = others.find(o => side && o.side === side && o.pastNo && o.unit.next);
+    if (p) lines.push(`${side}的 ${p.subj} 在 Week ${p.pastNo}，放在最下面的「其他練習」。`);
+  });
+  return lines;
+}
+function wgNow({
+  steps,
+  cur
+}) {
+  var lab = x => (x.side ? x.side + '的 ' : ' ') + x.subj;
+  if (!steps.length) return '';
+  if (cur < 0) return '太棒了！這週要準備的都完成了。';
+  var s = steps[cur],
+    did = steps.filter(x => x.done);
+  if (did.length) return `${wgUniq(did.map(x => lab(x).trim())).join('、')} 完成了，做得很好！接下來練${lab(s)}。`;
+  return s.did ? `上次做到一半，我們繼續練${lab(s)}。` : `我們先從${lab(s)} 開始！`;
+}
+/* 選練習那一頁的卡片：同一位老師的同一科＝一張。units＝這週要準備的、extra＝沒指定的或前幾週的（想多練才做） */
+function wgCards(plan) {
+  var out = [],
+    of = x => {
+      var key = x.side + '|' + x.subj;
+      var c = out.find(y => y.key === key);
+      if (!c) {
+        c = {
+          key,
+          side: x.side,
+          subj: x.subj,
+          cat: x.cat,
+          units: [],
+          extra: [],
+          cur: false
+        };
+        out.push(c);
+      }
+      return c;
+    };
+  var ok = u => u.hw ? u.hw.done : !u.next;
+  plan.steps.forEach((s, i) => {
+    var c = of(s);
+    if (i === plan.cur) c.cur = true;
+    s.units.forEach(u => c.units.push({
+      u,
+      cat: s.cat,
+      wid: s.wid,
+      done: ok(u)
+    }));
+  });
+  plan.others.forEach(o => of(o).extra.push({
+    u: o.unit,
+    cat: o.cat,
+    wid: o.wid,
+    pastNo: o.pastNo,
+    done: ok(o.unit)
+  }));
+  return out.map(c => {
+    var main = c.units.length ? c.units : c.extra;
+    return {
+      ...c,
+      total: main.length,
+      did: main.filter(x => x.done).length,
+      done: main.every(x => x.done),
+      names: wgUniq(main.map(x => wgName(x.u.name))),
+      due: c.units.filter(x => !x.done && x.u.hw && x.u.hw.due).map(x => x.u.hw.due).sort()[0] || ''
+    };
+  });
+}
+/* 做完一個單元：同一科還有沒有下一個？整週都好了沒？（剛做完的那一個一律當作完成，進度可能還沒更新到） */
+function wgFin(plan, itemId) {
+  var has = x => x.u.items.some(it => it.id === itemId),
+    cards = wgCards(plan);
+  var card = cards.find(c => c.units.some(has) || c.extra.some(has));
+  if (!card) return null;
+  var left = c => c.units.filter(x => !x.done && !has(x));
+  return {
+    card,
+    name: wgName([...card.units, ...card.extra].find(has).u.name),
+    next: left(card)[0] || null,
+    all: cards.every(c => !left(c).length)
+  };
+}
+/* ══ v809 學生的四頁（Alan：「變成遊戲那一種下一頁下一頁的感覺…但還是要有質感」）══
+   老師說 → 選科目 → 選單元（只有一個就跳過）→ 練習 → 完成。不做成卡通：沿用登入頁的書桌照片、襯線字、米色紙。
+   page 存在 app（練習時這個元件會被卸載），{ p, wk, k, id }；wk 不是現在這一週就不算數。 */
+var GF_IMG = {
+  vocab: 'vocab',
+  ltvocab: 'vocab',
+  word: 'word',
+  grammar: 'grammar',
+  reading: 'reading',
+  mock: 'reading'
+};
+var gfImg = c => `cards/${c && GF_IMG[c.id] || 'vocab'}.jpg`;
+function GuideFlow({
+  page,
+  setPage,
+  nextF,
+  isCurrent,
+  onOpen,
+  onExit,
+  syncing,
+  past,
+  plan: planEl,
+  review,
+  me,
+  ...props
+}) {
+  var {
+    week,
+    weekId,
+    pace,
+    categories,
+    qmProg,
+    weeks,
+    weekOrder
+  } = props;
+  var plan = useQMM(() => wgPlan({
+    week,
+    weekId,
+    pace,
+    categories,
+    qmProg,
+    weeks,
+    weekOrder
+  }), [week, weekId, pace, categories, qmProg, weeks, weekOrder]);
+  var cards = useQMM(() => wgCards(plan), [plan]);
+  var no = pace && pace.n || (String(weekId).match(/W(\d+)/) || [])[1];
+  /* 老師說的那一頁：每天第一次進來才出現；看別週直接到選科目 */
+  var sayKey = 'alan-say:' + (window._currentUser && window._currentUser.uid || 'anon'),
+    today = new Date().toDateString() + '|' + weekId;
+  var first = useQMM(() => {
+    var v = '';
+    try {
+      v = localStorage.getItem(sayKey) || '';
+    } catch (e) {}
+    return isCurrent && v !== today ? 'say' : 'map';
+  }, [weekId, isCurrent]);
+  var pg = page && page.wk === weekId ? page : {
+    p: first
+  };
+  var go = (p, x) => {
+    if (pg.p === 'say') {
+      try {
+        localStorage.setItem(sayKey, today);
+      } catch (e) {}
+    }
+    setPage({
+      p,
+      wk: weekId,
+      ...x
+    });
+  };
+  var open = x => {
+    setPage({
+      p: pg.p === 'sub' ? 'sub' : 'map',
+      wk: weekId,
+      k: pg.k
+    });
+    onOpen(x.wid, x.cat, x.u.items[0].id, x.u.total === 1);
+  };
+  var pick = c => {
+    var all = [...c.units, ...c.extra];
+    if (all.length === 1) open(all[0]);else go('sub', {
+      k: c.key
+    });
+  };
+  var dueEl = d => d ? /*#__PURE__*/React.createElement("span", {
+    className: 'gf-due' + (/今天|已過期/.test(swkDue(d)) ? ' late' : '')
+  }, "\u4F5C\u696D ", swkDue(d)) : null;
+  var card = pg.p === 'sub' ? cards.find(c => c.key === pg.k) : null;
+  var fin = pg.p === 'fin' ? wgFin(plan, pg.id) : null;
+  var p = pg.p === 'sub' && !card || pg.p === 'fin' && !fin ? 'map' : pg.p;
+  var back = p === 'say' ? onExit : p === 'map' ? () => go('say') : () => go('map');
+  var sideZh = s => s ? /*#__PURE__*/React.createElement("span", {
+    className: "gf-side"
+  }, s) : null;
+  var say = () => {
+    var own = String(week && week.guideSay || '').trim(),
+      note = String(week && week.parentNote || '').trim(),
+      now = wgNow(plan);
+    var lines = own ? own.split(/\n+/) : wgSay(plan, {
+      nextF,
+      when: isCurrent ? '這週' : `第 ${no} 週`
+    });
+    return /*#__PURE__*/React.createElement("div", {
+      className: "gf-spread"
+    }, /*#__PURE__*/React.createElement("figure", {
+      className: "gf-photo"
+    }, /*#__PURE__*/React.createElement("img", {
+      src: gfImg(plan.steps[Math.max(0, plan.cur)] && plan.steps[Math.max(0, plan.cur)].cat),
+      alt: ""
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "gf-text"
+    }, /*#__PURE__*/React.createElement("h1", {
+      className: "gf-wk"
+    }, "Week ", no), week && week.dateRange && /*#__PURE__*/React.createElement("div", {
+      className: "gf-date"
+    }, week.dateRange), /*#__PURE__*/React.createElement("div", {
+      className: "gf-say"
+    }, lines.map((l, i) => /*#__PURE__*/React.createElement("p", {
+      key: i
+    }, l)), note && /*#__PURE__*/React.createElement("p", null, note), /*#__PURE__*/React.createElement("p", {
+      className: "gf-lead"
+    }, now || (syncing ? '正在讀取這週的內容…' : '練習還沒放上來，放好就會出現在這裡。'))), /*#__PURE__*/React.createElement("div", {
+      className: "gf-sign"
+    }, "Alan"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "gf-go",
+      onClick: () => go('map')
+    }, plan.cur < 0 && cards.length ? '看這週的練習' : '開始準備')));
+  };
+  var map = () => /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("header", {
+    className: "gf-head"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "gf-date"
+  }, "Week ", no, week && week.dateRange ? ` · ${week.dateRange}` : ''), /*#__PURE__*/React.createElement("h1", null, !cards.length ? syncing ? '正在讀取這週的內容…' : '老師還沒放這週的練習' : plan.steps.length && plan.cur < 0 ? '這週要準備的都完成了' : isCurrent ? '今天想練什麼？' : '想練哪一種？')), /*#__PURE__*/React.createElement("div", {
+    className: cards.length > 3 ? 'gf-cards gf-four' : cards.length === 3 ? 'gf-cards gf-three' : 'gf-cards'
+  }, cards.map(c => /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    key: c.key,
+    className: 'gf-card' + (c.cur ? ' cur' : '') + (c.done ? ' done' : ''),
+    onClick: () => pick(c)
+  }, /*#__PURE__*/React.createElement("img", {
+    src: gfImg(c.cat),
+    alt: ""
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "gf-c"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "gf-tag"
+  }, c.cur ? '從這裡開始' : c.done ? '完成' : ''), sideZh(c.side), /*#__PURE__*/React.createElement("b", null, c.subj), /*#__PURE__*/React.createElement("em", null, wgList(c.names, 2).replace(' 組', ' 個')), /*#__PURE__*/React.createElement("span", {
+    className: "gf-foot"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "gf-bar"
+  }, /*#__PURE__*/React.createElement("i", {
+    style: {
+      width: Math.round(c.did / c.total * 100) + '%'
+    }
+  })), /*#__PURE__*/React.createElement("span", null, c.did, " / ", c.total)), !c.done && dueEl(c.due))))), /*#__PURE__*/React.createElement("div", {
+    className: "gf-more"
+  }, past, review, planEl));
+  var line = (x, i, cur) => /*#__PURE__*/React.createElement("li", {
+    key: x.wid + x.u.key
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: 'gf-row' + (cur ? ' cur' : '') + (x.done ? ' done' : ''),
+    onClick: () => open(x)
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "gf-no"
+  }, x.done ? /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 24 24",
+    width: "20",
+    height: "20",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "2.4",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    role: "img",
+    "aria-label": "\u5B8C\u6210"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M5 12.5l4.5 4.5L19 7.5"
+  })) : i), /*#__PURE__*/React.createElement("span", {
+    className: "gf-n"
+  }, /*#__PURE__*/React.createElement("b", null, wgName(x.u.name)), /*#__PURE__*/React.createElement("em", null, x.u.words.length ? `${x.u.words.length} 個單字 · ` : '', x.u.done ? `完成 ${x.u.done} / ${x.u.total} 關` : `${x.u.total} 關`, x.pastNo ? ` · Week ${x.pastNo}` : '')), !x.done && x.u.hw && dueEl(x.u.hw.due), /*#__PURE__*/React.createElement("span", {
+    className: "gf-act"
+  }, x.done ? '再練一次' : x.u.done ? '繼續' : '開始')));
+  var sub = () => {
+    var ni = card.units.findIndex(x => !x.done);
+    return /*#__PURE__*/React.createElement("div", {
+      className: "gf-spread"
+    }, /*#__PURE__*/React.createElement("figure", {
+      className: "gf-photo"
+    }, /*#__PURE__*/React.createElement("img", {
+      src: gfImg(card.cat),
+      alt: ""
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "gf-text"
+    }, sideZh(card.side), /*#__PURE__*/React.createElement("h1", {
+      className: "gf-wk"
+    }, card.subj), card.units.length > 0 && /*#__PURE__*/React.createElement("ol", {
+      className: "gf-toc"
+    }, card.units.map((x, i) => line(x, i + 1, i === ni))), card.extra.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, card.units.length > 0 && /*#__PURE__*/React.createElement("h2", {
+      className: "gf-h2"
+    }, "\u60F3\u591A\u7DF4"), /*#__PURE__*/React.createElement("ol", {
+      className: "gf-toc"
+    }, card.extra.map((x, i) => line(x, card.units.length + i + 1, false))))));
+  };
+  var finish = () => /*#__PURE__*/React.createElement("div", {
+    className: "gf-spread"
+  }, /*#__PURE__*/React.createElement("figure", {
+    className: "gf-photo"
+  }, /*#__PURE__*/React.createElement("img", {
+    src: gfImg(fin.card.cat),
+    alt: ""
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "gf-text gf-fin"
+  }, sideZh(fin.card.side), /*#__PURE__*/React.createElement("div", {
+    className: "gf-date"
+  }, fin.card.subj), /*#__PURE__*/React.createElement("h1", {
+    className: "gf-wk"
+  }, fin.name), /*#__PURE__*/React.createElement("p", {
+    className: "gf-lead"
+  }, fin.all ? '完成了！這週要準備的，全部都做完了。' : fin.next ? '完成了，做得很好。' : `完成了！這週的 ${fin.card.subj} 都做完了。`), fin.next ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "gf-go",
+    onClick: () => open(fin.next)
+  }, "\u4E0B\u4E00\u500B\uFF1A", wgName(fin.next.u.name)) : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "gf-go",
+    onClick: () => go('map')
+  }, fin.all ? '看這週的成果' : '選下一種練習'), fin.next && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "gf-link",
+    onClick: () => go('map')
+  }, "\u56DE\u53BB\u9078\u5225\u7684\u7DF4\u7FD2")));
+  return /*#__PURE__*/React.createElement("section", {
+    className: "gf",
+    "aria-label": "\u9019\u9031\u8981\u6E96\u5099\u7684"
+  }, /*#__PURE__*/React.createElement("nav", {
+    className: "gf-nav"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "gf-back",
+    onClick: back
+  }, /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, "\u2190"), " \u4E0A\u4E00\u9801"), p !== 'me' && me && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "gf-back gf-me",
+    onClick: () => go('me')
+  }, "\u6211\u7684\u6210\u7E3E")), /*#__PURE__*/React.createElement("div", {
+    key: p + (pg.k || '') + (pg.id || ''),
+    className: 'gf-page gf-p-' + p
+  }, p === 'say' ? say() : p === 'sub' ? sub() : p === 'fin' ? finish() : p === 'me' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("header", {
+    className: "gf-head"
+  }, /*#__PURE__*/React.createElement("h1", null, "\u6211\u7684\u6210\u7E3E")), me) : map()));
 }
 function TodayPlan({
   week,
@@ -9582,11 +10096,11 @@ function TodayPlan({
     className: "tp-tiles tp-one"
   }, rvwTile), /*#__PURE__*/React.createElement("div", {
     className: "tp-foot"
-  }, /*#__PURE__*/React.createElement("span", null, plan.assignedMode ? '本週作業' : '本週練習', " ", /*#__PURE__*/React.createElement("b", null, plan.done), " / ", plan.total), isTeacher && /*#__PURE__*/React.createElement("em", null, "\u8001\u5E2B\u9810\u89BD\uFF1A\u5B78\u751F\u770B\u5230\u7684\u662F\u81EA\u5DF1\u7684\u9032\u5EA6"), !plan.allDone && hasPast && /*#__PURE__*/React.createElement("button", {
+  }, isTeacher && /*#__PURE__*/React.createElement("em", null, "\u8001\u5E2B\u9810\u89BD\uFF1A\u5B78\u751F\u770B\u5230\u7684\u662F\u81EA\u5DF1\u7684\u9032\u5EA6"), !plan.allDone && hasPast && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "tp-link",
     onClick: () => setSheet('review')
-  }, "\uD83D\uDCD5 \u5176\u4ED6\u8907\u7FD2")), sheet === 'review' && /*#__PURE__*/React.createElement(TpReviewSheet, {
+  }, "\u5176\u4ED6\u8907\u7FD2")), sheet === 'review' && /*#__PURE__*/React.createElement(TpReviewSheet, {
     units: units,
     weekId: weekId,
     qmProg: qmProg,
@@ -10020,7 +10534,8 @@ function TodayTasks({
   weekOrder,
   onOpenPastTask,
   syncing,
-  planRange
+  planRange,
+  slim
 }) {
   /* 🔴 v509（Alan：「一樣預設都是合起來的，不然太長了，小朋友自己點開即可；
        以及如果跳出頁面再回來，一樣要合起來」）
@@ -10391,18 +10906,7 @@ function TodayTasks({
       }, "\u958B\u59CB \u2192")))
     );
   };
-  return /*#__PURE__*/React.createElement("section", {
-    className: "tt",
-    "aria-label": "\u672C\u9031\u4F5C\u696D"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "tt-head"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "tt-title"
-  }, "\uD83D\uDCCC \u672C\u9031\u4F5C\u696D"), "   ", tasks.length > 0 && !allDone && /*#__PURE__*/React.createElement("span", {
-    className: "tt-count"
-  }, "\u5B8C\u6210 ", doneN, " / ", tasks.length)), note && /*#__PURE__*/React.createElement("div", {
-    className: "tt-note"
-  }, "\uD83D\uDCAC \u8001\u5E2B\u7684\u8A71\uFF1A", note), pastDue.length > 0 && /*#__PURE__*/React.createElement("div", {
+  var pastEl = pastDue.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: 'tt-past' + (pastOpen ? '' : ' closed')
   }, /*#__PURE__*/React.createElement("button", {
     className: "tt-past-head",
@@ -10413,7 +10917,7 @@ function TodayTasks({
     "aria-hidden": "true"
   }, pastOpen ? '▾' : '▸'), /*#__PURE__*/React.createElement("span", {
     className: "tt-past-headtext"
-  }, /*#__PURE__*/React.createElement("b", null, "\u26A0\uFE0F \u4E4B\u524D\u6709\u4F5C\u696D\u9084\u6C92\u5B8C\u6210"), /*#__PURE__*/React.createElement("span", null, pastOpen ? '補做完才算完成喔！' : '點一下看是哪幾項'))), pastOpen && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("b", null, slim ? `還有 ${pastDue.length} 項作業沒補做` : '⚠️ 之前有作業還沒完成'), /*#__PURE__*/React.createElement("span", null, pastOpen ? '補做完才算完成喔！' : '點一下看是哪幾項'))), pastOpen && /*#__PURE__*/React.createElement("div", {
     className: "tt-past-list"
   }, pastByWeek.map((wk, wi) => {
     var open = pastWk[wk.wid] !== undefined ? pastWk[wk.wid] : wi === 0; // 預設只開最近的那一週
@@ -10490,7 +10994,43 @@ function TodayTasks({
         className: "tt-past-go"
       }, "\u88DC\u505A \u2192"))));
     }));
-  }))), tasks.length === 0 ? /*#__PURE__*/React.createElement("div", {
+  })));
+  /* v268: 一天的收尾儀式 */
+  var celeEl = cele && ReactDOM.createPortal(
+  /*#__PURE__*/
+  /* v786：放到 body——任務卡本身會讓 fixed 變成相對於卡片，按鈕跑出畫面外 */
+  React.createElement("div", {
+    className: "tt-cele-overlay",
+    onClick: () => setCele(false)
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tt-cele",
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tt-cele-emoji",
+    "aria-hidden": "true"
+  }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("div", {
+    className: "tt-cele-title"
+  }, "\u672C\u9031\u4F5C\u696D\u5168\u90E8\u5B8C\u6210\uFF01"), /*#__PURE__*/React.createElement("div", {
+    className: "tt-cele-sub"
+  }, "\u5B8C\u6210 ", tasks.length, " \u9805", celeAvg != null ? ` · 平均 ${celeAvg} 分` : '', "\uFF0C\u660E\u5929\u898B\uFF01"), /*#__PURE__*/React.createElement("button", {
+    className: "qm-btn primary",
+    onClick: () => setCele(false)
+  }, "\u592A\u68D2\u4E86 \u2713"))), document.body);
+  /* v809（Alan：圖1 那兩塊學生不需要了）：一般年級的作業標在「這週進度」的單元上，
+     這裡只留「之前沒做完的」那一行和全部做完的慶祝畫面；暑假／文法專區還是整張清單。 */
+  if (slim) return /*#__PURE__*/React.createElement(React.Fragment, null, pastEl || null, celeEl || null);
+  return /*#__PURE__*/React.createElement("section", {
+    className: "tt",
+    "aria-label": "\u672C\u9031\u4F5C\u696D"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tt-head"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "tt-title"
+  }, "\uD83D\uDCCC \u672C\u9031\u4F5C\u696D"), "   ", tasks.length > 0 && !allDone && /*#__PURE__*/React.createElement("span", {
+    className: "tt-count"
+  }, "\u5B8C\u6210 ", doneN, " / ", tasks.length)), note && /*#__PURE__*/React.createElement("div", {
+    className: "tt-note"
+  }, "\uD83D\uDCAC \u8001\u5E2B\u7684\u8A71\uFF1A", note), pastEl, tasks.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "tt-empty"
   }, syncing ? '正在讀取最新的作業…' : '這週老師沒有指定作業——從下面的六大分類挑一個練習吧！') : /*#__PURE__*/React.createElement("div", {
     className: "tt-list"
@@ -10536,26 +11076,7 @@ function TodayTasks({
     }, e.tasks.map(t => renderRow(t, e.name))));
   })), allDone && /*#__PURE__*/React.createElement("div", {
     className: "tt-alldone"
-  }, "\uD83C\uDF89 \u672C\u9031\u4F5C\u696D\u90FD\u5B8C\u6210\u4E86\uFF0C\u592A\u68D2\u4E86\uFF01"), cele && ReactDOM.createPortal(
-  /*#__PURE__*/
-  /* v786：放到 body——任務卡本身會讓 fixed 變成相對於卡片，按鈕跑出畫面外 */
-  React.createElement("div", {
-    className: "tt-cele-overlay",
-    onClick: () => setCele(false)
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "tt-cele",
-    onClick: e => e.stopPropagation()
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "tt-cele-emoji",
-    "aria-hidden": "true"
-  }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("div", {
-    className: "tt-cele-title"
-  }, "\u672C\u9031\u4F5C\u696D\u5168\u90E8\u5B8C\u6210\uFF01"), /*#__PURE__*/React.createElement("div", {
-    className: "tt-cele-sub"
-  }, "\u5B8C\u6210 ", tasks.length, " \u9805", celeAvg != null ? ` · 平均 ${celeAvg} 分` : '', "\uFF0C\u660E\u5929\u898B\uFF01"), /*#__PURE__*/React.createElement("button", {
-    className: "qm-btn primary",
-    onClick: () => setCele(false)
-  }, "\u592A\u68D2\u4E86 \u2713"))), document.body));
+  }, "\uD83C\uDF89 \u672C\u9031\u4F5C\u696D\u90FD\u5B8C\u6210\u4E86\uFF0C\u592A\u68D2\u4E86\uFF01"), celeEl);
 }
 function WeeklyContactBook({
   week,
@@ -10652,7 +11173,20 @@ function WeeklyContactBook({
     className: `cb-chev${collapsed ? '' : ' open'}`
   }, "\u2304"))), !collapsed && /*#__PURE__*/React.createElement("div", {
     className: "cb-body"
-  }, (note || editMode) && /*#__PURE__*/React.createElement("div", {
+  }, editMode && /*#__PURE__*/React.createElement("div", {
+    className: "cb-note"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "cb-note-ico"
+  }, "\uD83D\uDDE3"), /*#__PURE__*/React.createElement(ET, {
+    value: week.guideSay || '',
+    editMode: true,
+    multiline: true,
+    placeholder: "\u5927\u5EF3\u958B\u5834\u767D\uFF1A\u60F3\u81EA\u5DF1\u8B1B\u5C31\u5BEB\u5728\u9019\u88E1\uFF1B\u7559\u7A7A\u6703\u7167\u8AB2\u8868\u548C\u4F5C\u696D\u81EA\u52D5\u5BEB\u597D",
+    onChange: v => onUpdateWeek({
+      guideSay: v
+    }),
+    className: "cb-note-input"
+  })), (note || editMode) && /*#__PURE__*/React.createElement("div", {
     className: "cb-note"
   }, /*#__PURE__*/React.createElement("span", {
     className: "cb-note-ico"
@@ -15667,6 +16201,9 @@ Object.assign(window, {
   TodayPlan,
   WeekLine,
   SchoolWeekCard,
+  GuideFlow,
+  wgPlan,
+  wgFin,
   swkRows,
   GrowthReport,
   GrowthInlineCard,

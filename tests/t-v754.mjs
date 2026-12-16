@@ -58,7 +58,7 @@ ok('不再把第二份寫進 localStorage', !/localStorage\.setItem\([^)]*':bak'
 console.log('\n【畫面與重讀】');
 ok('⭐ 副本太舊要等雲端', /localStorage\.getItem\(k\) == null \|\| cloudCacheOld\(k\)/.test(app));
 ok('⭐⭐ 載入畫面收掉後不再翻動（不然背景重讀會整頁重掛）', /if \(!showLoader\) return false;/.test(app));
-ok('⭐ 雲端沒回來不講「老師正在準備／沒有指定作業」', /syncing \? '正在讀取最新內容…'/.test(qm) && /syncing \? '正在讀取最新的作業…'/.test(qm) && /syncing \? '讀取中…'/.test(qm) && (app.match(/syncing=\{!cloudSeen\}/g) || []).length === 3);
+ok('⭐ 雲端沒回來不講「老師正在準備／沒有指定作業」', /syncing \? '正在讀取最新內容…'/.test(qm) && /syncing \? '正在讀取最新的作業…'/.test(qm) && /syncing \? '讀取中…'/.test(qm) && (app.match(/syncing=\{!cloudSeen\}/g) || []).length === 4);   // v809：進度卡也要
 ok('⭐ 離開太久／睡眠回來會重新連線重讀', /hiddenAt >= CLOUD_RESYNC_AFTER\) resync\(\)/.test(app) && /gap >= CLOUD_RESYNC_AFTER\) resync\(\)/.test(app) && /window\.cloudReconnect\(\)\.then\(start, start\)/.test(app));
 ok('重連＝關掉再打開，最多等 2.5 秒', /_db\.disableNetwork\(\)\.then\(\(\) => _db\.enableNetwork\(\)\)/.test(data) && /setTimeout\(r, 2500\)/.test(data));
 ok('⭐⭐ 重讀完成前不准存檔', /cloudReadyRef\.current = false;[\s\S]{0,400}if \(cloudRetry === 0\)/.test(app));

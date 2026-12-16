@@ -2518,6 +2518,7 @@ function App() {
     }
   };
   var [slideDir, setSlideDir] = useAppState(null); // 'left' | 'right'
+  var [flowPage, setFlowPage] = useAppState(null); // v809 學生四頁：現在在哪一頁（練習時大廳會卸載，所以放這裡）
   var [mainKey, setMainKey] = useAppState(0); // increments on back-to-main
 
   useAppEffect(() => {
@@ -5178,8 +5179,133 @@ function App() {
       scrollPageToTop();
     }
   } : null;
+  /* v809（Alan 同意）：一般年級的大廳只留「這週進度」——「本週作業」「六大分類」學生端拿掉（老師按編輯才有）。
+     暑假、文法專區沒有學校進度表，照舊用那兩塊。 */
+  var slimLobby = !isSummer && grade !== (window.GRAMMAR_TRACK || 'gr') && !!window.GuideFlow;
+  /* 單元做完 → 路線上的下一個（補做前幾週的不接） */
+  var guideNext = slimLobby && !editMode && returnWeekRef.current == null ? itemId => {
+    if (!window.wgFin(window.wgPlan({
+      pace: paceWeek,
+      week,
+      weekId,
+      categories: activeCategories,
+      qmProg: qmProgress,
+      weeks,
+      weekOrder: viewOrder
+    }), itemId)) return null;
+    return {
+      label: '完成，下一頁 →',
+      go: () => {
+        setFlowPage({
+          p: 'fin',
+          wk: weekId,
+          id: itemId
+        });
+        setCatView(null);
+        setMainKey(k => k + 1);
+        scrollPageToTop();
+      }
+    };
+  } : null;
+  var openUnit = (wid, cat, itemId, direct) => {
+    var idx = viewOrder.indexOf(wid);
+    if (idx >= 0 && idx !== weekIdx) {
+      returnWeekRef.current = weekIdx;
+      setWeekIdx(idx);
+    } // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
+    setCatView(direct ? {
+      ...cat,
+      itemId
+    } : {
+      ...cat,
+      unitOf: itemId
+    }); // v807：進那個單元的獨立區（不是直接開第一題）
+    scrollPageToTop();
+  };
+  var leaveLobby = () => runWave(() => {
+    setCatView(null);
+    setOpenCat(null);
+    setEntered(false);
+    try {
+      sessionStorage.removeItem('alan-entered');
+    } catch (e) {}
+    scrollPageToTop();
+  });
   var showToday = !!todayPlanProps && allItems.some(it => window.getQuizItems([it]).length > 0); // 這週沒有能練的 → 照舊顯示總覽
-
+  /* 大廳的零件：一般年級放進 GuideFlow 的各頁，暑假／文法專區照舊直接排在頁面上 */
+  var reviewEl = !editMode && !isSummerLib && viewOrder.length > 0 && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
+    rp: rpProg,
+    isTeacher: isTeacher,
+    onOpen: () => setRpOpen(true),
+    onEdit: () => setRpEdit(true)
+  });
+  var growthEl = !editMode && viewOrder.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "growth-summary-row"
+  }, !editMode && user && window.TeacherLog && /*#__PURE__*/React.createElement(window.TeacherLog, {
+    email: String(user.email || '').toLowerCase()
+  }), /*#__PURE__*/React.createElement(window.GrowthInlineCard, {
+    weeks: weeks,
+    weekOrder: viewOrder,
+    qmProg: qmProgress,
+    categories: activeCategories,
+    isSummer: isSummer,
+    onOpen: () => setGrowthOpen(true)
+  }), /*#__PURE__*/React.createElement(window.WeekSummaryTiles, {
+    done: totalDone,
+    total: totalItems,
+    avg: weekAvgScore,
+    streak: localStreak.count || (user && userProfile.streak ? userProfile.streak.count : 0)
+  }));
+  var lobbyTasks = () => {
+    var tasksEl = /*#__PURE__*/React.createElement(window.TodayTasks, {
+      slim: slimLobby /* v809：只留「還有 N 項沒補做」那一行＋全部做完的慶祝 */,
+      syncing: !cloudSeen,
+      week: week,
+      allItems: allItems,
+      qmProg: qmProgress,
+      weekId: weekId,
+      planRange: null /* v807：不標「今天」了（Alan：不需要今天要練這個） */,
+      categories: activeCategories,
+      onOpenTask: (cat, itemId) => {
+        setCatView({
+          ...cat,
+          itemId
+        });
+        scrollPageToTop();
+      }
+      /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */,
+      weeks: weeks,
+      weekOrder: viewOrder,
+      onOpenPastTask: (wid, cat, itemId) => {
+        var idx = viewOrder.indexOf(wid);
+        if (idx >= 0 && idx !== weekIdx) {
+          returnWeekRef.current = weekIdx; // 記住原本這一週，補完就回來
+          setWeekIdx(idx);
+        }
+        setCatView({
+          ...cat,
+          itemId
+        });
+        scrollPageToTop();
+      }
+    });
+    /* v776 每日練習：有開的人，大廳最上面是「開始今天的練習」，原本的任務清單收在它下面（沒開／還沒載入就是原樣） */
+    /* v785：老師開上課模式時，「今天的練習」預覽卡和 🧪 重置按鈕也收起來（只剩原本的任務清單） */
+    return dailyOn && dailyReady && window.DailyLobby && !(classMode && isTeacher) ? /*#__PURE__*/React.createElement(React.Fragment, null, slimLobby && tasksEl, /*#__PURE__*/React.createElement(window.DailyLobby, {
+      user: user,
+      isTeacher: isTeacher,
+      weeks: weeks,
+      weekOrder: viewOrder,
+      weekId: weekId,
+      grade: grade,
+      qmProg: qmProgress,
+      progressItems: myProgressItems,
+      cloudDaily: myDaily,
+      checkin: myCheckin,
+      ready: cloudSeen,
+      lockActive: dailyLock
+    }, slimLobby ? null : tasksEl)) : tasksEl;
+  };
   return /*#__PURE__*/React.createElement(React.Fragment, null, farewell && /*#__PURE__*/React.createElement("div", {
     className: "app-farewell",
     role: "status",
@@ -5304,7 +5430,9 @@ function App() {
     key: weekId,
     className: slideDir ? `week-slide-${slideDir}` : ''
   }, catView ? /*#__PURE__*/React.createElement(window.QuizModeCategoryView, {
-    key: `${catView.id}-${weekId}` /* v360: 換週次時重新掛載，才會吃到新那一週的單元 */,
+    guideNext: guideNext,
+    backLabel: slimLobby ? '上一頁' : '',
+    key: `${catView.id}-${weekId}-${catView.unitOf || ''}` /* v360: 換週次時重新掛載，才會吃到新那一週的單元 */,
     cat: catView,
     initialItemId: catView.itemId || null,
     openUnitOf: catView.unitOf || null,
@@ -5420,20 +5548,12 @@ function App() {
   }) : /*#__PURE__*/React.createElement("div", {
     key: mainKey,
     className: "shell main-enter"
-  }, !editMode && /*#__PURE__*/React.createElement("button", {
+  }, !editMode && !(slimLobby && viewOrder.length > 0) && /*#__PURE__*/React.createElement("button", {
     className: "lobby-back",
-    onClick: () => runWave(() => {
-      setCatView(null);
-      setOpenCat(null);
-      setEntered(false);
-      try {
-        sessionStorage.removeItem('alan-entered');
-      } catch (e) {}
-      scrollPageToTop();
-    })
+    onClick: leaveLobby
   }, /*#__PURE__*/React.createElement("span", {
     "aria-hidden": "true"
-  }, "\u2190"), "\u4E0A\u4E00\u9801"), !(showToday && !/\bfest-/.test(document.documentElement.className)) && !editMode && (isTeacher || viewOrder.length > 0) && /*#__PURE__*/React.createElement(window.WeekHero, {
+  }, "\u2190"), "\u4E0A\u4E00\u9801"), !slimLobby && !(showToday && !/\bfest-/.test(document.documentElement.className)) && !editMode && (isTeacher || viewOrder.length > 0) && /*#__PURE__*/React.createElement(window.WeekHero, {
     week: week,
     weekIdx: weekIdx,
     weekOrder: viewOrder,
@@ -5447,7 +5567,7 @@ function App() {
     weekAvg: weekAvgScore,
     syncing: !cloudSeen,
     onOpenGrowth: () => setGrowthOpen(true)
-  }), !editMode && !isSummerLib && window.SchoolWeekCard && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.SchoolWeekCard, {
+  }), !editMode && !slimLobby && !isSummerLib && window.SchoolWeekCard && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.SchoolWeekCard, {
     pace: paceWeek,
     nextF: paceNextF,
     week: week,
@@ -5457,19 +5577,8 @@ function App() {
     weeks: weeks,
     weekOrder: viewOrder,
     isCurrent: weekIdx === bestWeekIdx(viewOrder, weeks),
-    onOpen: (wid, cat, itemId) => {
-      var idx = viewOrder.indexOf(wid);
-      if (idx >= 0 && idx !== weekIdx) {
-        returnWeekRef.current = weekIdx;
-        setWeekIdx(idx);
-      } // 練習在前一週（中師一篇教 8 週）→ 跟補做一樣，做完回來
-      setCatView({
-        ...cat,
-        unitOf: itemId
-      }); // v807：進那個單元的獨立區（不是直接開第一題）
-      scrollPageToTop();
-    }
-  }), showToday && /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps), !editMode && !isSummerLib && !showToday && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
+    onOpen: openUnit
+  }), showToday && !slimLobby && /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps), !editMode && !slimLobby && !isSummerLib && !showToday && getNextTask(null) && /*#__PURE__*/React.createElement("div", {
     className: "wh-task-cue",
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("svg", {
@@ -5483,12 +5592,7 @@ function App() {
     strokeLinejoin: "round"
   }, /*#__PURE__*/React.createElement("path", {
     d: "M5 9l7 7 7-7"
-  }))), !editMode && !isSummerLib && (isTeacher || rpProg && rpProg.published) && window.ReviewPathCard && /*#__PURE__*/React.createElement(window.ReviewPathCard, {
-    rp: rpProg,
-    isTeacher: isTeacher,
-    onOpen: () => setRpOpen(true),
-    onEdit: () => setRpEdit(true)
-  }), editMode ? /*#__PURE__*/React.createElement(window.WeeklyContactBook, {
+  }))), !slimLobby && reviewEl, editMode ? /*#__PURE__*/React.createElement(window.WeeklyContactBook, {
     week: week,
     allItems: allItems,
     qmProg: qmProgress,
@@ -5510,55 +5614,7 @@ function App() {
       saveWeeksSafe(w);
     }
   }) : isSummerLib ? (/* v317 (#6): Alan 要求移除「📌 題庫模式」說明卡（不必要）。 */
-  null) : !isTeacher && viewOrder.length === 0 ? null : (() => {
-    var tasksEl = /*#__PURE__*/React.createElement(window.TodayTasks, {
-      syncing: !cloudSeen,
-      week: week,
-      allItems: allItems,
-      qmProg: qmProgress,
-      weekId: weekId,
-      planRange: null /* v807：不標「今天」了（Alan：不需要今天要練這個） */,
-      categories: activeCategories,
-      onOpenTask: (cat, itemId) => {
-        setCatView({
-          ...cat,
-          itemId
-        });
-        scrollPageToTop();
-      }
-      /* v340: 之前週次沒完成的作業也要看得到（不然週次一過就「作業不見了」） */,
-      weeks: weeks,
-      weekOrder: viewOrder,
-      onOpenPastTask: (wid, cat, itemId) => {
-        var idx = viewOrder.indexOf(wid);
-        if (idx >= 0 && idx !== weekIdx) {
-          returnWeekRef.current = weekIdx; // 記住原本這一週，補完就回來
-          setWeekIdx(idx);
-        }
-        setCatView({
-          ...cat,
-          itemId
-        });
-        scrollPageToTop();
-      }
-    });
-    /* v776 每日練習：有開的人，大廳最上面是「開始今天的練習」，原本的任務清單收在它下面（沒開／還沒載入就是原樣） */
-    /* v785：老師開上課模式時，「今天的練習」預覽卡和 🧪 重置按鈕也收起來（只剩原本的任務清單） */
-    return dailyOn && dailyReady && window.DailyLobby && !(classMode && isTeacher) ? /*#__PURE__*/React.createElement(window.DailyLobby, {
-      user: user,
-      isTeacher: isTeacher,
-      weeks: weeks,
-      weekOrder: viewOrder,
-      weekId: weekId,
-      grade: grade,
-      qmProg: qmProgress,
-      progressItems: myProgressItems,
-      cloudDaily: myDaily,
-      checkin: myCheckin,
-      ready: cloudSeen,
-      lockActive: dailyLock
-    }, tasksEl) : tasksEl;
-  })(), !isTeacher && viewOrder.length === 0 ?
+  null) : !isTeacher && viewOrder.length === 0 || slimLobby ? null : lobbyTasks(), !isTeacher && viewOrder.length === 0 ?
   /*#__PURE__*/
   /* v377: 這個年級一週內容都還沒有 → 講清楚，不要顯示一排空白週次 */
   React.createElement("div", {
@@ -5572,7 +5628,7 @@ function App() {
   }, "\u8AB2\u7A0B\u4E00\u653E\u4E0A\u4F86\uFF0C\u9019\u88E1\u5C31\u6703\u51FA\u73FE\u672C\u9031\u8981\u7DF4\u7684\u6771\u897F\u3002"), /*#__PURE__*/React.createElement("button", {
     className: "qm-btn secondary",
     onClick: () => runWave(() => setViewLanding(true))
-  }, "\u2190 \u56DE\u9996\u9801")) : /*#__PURE__*/React.createElement(window.QuizModeBlocks, {
+  }, "\u2190 \u56DE\u9996\u9801")) : slimLobby && !editMode ? null : /*#__PURE__*/React.createElement(window.QuizModeBlocks, {
     syncing: !cloudSeen,
     week: week,
     weekId: weekId,
@@ -5595,23 +5651,29 @@ function App() {
       saveWeeksSafe(w);
     },
     onAddItem: handleAddItem
-  }), !editMode && viewOrder.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "growth-summary-row"
-  }, !editMode && user && window.TeacherLog && /*#__PURE__*/React.createElement(window.TeacherLog, {
-    email: String(user.email || '').toLowerCase()
-  }), /*#__PURE__*/React.createElement(window.GrowthInlineCard, {
+  }), !slimLobby && growthEl, !editMode && slimLobby && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.GuideFlow, {
+    page: flowPage,
+    setPage: x => {
+      setFlowPage(x);
+      scrollPageToTop();
+    },
+    pace: paceWeek,
+    nextF: paceNextF,
+    week: week,
+    weekId: weekId,
+    categories: activeCategories,
+    qmProg: qmProgress,
     weeks: weeks,
     weekOrder: viewOrder,
-    qmProg: qmProgress,
-    categories: activeCategories,
-    isSummer: isSummer,
-    onOpen: () => setGrowthOpen(true)
-  }), /*#__PURE__*/React.createElement(window.WeekSummaryTiles, {
-    done: totalDone,
-    total: totalItems,
-    avg: weekAvgScore,
-    streak: localStreak.count || (user && userProfile.streak ? userProfile.streak.count : 0)
-  })))), (!catView || editMode) && /*#__PURE__*/React.createElement(window.Footer, {
+    isCurrent: weekIdx === bestWeekIdx(viewOrder, weeks),
+    syncing: !cloudSeen,
+    onOpen: openUnit,
+    onExit: leaveLobby,
+    past: lobbyTasks(),
+    plan: showToday ? /*#__PURE__*/React.createElement(window.TodayPlan, todayPlanProps) : null,
+    review: reviewEl,
+    me: growthEl
+  }))), (!catView || editMode) && /*#__PURE__*/React.createElement(window.Footer, {
     onOpenGuide: () => setTourOpen(true)
   }), isTeacher && !classMode && window.AskPanel && !askOpen && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     className: 'ask-fab' + (catView || editMode ? ' with-nav' : ''),

@@ -723,7 +723,7 @@ function DailyLobby({
       setMixOpen(true);
       setOpen(true);
     }
-  }, "\uD83D\uDD01 \u7D9C\u5408\u8907\u7FD2\uFF1A\u4E4B\u524D\u5E7E\u9031\u6709 ", mixIds.length, " \u500B\u5B57\u8A72\u8907\u7FD2\u4E86"), /*#__PURE__*/React.createElement("button", {
+  }, "\uD83D\uDD01 \u7D9C\u5408\u8907\u7FD2\uFF1A\u4E4B\u524D\u5E7E\u9031\u6709 ", mixIds.length, " \u500B\u5B57\u8A72\u8907\u7FD2\u4E86"), children && /*#__PURE__*/React.createElement("button", {
     className: "dl-toggle",
     onClick: () => setShowAll(v => !v)
   }, showAll ? '收起 ▴' : '查看全部老師指定任務 ▾'), showAll && /*#__PURE__*/React.createElement("div", {

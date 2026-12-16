@@ -329,7 +329,7 @@ function DailyLobby({ user, isTeacher, weeks, weekOrder, weekId, grade, qmProg, 
       </div>
       {testMode && <div className="dl-test">🧪 測試：<button className="dl-toggle" disabled={resetting} onClick={() => resetToday(false)}>重置今天的練習</button>・<button className="dl-toggle" disabled={resetting} onClick={() => resetToday(true)}>重置今天＋本週單字卡進度</button></div>}
       {mixIds.length > 0 && <button className="dl-mix" onClick={() => { setMixOpen(true); setOpen(true); }}>🔁 綜合複習：之前幾週有 {mixIds.length} 個字該複習了</button>}
-      <button className="dl-toggle" onClick={() => setShowAll(v => !v)}>{showAll ? '收起 ▴' : '查看全部老師指定任務 ▾'}</button>
+      {children && <button className="dl-toggle" onClick={() => setShowAll(v => !v)}>{showAll ? '收起 ▴' : '查看全部老師指定任務 ▾'}</button>}
       {showAll && <div className="dl-all">{children}</div>}
       {open && playing && ReactDOM.createPortal(   /* ⚠ 放到 body：大廳裡的層疊順序比頂端列低，不搬出去頂端列會蓋在作答畫面上 */
         <DailyPlayer key={(mixSess ? 'm' : 'r') + round} session={playing} pool={mixSess ? info.poolAll : info.pool} groups={info.groupsAll} weeks={weeks} daily={daily} onUpdate={update}

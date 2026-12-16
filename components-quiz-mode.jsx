@@ -508,7 +508,7 @@ function qmStepLabel(step, rawName) {
   return it.type === 'quiz' && z === '測驗' ? '選擇題' : z;   // 「測驗」看不出在考什麼
 }
 /* 單元獨立區的首頁：一條固定的路線，照順序一關一關過，全部過了才開放更難的 */
-function UnitHub({ cat, unit, weekId, grade, qmProg, homework, lessonLocked, isTeacher, res, onRes, onPick }) {
+function UnitHub({ guideNext, cat, unit, weekId, grade, qmProg, homework, lessonLocked, isTeacher, res, onRes, onPick }) {
   const CC = window.ChallengeCore;
   const [lv, setLv] = useQM(null);   // 正在做的難度（null＝沒有、0＝跟作業一樣、1 難一點、2 超難）
   const [round, setRound] = useQM(1);
@@ -535,6 +535,7 @@ function UnitHub({ cat, unit, weekId, grade, qmProg, homework, lessonLocked, isT
       </div>
       {res && <button type="button" className="uz-res" onClick={onRes}>{res.yt ? '📺' : '📄'} 先看參考資料 →</button>}
       <div className="uz-sub">{allDone ? `🎉 ${steps.length} 關全部完成！` : `一共 ${steps.length} 關，做完一關會自動接下一關`}</div>
+      {allDone && guideNext && (() => { const g = guideNext(unit.items[0].id); return g ? <button type="button" className="gf-go uz-nextup" onClick={g.go}>{g.label}</button> : null; })()}
       <ol className="uz-steps">
         {steps.map((s, i) => {
           const dn = s.items.filter(isDone).length, cur = i === curI, lock = !isTeacher && i > unit.openTo;
@@ -1016,7 +1017,7 @@ function qmGroupByArticle(items) {
    CATEGORY VIEW — left sidebar + right quiz
    editMode=true → show all items (not just quiz-able), add/edit buttons
 ══════════════════════════════════════════════════════ */
-function QuizModeCategoryView({ openUnitOf, cat, items, weekId, onBack, editMode, onAddItem, onEditItem, onDeleteItem, onMoveItem, onReorderItems, openAssignFor, onAssignOpened, weekAllItems, onAutoLinkFlashcards, groupRes, onSaveGroupRes, weekChoices, onCopyToWeeks, onMoveQuestions, onCopyGroupToWeeks, homework, onSetHomework, onSetHomeworkMany, onRegenGroup, onReviewGroup, onDeleteGroup, onRenameGroup, onMoveGroupCat, allCategories, weekQuizItems, initialItemId, cloudProg, getNextTask, onOpenTask, reviewRun }) {
+function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, weekId, onBack, editMode, onAddItem, onEditItem, onDeleteItem, onMoveItem, onReorderItems, openAssignFor, onAssignOpened, weekAllItems, onAutoLinkFlashcards, groupRes, onSaveGroupRes, weekChoices, onCopyToWeeks, onMoveQuestions, onCopyGroupToWeeks, homework, onSetHomework, onSetHomeworkMany, onRegenGroup, onReviewGroup, onDeleteGroup, onRenameGroup, onMoveGroupCat, allCategories, weekQuizItems, initialItemId, cloudProg, getNextTask, onOpenTask, reviewRun }) {
   const [selectedItem, setSelectedItem] = useQM(null);
   const [phase,        setPhase]        = useQM('intro'); // 'intro' | 'flashcards' | 'quiz'
   /* v694：打開一個單元就多一筆歷史；「上一頁」／邊緣滑動返回＝回單元列表（不是離開網站，也不是直接回大廳）。 */
@@ -1434,6 +1435,9 @@ function QuizModeCategoryView({ openUnitOf, cat, items, weekId, onBack, editMode
     if (!nx && !passed) return null;
     const go = () => { if (nx) selectItem(nx); else { setSelectedItem(null); setPhase('intro'); try { window.scrollTo(0, 0); } catch (e) {} } };
     const st = nx && zone.steps.find(x => x.items.indexOf(nx) >= 0), same = st && st.items.some(it => it.id === selectedItem.id);
+    /* v809：整個單元做完 → 直接接路線上的下一個，不用回大廳自己找 */
+    const gn = !nx && guideNext ? guideNext(selectedItem.id) : null;
+    if (gn) { gn.go.label = gn.label; return gn.go; }
     go.label = !nx ? '🎉 全部完成！' : `${passed ? '下一關' : '先往下做'}：${qmStepLabel(st, zone.rawName)}${same ? '（下一份）' : ''} →`;
     go.auto = !!nx && passed;
     return go;
@@ -1500,7 +1504,7 @@ function QuizModeCategoryView({ openUnitOf, cat, items, weekId, onBack, editMode
       {/* v807：獨立區沒有側欄，只有一條「你在哪裡、怎麼回去」 */}
       {zoneOn && (
         <div className="uz-bar">
-          <button type="button" className="uz-back" onClick={zoneBack}>← {selectedItem && zone ? '回單元' : (fromPicker && zone ? '選別的單元' : '回大廳')}</button>
+          <button type="button" className="uz-back" onClick={zoneBack}>← {selectedItem && zone ? '回單元' : (fromPicker && zone ? '選別的單元' : backLabel || '回大廳')}</button>
           {selectedItem && zone && (() => {
             const i = zone.steps.findIndex(x => x.items.some(it => it.id === selectedItem.id)), st = zone.steps[i];
             const k = st ? st.items.findIndex(it => it.id === selectedItem.id) : 0;
@@ -2015,7 +2019,7 @@ function QuizModeCategoryView({ openUnitOf, cat, items, weekId, onBack, editMode
             </div>
           </div>
         ) : !selectedItem && zone ? (
-          <UnitHub cat={cat} unit={zone} weekId={weekId} grade={String(weekId || '').split('-')[0]} isTeacher={isTeacherView} qmProg={qmProg} homework={homework} lessonLocked={(it) => !!lessonOf(it)}
+          <UnitHub guideNext={guideNext} cat={cat} unit={zone} weekId={weekId} grade={String(weekId || '').split('-')[0]} isTeacher={isTeacherView} qmProg={qmProg} homework={homework} lessonLocked={(it) => !!lessonOf(it)}
             res={(groupRes || {})[`${cat.id}::${zone.rawName}`] || null} onRes={() => setResView(zone.rawName)} onPick={(it) => selectItem(it)}/>
         ) : !selectedItem && zoneOn && units.length ? (
           <UnitPicker cat={cat} units={units} onPick={(u) => { setZoneKey(u.key); try { window.scrollTo(0, 0); } catch (e) {} }}/>
@@ -7159,8 +7163,10 @@ function swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }) {
   const gr = clean(lt.grammarHw || lt.grammar);
   if (gr) LT.push(row('lt-g', 'Grammar', gr, '', 'grammar'));
   // 學校進度表上沒有、但這週老師有出的：閱讀寫作／綜合考卷（有東西才列，不往回找）
-  const MORE = ['reading', 'mock'].map(id => {
-    const c = cat(id); if (!c) return null;
+  /* v809：大廳只剩這一張卡了 → **每一類**都要檢查（進度表那週沒排文法、但老師有出文法，以前在六大分類看得到，現在也不能漏） */
+  const covered = new Set([...IT, ...LT].filter(Boolean).map(r => r.cat.id));
+  const MORE = (categories || []).filter(c => !covered.has(c.id)).map(c => {
+    const id = c.id;
     const list = getQuizItems(((week && week.items) || {})[id] || []); if (!list.length) return null;
     return { key: 'x-' + id, subj: c.titleZh || c.title, list, cat: c, wid: weekId, past: false, total: list.length,
       done: list.filter(x => isDone(weekId, x)).length, next: list.find(x => !isDone(weekId, x)) || null };
@@ -7170,6 +7176,21 @@ function swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder }) {
 /* v807（Alan：「先把這週進度放在最上面，寫清楚一點；不需要今天要練這個」）：
    大廳第一張。每一科：學校在上什麼 → 網站上要練的單元（有哪些單字、做到第幾個）→ 一點就進那個單元的獨立區。
    沒有匯入進度表的年級：照分類列出這週的單元。 */
+/* v809：「📌 作業」還剩幾天——本週作業清單拿掉之後，期限寫在單元上 */
+function swkDue(d, now) {
+  if (!d) return '';
+  const a = new Date(now || Date.now()); a.setHours(0, 0, 0, 0);
+  const n = Math.round((new Date(d + 'T00:00:00') - a) / 86400000);
+  return n > 1 ? `${n} 天後到期` : n === 1 ? '明天到期' : n === 0 ? '今天到期' : '已過期';
+}
+/* 這個單元是不是作業、期限哪一天、作業的部分做完了沒。hw＝那一週的 homework（{ 單元id: { dueDate } }） */
+function swkHw(u, hw, wid, qmProg) {
+  const list = u.items.filter(it => (hw || {})[it.id]);
+  if (!list.length) return null;
+  const left = list.filter(it => !((qmProg || {})[`${wid}_${it.id}`] || {}).done);
+  const due = left.map(it => hw[it.id].dueDate).filter(Boolean).sort()[0] || '';
+  return { done: !left.length, due };
+}
 function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, weekOrder, isCurrent, onOpen }) {
   const rows = useQMM(() => {
     const r = swkRows({ pace, week, weekId, categories, qmProg, weeks, weekOrder });
@@ -7232,6 +7253,225 @@ function SchoolWeekCard({ pace, nextF, week, weekId, categories, qmProg, weeks, 
       </div>
       <div className="swk-cols">
         {cols.map(c => <div key={c[0]} className="swk-col"><div className="swk-who">{c[0]}</div><ul>{c[1].map(row)}</ul></div>)}
+      </div>
+    </section>
+  );
+}
+
+/* ══ v809 這週的路線（Alan：「這週進度還是太複雜，應該直接有我的口語說：這週外師要準備…、中師要準備…，
+   然後就先從單字開始，再到下一個」「改成英文：Minn 的 Vocabulary、Word Study 的什麼、中師要準備 Grammar 的…」）══
+   一次只給一件事：① 老師用講的 ② 一個大按鈕 ③ 後面的步驟排成一列。純函式，測試直接跑。 */
+const WG_SUBJ = { vocab: 'Vocabulary', ltvocab: 'Vocabulary', word: 'Word Study', grammar: 'Grammar', reading: 'Reading', mock: 'Practice Exam' };
+const WG_RANK = ['Vocabulary', 'Word Study', 'Grammar', 'Reading', 'Practice Exam'];
+const wgSubj = (c) => (/單字$/.test(c.titleZh || '') ? 'Vocabulary' : WG_SUBJ[c.id] || c.title || c.titleZh || '');
+/* 外師／中師：分類名稱有寫就照寫；學校課表上 Word Study 是外師、Grammar 是中師（沒有課表的年級不猜） */
+const wgSide = (c, pace) => ((String(c.titleZh || '').match(/^(外師|中師)/) || [])[1] || (pace ? { word: '外師', grammar: '中師' }[c.id] : '') || '');
+const wgName = (s) => String(s || '').replace(/^from\s+/i, '').replace(/\s*相關的字$/, '').trim();
+const wgUniq = (a) => Array.from(new Set(a.filter(Boolean)));
+const wgList = (a, n) => (a.length > n ? a.slice(0, n).join('、') + ` 等 ${a.length} 組` : a.join('、'));
+const wgLabel = (s) => (s.side ? s.side + ' ' : '') + s.subj;
+function wgPlan(props) {
+  const { pace, week, weekId, categories, qmProg } = props;
+  let r = swkRows(props);
+  if (!r || !(r.IT.length || r.LT.length)) r = { IT: [], LT: [], MORE: (categories || []).map(c => ({ key: 'c-' + c.id, cat: c, wid: weekId, past: false,
+    list: getQuizItems(((week && week.items) || {})[c.id] || []) })).filter(x => x.list.length) };
+  const hw = (week && week.homework) || {};
+  const steps = [], others = [], wait = [];
+  [...r.IT, ...r.LT, ...r.MORE].forEach(row => {
+    const side = wgSide(row.cat, pace), subj = wgSubj(row.cat), base = { side, subj, cat: row.cat, wid: row.wid };
+    if (!row.list.length) { wait.push(base); return; }
+    const all = qmUnits(row.list, row.wid, qmProg).map(u => ({ ...u, hw: row.past ? null : swkHw(u, hw, row.wid, qmProg) }));
+    const other = (u) => others.push({ ...base, unit: u, pastNo: row.past ? (String(row.wid).match(/W(\d+)/) || [])[1] : '' });
+    if (row.past) { all.forEach(other); return; }              // 前幾週的：不排進這週的路線
+    const hasHw = all.some(u => u.hw);
+    const pick = all.filter(u => !hasHw || u.hw);              // 這一科有指定作業 → 只排作業；沒有指定 → 全部都排
+    if (hasHw) all.filter(u => !u.hw).forEach(other);
+    const done = (u) => (u.hw ? u.hw.done : !u.next);
+    const make = (us) => {
+      const left = us.filter(u => !done(u)), one = us.length === 1 ? us[0] : null;
+      return { ...base, key: row.cat.id + ':' + us[0].key, units: us, isHw: hasHw, names: wgUniq(us.map(u => wgName(u.name))), words: one ? one.words.length : 0,
+        total: one ? one.total : us.length, did: one ? (left.length ? one.done : one.total) : us.length - left.length, unitWord: one ? '關' : '組',
+        done: !left.length, next: left[0] || us[0], due: left.map(u => u.hw && u.hw.due).filter(Boolean).sort()[0] || '' };
+    };
+    /* 只有一關的小單元（Bio、Phon、Scope…）合成一個步驟，不要六列長得一樣 */
+    const small = pick.filter(u => u.total === 1), big = pick.filter(u => u.total !== 1);
+    big.slice().sort((a, b) => (/ \+ /.test(a.name) ? 1 : 0) - (/ \+ /.test(b.name) ? 1 : 0)).forEach(u => steps.push(make([u])));
+    if (small.length) steps.push(make(small));
+  });
+  const SD = ['外師', '中師', ''], rank = (s) => (s.isHw ? 0 : 1000) + SD.indexOf(s.side) * 100 + (WG_RANK.indexOf(s.subj) + 1 || 50);
+  steps.sort((a, b) => rank(a) - rank(b));                     // 作業先；外師→中師；單字→Word Study→Grammar→Reading（sort 是穩定的）
+  return { steps, others, wait, cur: steps.findIndex(s => !s.done) };
+}
+/* 老師講的話：照課表和作業組出來，不用每週打字 */
+function wgSay({ steps, others, wait }, { nextF, when } = {}) {
+  const lines = [], wk = when || '這週';
+  ['外師', '中師', ''].forEach(side => {
+    const mine = steps.filter(s => s.side === side), bySubj = {};
+    mine.forEach(s => { (bySubj[s.subj] = bySubj[s.subj] || []).push(...s.names); });
+    const parts = Object.keys(bySubj).map(k => {
+      const ns = wgUniq(bySubj[k].map(n => (k === 'Vocabulary' ? n.replace(/\s*[-–—]\s*part\b.*$/i, '') : n)));
+      return k === 'Vocabulary' ? `${wgList(ns, 2)} 的 Vocabulary` : `${k} 的 ${wgList(ns, 3)}`;
+    });
+    const f = side && nextF && nextF[side === '外師' ? 'it' : 'lt'], fn = f ? String(f.name || '').replace(/\s*\(.*\)\s*$/, '') : '';
+    const exam = !fn ? '' : f.in === 0 ? `${wk}要考 ${fn}` : f.in === 1 ? `下週要考 ${fn}` : '';
+    const name = side ? (lines.length ? side : wk + side) : (lines.length ? '另外' : wk);
+    const examTxt = exam ? (name.startsWith(wk) ? exam.replace(wk, '') : exam) + '，' : '';
+    if (parts.length) lines.push(`${name}${examTxt}要準備 ${parts.join('，還有 ')}。`);
+    const w = wgUniq(wait.filter(x => side && x.side === side).map(x => x.subj));
+    if (w.length) lines.push(`${parts.length || !examTxt ? side + '的 ' : name + examTxt}${w.join('、')} 老師還在準備，好了就會出現在這裡。`);
+    const p = others.find(o => side && o.side === side && o.pastNo && o.unit.next);
+    if (p) lines.push(`${side}的 ${p.subj} 在 Week ${p.pastNo}，放在最下面的「其他練習」。`);
+  });
+  return lines;
+}
+function wgNow({ steps, cur }) {
+  const lab = (x) => (x.side ? x.side + '的 ' : ' ') + x.subj;
+  if (!steps.length) return '';
+  if (cur < 0) return '太棒了！這週要準備的都完成了。';
+  const s = steps[cur], did = steps.filter(x => x.done);
+  if (did.length) return `${wgUniq(did.map(x => lab(x).trim())).join('、')} 完成了，做得很好！接下來練${lab(s)}。`;
+  return s.did ? `上次做到一半，我們繼續練${lab(s)}。` : `我們先從${lab(s)} 開始！`;
+}
+/* 選練習那一頁的卡片：同一位老師的同一科＝一張。units＝這週要準備的、extra＝沒指定的或前幾週的（想多練才做） */
+function wgCards(plan) {
+  const out = [], of = (x) => {
+    const key = x.side + '|' + x.subj;
+    let c = out.find(y => y.key === key);
+    if (!c) { c = { key, side: x.side, subj: x.subj, cat: x.cat, units: [], extra: [], cur: false }; out.push(c); }
+    return c;
+  };
+  const ok = (u) => (u.hw ? u.hw.done : !u.next);
+  plan.steps.forEach((s, i) => { const c = of(s); if (i === plan.cur) c.cur = true; s.units.forEach(u => c.units.push({ u, cat: s.cat, wid: s.wid, done: ok(u) })); });
+  plan.others.forEach(o => of(o).extra.push({ u: o.unit, cat: o.cat, wid: o.wid, pastNo: o.pastNo, done: ok(o.unit) }));
+  return out.map(c => {
+    const main = c.units.length ? c.units : c.extra;
+    return { ...c, total: main.length, did: main.filter(x => x.done).length, done: main.every(x => x.done),
+      names: wgUniq(main.map(x => wgName(x.u.name))), due: c.units.filter(x => !x.done && x.u.hw && x.u.hw.due).map(x => x.u.hw.due).sort()[0] || '' };
+  });
+}
+/* 做完一個單元：同一科還有沒有下一個？整週都好了沒？（剛做完的那一個一律當作完成，進度可能還沒更新到） */
+function wgFin(plan, itemId) {
+  const has = (x) => x.u.items.some(it => it.id === itemId), cards = wgCards(plan);
+  const card = cards.find(c => c.units.some(has) || c.extra.some(has));
+  if (!card) return null;
+  const left = (c) => c.units.filter(x => !x.done && !has(x));
+  return { card, name: wgName([...card.units, ...card.extra].find(has).u.name), next: left(card)[0] || null, all: cards.every(c => !left(c).length) };
+}
+/* ══ v809 學生的四頁（Alan：「變成遊戲那一種下一頁下一頁的感覺…但還是要有質感」）══
+   老師說 → 選科目 → 選單元（只有一個就跳過）→ 練習 → 完成。不做成卡通：沿用登入頁的書桌照片、襯線字、米色紙。
+   page 存在 app（練習時這個元件會被卸載），{ p, wk, k, id }；wk 不是現在這一週就不算數。 */
+const GF_IMG = { vocab: 'vocab', ltvocab: 'vocab', word: 'word', grammar: 'grammar', reading: 'reading', mock: 'reading' };
+const gfImg = (c) => `cards/${(c && GF_IMG[c.id]) || 'vocab'}.jpg`;
+function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, past, plan: planEl, review, me, ...props }) {
+  const { week, weekId, pace, categories, qmProg, weeks, weekOrder } = props;
+  const plan = useQMM(() => wgPlan({ week, weekId, pace, categories, qmProg, weeks, weekOrder }), [week, weekId, pace, categories, qmProg, weeks, weekOrder]);
+  const cards = useQMM(() => wgCards(plan), [plan]);
+  const no = (pace && pace.n) || (String(weekId).match(/W(\d+)/) || [])[1];
+  /* 老師說的那一頁：每天第一次進來才出現；看別週直接到選科目 */
+  const sayKey = 'alan-say:' + ((window._currentUser && window._currentUser.uid) || 'anon'), today = new Date().toDateString() + '|' + weekId;
+  const first = useQMM(() => { let v = ''; try { v = localStorage.getItem(sayKey) || ''; } catch (e) {} return isCurrent && v !== today ? 'say' : 'map'; }, [weekId, isCurrent]);
+  const pg = page && page.wk === weekId ? page : { p: first };
+  const go = (p, x) => { if (pg.p === 'say') { try { localStorage.setItem(sayKey, today); } catch (e) {} } setPage({ p, wk: weekId, ...x }); };
+  const open = (x) => { setPage({ p: pg.p === 'sub' ? 'sub' : 'map', wk: weekId, k: pg.k }); onOpen(x.wid, x.cat, x.u.items[0].id, x.u.total === 1); };
+  const pick = (c) => { const all = [...c.units, ...c.extra]; if (all.length === 1) open(all[0]); else go('sub', { k: c.key }); };
+  const dueEl = (d) => (d ? <span className={'gf-due' + (/今天|已過期/.test(swkDue(d)) ? ' late' : '')}>作業 {swkDue(d)}</span> : null);
+  const card = pg.p === 'sub' ? cards.find(c => c.key === pg.k) : null;
+  const fin = pg.p === 'fin' ? wgFin(plan, pg.id) : null;
+  const p = (pg.p === 'sub' && !card) || (pg.p === 'fin' && !fin) ? 'map' : pg.p;
+  const back = p === 'say' ? onExit : p === 'map' ? () => go('say') : () => go('map');
+  const sideZh = (s) => (s ? <span className="gf-side">{s}</span> : null);
+
+  const say = () => {
+    const own = String((week && week.guideSay) || '').trim(), note = String((week && week.parentNote) || '').trim(), now = wgNow(plan);
+    const lines = own ? own.split(/\n+/) : wgSay(plan, { nextF, when: isCurrent ? '這週' : `第 ${no} 週` });
+    return (
+      <div className="gf-spread">
+        <figure className="gf-photo"><img src={gfImg(plan.steps[Math.max(0, plan.cur)] && plan.steps[Math.max(0, plan.cur)].cat)} alt=""/></figure>
+        <div className="gf-text">
+          <h1 className="gf-wk">Week {no}</h1>
+          {week && week.dateRange && <div className="gf-date">{week.dateRange}</div>}
+          <div className="gf-say">
+            {lines.map((l, i) => <p key={i}>{l}</p>)}
+            {note && <p>{note}</p>}
+            <p className="gf-lead">{now || (syncing ? '正在讀取這週的內容…' : '練習還沒放上來，放好就會出現在這裡。')}</p>
+          </div>
+          <div className="gf-sign">Alan</div>
+          <button type="button" className="gf-go" onClick={() => go('map')}>{plan.cur < 0 && cards.length ? '看這週的練習' : '開始準備'}</button>
+        </div>
+      </div>
+    );
+  };
+  const map = () => (<>
+    <header className="gf-head">
+      <div className="gf-date">Week {no}{week && week.dateRange ? ` · ${week.dateRange}` : ''}</div>
+      <h1>{!cards.length ? (syncing ? '正在讀取這週的內容…' : '老師還沒放這週的練習') : plan.steps.length && plan.cur < 0 ? '這週要準備的都完成了' : isCurrent ? '今天想練什麼？' : '想練哪一種？'}</h1>
+    </header>
+    <div className={cards.length > 3 ? 'gf-cards gf-four' : cards.length === 3 ? 'gf-cards gf-three' : 'gf-cards'}>
+      {cards.map(c => (
+        <button type="button" key={c.key} className={'gf-card' + (c.cur ? ' cur' : '') + (c.done ? ' done' : '')} onClick={() => pick(c)}>
+          <img src={gfImg(c.cat)} alt=""/>
+          <span className="gf-c">
+            <span className="gf-tag">{c.cur ? '從這裡開始' : c.done ? '完成' : ''}</span>
+            {sideZh(c.side)}
+            <b>{c.subj}</b>
+            <em>{wgList(c.names, 2).replace(' 組', ' 個')}</em>
+            <span className="gf-foot"><span className="gf-bar"><i style={{ width: Math.round(c.did / c.total * 100) + '%' }}/></span><span>{c.did} / {c.total}</span></span>
+            {!c.done && dueEl(c.due)}
+          </span>
+        </button>
+      ))}
+    </div>
+    <div className="gf-more">{past}{review}{planEl}</div>
+  </>);
+  const line = (x, i, cur) => (
+    <li key={x.wid + x.u.key}>
+      <button type="button" className={'gf-row' + (cur ? ' cur' : '') + (x.done ? ' done' : '')} onClick={() => open(x)}>
+        <span className="gf-no">{x.done ? <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="完成"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> : i}</span>
+        <span className="gf-n"><b>{wgName(x.u.name)}</b><em>{x.u.words.length ? `${x.u.words.length} 個單字 · ` : ''}{x.u.done ? `完成 ${x.u.done} / ${x.u.total} 關` : `${x.u.total} 關`}{x.pastNo ? ` · Week ${x.pastNo}` : ''}</em></span>
+        {!x.done && x.u.hw && dueEl(x.u.hw.due)}
+        <span className="gf-act">{x.done ? '再練一次' : x.u.done ? '繼續' : '開始'}</span>
+      </button>
+    </li>
+  );
+  const sub = () => {
+    const ni = card.units.findIndex(x => !x.done);
+    return (
+      <div className="gf-spread">
+        <figure className="gf-photo"><img src={gfImg(card.cat)} alt=""/></figure>
+        <div className="gf-text">
+          {sideZh(card.side)}
+          <h1 className="gf-wk">{card.subj}</h1>
+          {card.units.length > 0 && <ol className="gf-toc">{card.units.map((x, i) => line(x, i + 1, i === ni))}</ol>}
+          {card.extra.length > 0 && (<>
+            {card.units.length > 0 && <h2 className="gf-h2">想多練</h2>}
+            <ol className="gf-toc">{card.extra.map((x, i) => line(x, card.units.length + i + 1, false))}</ol></>)}
+        </div>
+      </div>
+    );
+  };
+  const finish = () => (
+    <div className="gf-spread">
+      <figure className="gf-photo"><img src={gfImg(fin.card.cat)} alt=""/></figure>
+      <div className="gf-text gf-fin">
+        {sideZh(fin.card.side)}
+        <div className="gf-date">{fin.card.subj}</div>
+        <h1 className="gf-wk">{fin.name}</h1>
+        <p className="gf-lead">{fin.all ? '完成了！這週要準備的，全部都做完了。' : fin.next ? '完成了，做得很好。' : `完成了！這週的 ${fin.card.subj} 都做完了。`}</p>
+        {fin.next
+          ? <button type="button" className="gf-go" onClick={() => open(fin.next)}>下一個：{wgName(fin.next.u.name)}</button>
+          : <button type="button" className="gf-go" onClick={() => go('map')}>{fin.all ? '看這週的成果' : '選下一種練習'}</button>}
+        {fin.next && <button type="button" className="gf-link" onClick={() => go('map')}>回去選別的練習</button>}
+      </div>
+    </div>
+  );
+  return (
+    <section className="gf" aria-label="這週要準備的">
+      <nav className="gf-nav">
+        <button type="button" className="gf-back" onClick={back}><span aria-hidden="true">←</span> 上一頁</button>
+        {p !== 'me' && me && <button type="button" className="gf-back gf-me" onClick={() => go('me')}>我的成績</button>}
+      </nav>
+      <div key={p + (pg.k || '') + (pg.id || '')} className={'gf-page gf-p-' + p}>
+        {p === 'say' ? say() : p === 'sub' ? sub() : p === 'fin' ? finish() : p === 'me' ? <><header className="gf-head"><h1>我的成績</h1></header>{me}</> : map()}
       </div>
     </section>
   );
@@ -7327,9 +7567,8 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
       </>)}
       {!plan.allDone && rvwTile && <div className="tp-tiles tp-one">{rvwTile}</div>}
       <div className="tp-foot">
-        <span>{plan.assignedMode ? '本週作業' : '本週練習'} <b>{plan.done}</b> / {plan.total}</span>
         {isTeacher && <em>老師預覽：學生看到的是自己的進度</em>}
-        {!plan.allDone && hasPast && <button type="button" className="tp-link" onClick={() => setSheet('review')}>📕 其他複習</button>}
+        {!plan.allDone && hasPast && <button type="button" className="tp-link" onClick={() => setSheet('review')}>其他複習</button>}
       </div>
       {sheet === 'review' && <TpReviewSheet units={units} weekId={weekId} qmProg={qmProg} categories={categories} exam={review} weakText={weakText}
         label={label} lesson={lesson} hasMistakes={hasMistakes} misLoading={misLoading} onMistakes={openMistakes}
@@ -7468,7 +7707,7 @@ function TpChallengeSheet({ subs, weekId, left, onStart, onClose }) {
    點一條直達該單元；做到一半顯示「繼續」；完成打勾。
    （老師編輯模式仍用下面的 WeeklyContactBook 來釘作業/寫給家長的話）
 ══════════════════════════════════════════════════════ */
-function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, weeks, weekOrder, onOpenPastTask, syncing, planRange }) {
+function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, weeks, weekOrder, onOpenPastTask, syncing, planRange, slim }) {
   /* 🔴 v509（Alan：「一樣預設都是合起來的，不然太長了，小朋友自己點開即可；
        以及如果跳出頁面再回來，一樣要合起來」）
      ⚠ v505 我修錯地方了：Alan 給的圖是**側欄**，我就只改了側欄的 qm-ugroup，
@@ -7749,16 +7988,7 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
     );
   };
 
-  return (
-    <section className="tt" aria-label="本週作業">
-      <div className="tt-head">
-        <span className="tt-title">📌 本週作業</span>   {/* v793（Alan）：上面已經有「今天做這個」，這張改名，免得以為是兩份功課 */}
-        {tasks.length > 0 && !allDone && <span className="tt-count">完成 {doneN} / {tasks.length}</span>}
-      </div>
-      {note && <div className="tt-note">💬 老師的話：{note}</div>}
-
-      {/* v340: 之前沒完成的作業——週次往前推也不會「作業不見了」，點一下就回去補做 */}
-      {pastDue.length > 0 && (
+  const pastEl = pastDue.length > 0 && (
         <div className={'tt-past' + (pastOpen ? '' : ' closed')}>
           {/* v341: 點標題就完全收合／展開（收起來時整張清單都不見，只留一行提醒） */}
           <button
@@ -7768,7 +7998,7 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
           >
             <span className="tt-past-chev" aria-hidden="true">{pastOpen ? '▾' : '▸'}</span>
             <span className="tt-past-headtext">
-              <b>⚠️ 之前有作業還沒完成</b>
+              <b>{slim ? `還有 ${pastDue.length} 項作業沒補做` : '⚠️ 之前有作業還沒完成'}</b>
               <span>{pastOpen ? '補做完才算完成喔！' : '點一下看是哪幾項'}</span>
             </span>
           </button>
@@ -7841,7 +8071,34 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
             </div>
           )}
         </div>
-      )}
+      );
+  /* v268: 一天的收尾儀式 */
+  const celeEl = cele && ReactDOM.createPortal(   /* v786：放到 body——任務卡本身會讓 fixed 變成相對於卡片，按鈕跑出畫面外 */
+        <div className="tt-cele-overlay" onClick={() => setCele(false)}>
+          <div className="tt-cele" onClick={e => e.stopPropagation()}>
+            <div className="tt-cele-emoji" aria-hidden="true">🎉</div>
+            <div className="tt-cele-title">本週作業全部完成！</div>
+            <div className="tt-cele-sub">
+              完成 {tasks.length} 項{celeAvg != null ? ` · 平均 ${celeAvg} 分` : ''}，明天見！
+            </div>
+            <button className="qm-btn primary" onClick={() => setCele(false)}>太棒了 ✓</button>
+          </div>
+        </div>,
+        document.body);
+  /* v809（Alan：圖1 那兩塊學生不需要了）：一般年級的作業標在「這週進度」的單元上，
+     這裡只留「之前沒做完的」那一行和全部做完的慶祝畫面；暑假／文法專區還是整張清單。 */
+  if (slim) return <>{pastEl || null}{celeEl || null}</>;
+
+  return (
+    <section className="tt" aria-label="本週作業">
+      <div className="tt-head">
+        <span className="tt-title">📌 本週作業</span>   {/* v793（Alan）：上面已經有「今天做這個」，這張改名，免得以為是兩份功課 */}
+        {tasks.length > 0 && !allDone && <span className="tt-count">完成 {doneN} / {tasks.length}</span>}
+      </div>
+      {note && <div className="tt-note">💬 老師的話：{note}</div>}
+
+      {/* v340: 之前沒完成的作業——週次往前推也不會「作業不見了」，點一下就回去補做 */}
+      {pastEl}
 
       {tasks.length === 0 ? (
         <div className="tt-empty">{syncing ? '正在讀取最新的作業…' : '這週老師沒有指定作業——從下面的六大分類挑一個練習吧！'}</div>
@@ -7886,18 +8143,7 @@ function TodayTasks({ week, allItems, qmProg, weekId, categories, onOpenTask, we
       )}
       {allDone && <div className="tt-alldone">🎉 本週作業都完成了，太棒了！</div>}
       {/* v268: 一天的收尾儀式 */}
-      {cele && ReactDOM.createPortal(   /* v786：放到 body——任務卡本身會讓 fixed 變成相對於卡片，按鈕跑出畫面外 */
-        <div className="tt-cele-overlay" onClick={() => setCele(false)}>
-          <div className="tt-cele" onClick={e => e.stopPropagation()}>
-            <div className="tt-cele-emoji" aria-hidden="true">🎉</div>
-            <div className="tt-cele-title">本週作業全部完成！</div>
-            <div className="tt-cele-sub">
-              完成 {tasks.length} 項{celeAvg != null ? ` · 平均 ${celeAvg} 分` : ''}，明天見！
-            </div>
-            <button className="qm-btn primary" onClick={() => setCele(false)}>太棒了 ✓</button>
-          </div>
-        </div>,
-        document.body)}
+      {celeEl}
     </section>
   );
 }
@@ -7973,6 +8219,12 @@ function WeeklyContactBook({ week, allItems, qmProg, weekId, categories, onEnter
       </button>
       {!collapsed && (
         <div className="cb-body">
+          {editMode && (
+            <div className="cb-note">
+              <span className="cb-note-ico">🗣</span>
+              <ET value={week.guideSay || ''} editMode multiline placeholder="大廳開場白：想自己講就寫在這裡；留空會照課表和作業自動寫好" onChange={v => onUpdateWeek({ guideSay: v })} className="cb-note-input"/>
+            </div>
+          )}
           {(note || editMode) && (
             <div className="cb-note">
               <span className="cb-note-ico">💬</span>
@@ -11838,4 +12090,4 @@ function ScaleLinePlayer({ item, progressKey, onBack, onBackToTasks, onNextTask 
   );
 }
 
-Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, TodayPlan, WeekLine, SchoolWeekCard, swkRows, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle });
+Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, TodayPlan, WeekLine, SchoolWeekCard, GuideFlow, wgPlan, wgFin, swkRows, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle });

@@ -55,7 +55,7 @@ const r4 = swkRows({ pace, week: { items: {} }, weekId: 'g4-2026F-W01', categori
 ok('不跨學期往回找', r4.LT[0].total === 0);
 
 // 接線
-ok('v807：這週進度在最前面，做完的三條路在它下面', app.indexOf('<window.SchoolWeekCard') > 0 && app.indexOf('<window.SchoolWeekCard') < app.indexOf('<window.TodayPlan') && !/今天要練習 \$\{/.test(dist));
+ok('v807：這週進度在最前面，做完的三條路在它下面', /plan=\{showToday \? <window\.TodayPlan/.test(app) && !/今天要練習 \$\{/.test(dist));
 ok('練習在前一週 → 跳過去並記住回來的週次', /returnWeekRef\.current = weekIdx; setWeekIdx\(idx\); \}   \/\/ 練習在前一週/.test(app));
 ok('窄螢幕一欄、1100 以上才兩欄', /@media \(min-width: 1100px\) \{ \.swk-cols \{ grid-template-columns: repeat\(2/.test(css));
 ok('v801：paceWeek 算在 weekId 宣告之後（不然永遠是 null）', app.indexOf('const weekId = viewOrder') > 0 && app.indexOf('const weekId = viewOrder') < app.indexOf('const paceWeek = useAppMemo') && app.indexOf('const [pacing, setPacing]') < app.indexOf('const paceWeek = useAppMemo'));
