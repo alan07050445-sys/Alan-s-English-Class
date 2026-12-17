@@ -2990,7 +2990,7 @@ function autoStarsForItem(item, prog, cloudShape) {
   if (pct == null) {
     /* 沒有分數的分段閱讀＝純閱讀（v387 那種沒出題的），整篇讀完就給。
        ⚠ 其他分數型沒有分數＝資料不完整，不給——寧可少給也不要無中生有。 */
-    return (type === 'guided-reading' && prog.done) ? 10 : 0;
+    return ((type === 'guided-reading' || type === 'reading-skill') && prog.done) ? 10 : 0;
   }
   return pct >= 100 ? 15 : (pct >= 80 ? 10 : 0);
 }
