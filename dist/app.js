@@ -3124,11 +3124,27 @@ function App() {
     }
     if (plan.intent === 'wordstudy') {
       say('出題中…（Word Study）');
+      var PP = window.PluralPath;
+      if (PP && PP.isPluralTopic(plan.topic)) {
+        // v814 單複數：用內建的常用字走闖關路線
+        var _r2 = await PP.make({
+          ask: window._aiAsk,
+          model: 'claude-sonnet-5',
+          text: PP.prefill(plan.topic),
+          grade: g,
+          note,
+          onProgress: d => say(d < 2 ? '出題中…（寫句子）' : '出題中…（檢查答案）')
+        });
+        return PP.build({
+          words: _r2.plurals,
+          title: plan.title || plan.topic
+        });
+      }
       var AP = window.AffixPath,
         at = AP && AP.isAffixTopic(plan.topic) ? AP.prefill(plan.topic) : '';
       if (at && AP.parseAffixes(at).affixes.length >= 2 && !AP.parseAffixes(at).bad.length) {
         // v813 字首字尾：跟「一鍵出 Word Study」一樣走闖關路線
-        var _r2 = await AP.make({
+        var _r3 = await AP.make({
           ask: window._aiAsk,
           model: 'claude-sonnet-5',
           text: at,
@@ -3137,8 +3153,8 @@ function App() {
           onProgress: d => say(d < 2 ? '出題中…（想單字）' : '出題中…（檢查答案）')
         });
         return AP.build({
-          affixes: _r2.affixes,
-          words: _r2.words,
+          affixes: _r3.affixes,
+          words: _r3.words,
           title: plan.title || plan.topic
         });
       }
@@ -3207,16 +3223,16 @@ function App() {
     if (plan.intent === 'exam') {
       /* 📸 考卷：aiReadExamSheet 本來就直接吐一份完整的 exam 單元，不用再出題。 */
       say('讀考卷中…');
-      var _r3 = await window.aiReadExamSheet({
+      var _r4 = await window.aiReadExamSheet({
         images: (plan.images || []).map(i => ({
           media_type: i.media_type,
           data: i.data
         })),
         onProgress: (a, b) => say(`讀考卷中… ${a}/${b} 張`)
       });
-      var warn = (_r3.warnings || []).concat((_r3.skipped || []).map(x => '跳過：' + x));
+      var warn = (_r4.warnings || []).concat((_r4.skipped || []).map(x => '跳過：' + x));
       return [{
-        ..._r3.item,
+        ..._r4.item,
         id: 'ex' + Date.now().toString(36),
         _warn: warn
       }];
@@ -4498,14 +4514,14 @@ function App() {
       window.saveWeekOrder(r.order);
       showToast(`「${entry.label}」整週救回來了 ✓`);
     } else {
-      var _r4 = window.trashRestoreUnits(weeksRef.current, entry);
-      if (!_r4.ok) {
-        showToast(_r4.error === 'noweek' ? `原本那一週（${entry.weekLabel}）已經不在了，先把那一週救回來。` : _r4.error === 'already' ? '這些單元已經在原本那一週了。' : '救不回來。');
+      var _r5 = window.trashRestoreUnits(weeksRef.current, entry);
+      if (!_r5.ok) {
+        showToast(_r5.error === 'noweek' ? `原本那一週（${entry.weekLabel}）已經不在了，先把那一週救回來。` : _r5.error === 'already' ? '這些單元已經在原本那一週了。' : '救不回來。');
         return false;
       }
-      setWeeks(_r4.weeks);
-      saveWeeksSafe(_r4.weeks);
-      showToast(`救回來了：${_r4.restored} 個單元${_r4.skipped ? `（${_r4.skipped} 個本來就在）` : ''} ✓`);
+      setWeeks(_r5.weeks);
+      saveWeeksSafe(_r5.weeks);
+      showToast(`救回來了：${_r5.restored} 個單元${_r5.skipped ? `（${_r5.skipped} 個本來就在）` : ''} ✓`);
     }
     window.trashRemove(grade, entry.id).then(() => {}, () => {});
     setTrashList(l => (l || []).filter(e => e.id !== entry.id));

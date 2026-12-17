@@ -417,7 +417,9 @@ function qmMarkWord(text, word) {
 function taMarkWrong(text, part) {
   const t = String(text || ''), p = String(part || '').trim();
   if (!p) return t;
-  const i = t.toLowerCase().indexOf(p.toLowerCase());
+  /* v814：先找完整的單字（「Many man…」不要標到 Many 裡面的 man），找不到才照原本的找法 */
+  const re = new RegExp('(^|[^A-Za-z])(' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![A-Za-z])', 'i'), m = re.exec(t);
+  const i = m ? m.index + m[1].length : t.toLowerCase().indexOf(p.toLowerCase());
   if (i < 0) return t;
   return [t.slice(0, i), <mark key="m" className="ta-wrong-mark">{t.slice(i, i + p.length)}</mark>, t.slice(i + p.length)];
 }

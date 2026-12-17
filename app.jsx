@@ -2155,6 +2155,11 @@ function App() {
     }
     if (plan.intent === 'wordstudy') {
       say('出題中…（Word Study）');
+      const PP = window.PluralPath;
+      if (PP && PP.isPluralTopic(plan.topic)) {                 // v814 單複數：用內建的常用字走闖關路線
+        const r = await PP.make({ ask: window._aiAsk, model: 'claude-sonnet-5', text: PP.prefill(plan.topic), grade: g, note, onProgress: (d) => say(d < 2 ? '出題中…（寫句子）' : '出題中…（檢查答案）') });
+        return PP.build({ words: r.plurals, title: plan.title || plan.topic });
+      }
       const AP = window.AffixPath, at = AP && AP.isAffixTopic(plan.topic) ? AP.prefill(plan.topic) : '';
       if (at && AP.parseAffixes(at).affixes.length >= 2 && !AP.parseAffixes(at).bad.length) {   // v813 字首字尾：跟「一鍵出 Word Study」一樣走闖關路線
         const r = await AP.make({ ask: window._aiAsk, model: 'claude-sonnet-5', text: at, grade: g, note, onProgress: (d) => say(d < 2 ? '出題中…（想單字）' : '出題中…（檢查答案）') });

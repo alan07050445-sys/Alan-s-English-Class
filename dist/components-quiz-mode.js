@@ -584,7 +584,10 @@ function taMarkWrong(text, part) {
   var t = String(text || ''),
     p = String(part || '').trim();
   if (!p) return t;
-  var i = t.toLowerCase().indexOf(p.toLowerCase());
+  /* v814：先找完整的單字（「Many man…」不要標到 Many 裡面的 man），找不到才照原本的找法 */
+  var re = new RegExp('(^|[^A-Za-z])(' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![A-Za-z])', 'i'),
+    m = re.exec(t);
+  var i = m ? m.index + m[1].length : t.toLowerCase().indexOf(p.toLowerCase());
   if (i < 0) return t;
   return [t.slice(0, i), /*#__PURE__*/React.createElement("mark", {
     key: "m",
