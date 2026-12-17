@@ -499,7 +499,7 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
             <GuidedReadingEditor
               itemId={form.id}
               itemTitle={form.title || ''}
-              itemGroup={form.group || ''}
+              itemGroup={form.group || ''} onChangeGroup={v => update("group", v)}
               /* v407：AI 出題若順便做了「閱讀技巧」，它是另一個型別的單元、
                  塞不進分段閱讀的資料結構 → 掛在 __side，存檔時由 app.jsx 一起建立。 */
               onSideItems={items => update("__side", items)}
@@ -4172,7 +4172,7 @@ function GrQuestionsEditor({ qs, onChange, impOpen, onToggleImp, impText, onImpT
 /* ── GuidedReadingEditor 分段閱讀（v276；v277 照片＋裁切；v278 PDF；v281 綜合題）──
    段落 = { id, text, img?:{url, ar, y0, y1}, questions:[{kind:'mc',q,options[4],answer} | {kind:'short',q,keyPoints}] }
    grFinal = 全部讀完後的整篇綜合題（同題目格式）；img 只存裁切範圍，不產生新圖檔 */
-function GuidedReadingEditor({ itemId, itemTitle, itemGroup, onSideItems, sideItems, requiresId, onChangeRequires, catItems, weekItems, linkedFlashcardId, onChangeLinked, linkedFcRequired, onChangeRequired, audioUrl, onChangeAudio, cover, onChangeCover, segments, onChange, finalQs, onChangeFinal }) {
+function GuidedReadingEditor({ itemId, itemTitle, itemGroup, onChangeGroup, onSideItems, sideItems, requiresId, onChangeRequires, catItems, weekItems, linkedFlashcardId, onChangeLinked, linkedFcRequired, onChangeRequired, audioUrl, onChangeAudio, cover, onChangeCover, segments, onChange, finalQs, onChangeFinal }) {
   // v364: 單字卡多半在「單字」分類，只找同分類會找不到 → 改看整週所有分類
   const fcOptions = (((weekItems && weekItems.length) ? weekItems : (catItems || []))
     .filter(it => it.type === 'flashcard' && (it.cards || []).length > 0));
@@ -4236,6 +4236,30 @@ function GuidedReadingEditor({ itemId, itemTitle, itemGroup, onSideItems, sideIt
   const removeBg = () => {
     setSide(side.filter(x => x && x.type !== 'lesson'));
     if (onChangeRequires && bgItem && requiresId === bgItem.id) onChangeRequires('');
+  };
+  /* v812：已經有段落（照片課本也可以）→ 一次補齊其他關：讀之前、每段題目（沒有才出）、技巧、總測驗 */
+  const [rpSk, setRpSk] = useS([]), [rpRun, setRpRun] = useS(''), [rpMsg, setRpMsg] = useS('');
+  const runPath = async () => {
+    setRpMsg(''); setRpRun('讀取每一段的文字…');
+    try {
+      const list = segRef.current || [], texts = [];
+      for (const sg of list) { let t = ''; try { t = await grSegMainText(sg); } catch (e) {} texts.push((t || '').trim()); }
+      if (texts.join(' ').split(/\s+/).filter(Boolean).length < 40) throw new Error('讀不到足夠的文字（至少 40 個英文字）。照片段落要先按「🔍 辨識單字」。');
+      if (!String(itemTitle || '').trim()) throw new Error('請先填上面的單元名稱。');
+      const gName = String(itemGroup || '').trim() || itemTitle.trim();
+      if ((weekItems || []).some(x => x && /^rp/.test(String(x.id)) && x.type === 'quiz' && String(x.group || '').trim() === gName)) throw new Error('這一篇已經有總測驗了。要重做的話，先把舊的「閱讀技巧」和「總測驗」刪掉再按。');
+      const old = list.reduce((a, s) => a.concat((s.questions || []).map(q => q.q)), (finalQs || []).map(q => q.q)).filter(Boolean);
+      const r = await window.ReadingPath.make({ ask: window._aiAsk, model: (typeof GN_READ_MODEL !== 'undefined' && GN_READ_MODEL) || 'claude-sonnet-5', segs: texts, title: itemTitle, grade: aiGrade, note: aiNote, skills: rpSk,
+        guided: window.aiMakeGuidedQuestions, background: bgItem || bgSaved ? null : window.aiMakeReadingBackground, oldQs: old.length ? old : null, onProgress: (d, t, l) => setRpRun(l + '…') });
+      if (!old.length) { onChange((segRef.current || []).map((sg, i) => ((r.bySeg[i] || []).length && !(sg.questions || []).length ? { ...sg, questions: r.bySeg[i] } : sg))); if (r.final.length) onChangeFinal(r.final); }
+      const g = String(itemGroup || '').trim() || itemTitle.trim(), lid = (bgItem && bgItem.id) || (bgSaved && bgSaved.id) || '';
+      const made = window.ReadingPath.build({ title: g, background: r.background, segs: texts, blocks: r.blocks, test: r.test, lessonId: lid, side: true });
+      setSide((bgItem ? [{ ...bgItem, group: g }] : []).concat(made));
+      const ls = made.find(x => x.type === 'lesson'); if (ls && onChangeRequires) onChangeRequires(ls.id);
+      if (onChangeGroup && !String(itemGroup || '').trim()) onChangeGroup(g);
+      setRpMsg(`✓ 做好了：${made.map(x => x.title.split(' · ').pop()).join('、')}。存檔時會一起建立，學生從「讀之前先知道」開始照順序闖關。存檔後點進每一關都可以改。${r.errors.length ? `（${r.errors.join('、')}這次沒有成功，可以再按一次）` : ''}`);
+    } catch (e) { setRpMsg('⚠ ' + String((e && e.message) || e)); }
+    setRpRun('');
   };
   const runBg = async () => {
     setBknErr('');
@@ -4829,6 +4853,19 @@ function grParseBulk(text, segCount) {
           刻意跟「📋 一次匯入所有題目」長得一樣（同一種紙感卡片、同一個位置），
           因為它們做的是同一件事，只是一個用貼的、一個用生的。 */}
       {/* v437（Alan：「分段閱讀也一起加上去」）：讀之前先教背景知識 */}
+      {window.ReadingPath && segments.length > 0 && (
+        <div className="gr-bk">
+          <div className="gr-bk-head">
+            <b>🗺 做成闖關路線</b>
+            <span className="gr-bk-sub">讀之前先知道 → 分段閱讀 → 閱讀技巧 → 總測驗，一次補齊</span>
+            <span style={{ flex: 1 }}/>
+            <button type="button" className="btn primary" style={{ fontSize: 11, padding: '5px 12px' }} disabled={!!rpRun || !!aiRun || bknBusy} onClick={runPath}>{rpRun ? '出題中…' : '✨ 一次做好'}</button>
+          </div>
+          <div className="gr-bk-note">這次練哪種閱讀技巧（最多 2 種；不選＝AI 依文章挑）。你已經出好的題目會留著，不會重出。</div>
+          <RpSkillPick value={rpSk} onChange={setRpSk}/>
+          {(rpRun || rpMsg) && <div className="gr-bk-note" role="status">{rpRun || rpMsg}</div>}
+        </div>
+      )}
       <div className="gr-bk">
         <div className="gr-bk-head">
           <b>🧠 讀之前先知道</b>
@@ -6405,6 +6442,11 @@ const RS_ZH = {
   'sequence':         '🔢 事件排序 Sequencing',
   'compare-contrast': '⚖️ 比較對照 Compare & Contrast',
 };
+/* v812：六種新技巧（reading-path.js）。這一塊能不能用、刪一張卡，新舊兩種走不同的檢查 */
+if (window.ReadingPath) window.ReadingPath.NEW.forEach(k => { const x = window.ReadingPath.SKILLS[k]; RS_ZH[k] = `${x.ico} ${x.zh} ${x.en}`; });
+const rsNew = (b) => !!(b && window.ReadingPath && window.ReadingPath.isNew(b.kind));
+const rsOk = (b) => (rsNew(b) ? window.ReadingPath.validBlock(b) : window.rcValidBlock(b));
+const rsFilter = (b, f) => (rsNew(b) ? { ...b, chips: (b.chips || []).filter(f) } : window.rcFilterChips(b, f));
 
 function rsBlankBlock(kind) {
   const mk = () => (window.rcNewChip ? window.rcNewChip() : { id: 'rc' + Math.random().toString(36).slice(2, 8), text: '', zone: '', why: '' });
@@ -6420,6 +6462,10 @@ function rsBlankBlock(kind) {
   if (kind === 'sequence') {
     return window.rcResequence({ id, kind, zones: [], chips: [mk(), mk(), mk(), mk(), mk()] });
   }
+  if (rsNew({ kind })) {
+    const x = window.ReadingPath.SKILLS[kind], zones = x.zones ? x.zones.map(z => ({ ...z })) : [0, 1].map(i => ({ id: 'z' + i, label: '', ico: '💬' }));
+    return { id, kind, zones, chips: Array.from({ length: Math.max(x.min, zones.length * 2) }, (_, i) => ({ ...mk(), zone: zones[i % zones.length].id })) };
+  }
   // ⚠ 至少 6 張，不然老師把空白格全部填完，這一塊還是紅的（rcValidBlock 要求 6–9）
   return { id, kind, leftLabel: '', rightLabel: '',
     zones: [{ id: 'left', label: '', ico: '🔵' }, { id: 'both', label: '兩邊都有 Both', ico: '🟣' }, { id: 'right', label: '', ico: '🟠' }],
@@ -6432,17 +6478,18 @@ function RsBlockEditor({ block, onChange, onDelete }) {
   const kind = block.kind;
   const chips = block.chips || [];
   const zones = block.zones || [];
-  const bad = !window.rcValidBlock(block);
+  const bad = !rsOk(block), fresh = rsNew(block);
 
   const setChip = (i, k, v) => onChange({ ...block, chips: chips.map((c, j) => j === i ? { ...c, [k]: v } : c) });
   const setZone = (i, v) => onChange({ ...block, zones: zones.map((z, j) => j === i ? { ...z, label: v } : z) });
   const addChip = () => {
     const nc = window.rcNewChip();
-    const next = { ...block, chips: chips.concat([{ ...nc, zone: kind === 'problem-solution' ? 'problem' : kind === 'compare-contrast' ? 'left' : '' }]) };
+    const next = { ...block, chips: chips.concat([{ ...nc, zone: fresh ? (zones[0] || {}).id : kind === 'problem-solution' ? 'problem' : kind === 'compare-contrast' ? 'left' : '' }]) };
+    if (fresh) { onChange(next); return; }
     if (kind === 'cause-effect') next.zones = zones.concat([{ id: 'c' + zones.length, label: '', ico: '⚡' }]);
     onChange(window.rcRepairBlock(next));
   };
-  const delChip = (i) => onChange(window.rcFilterChips(block, (_c, j) => j !== i));
+  const delChip = (i) => onChange(rsFilter(block, (_c, j) => j !== i));
   const move = (i, d) => {
     const j = i + d; if (j < 0 || j >= chips.length) return;
     const arr = chips.slice(); const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
@@ -6462,7 +6509,8 @@ function RsBlockEditor({ block, onChange, onDelete }) {
 
   const zoneSel = (i, c) => (
     <select className="rc-z" value={c.zone || ''} onChange={e => setChip(i, 'zone', e.target.value)}>
-      {kind === 'problem-solution' ? (
+      {fresh ? zones.map((z, k) => <option key={z.id} value={z.id}>{z.ico} {z.label || `第 ${k + 1} 格`}</option>)
+        : kind === 'problem-solution' ? (
         <><option value="problem">⚠️ Problem</option><option value="solution">💡 Solution</option></>
       ) : (
         <>
@@ -6485,6 +6533,7 @@ function RsBlockEditor({ block, onChange, onDelete }) {
       {bad && (
         <div className="rc-warn">
           ⚠ 這一塊還不能用：
+          {fresh && `需要 ${window.ReadingPath.SKILLS[kind].min}–10 張卡，每一格至少 1 張，格子的名稱和卡片都不能空白或重複。`}
           {kind === 'problem-solution' && '需要 4–8 張卡，Problem 與 Solution 各至少 2 張，文字不可重複或空白。'}
           {kind === 'cause-effect' && '需要 3–5 組，每組的 Cause 與 Effect 都要填、而且不可重複。'}
           {kind === 'sequence' && '需要 5–8 個事件，文字不可重複或空白。'}
@@ -6492,6 +6541,9 @@ function RsBlockEditor({ block, onChange, onDelete }) {
         </div>
       )}
 
+      {fresh && window.ReadingPath.SKILLS[kind].dyn && zones.map((z, i) => (
+        <label key={z.id} className="rc-lab">{z.ico} 第 {i + 1} 格的名稱<input value={z.label || ''} onChange={e => setZone(i, e.target.value)}/></label>
+      ))}
       {kind === 'compare-contrast' && (
         <div className="rc-two">
           <label className="rc-lab">🔵 左邊是什麼
@@ -8674,6 +8726,12 @@ function BgStepsEditor({ bg, onChange, onRedo, busy, onErr }) {
   );
 }
 
+function RpSkillPick({ value, onChange }) {
+  const S = window.ReadingPath.SKILLS, max = window.ReadingPath.MAX_SKILLS;
+  return <div className="gr-ai-chips">{Object.keys(S).map(k => { const on = value.indexOf(k) >= 0; return (
+    <button key={k} type="button" aria-pressed={on} title={S[k].en} className={'gr-ai-chip' + (on ? ' on' : '')} disabled={!on && value.length >= max}
+      onClick={() => onChange(on ? value.filter(x => x !== k) : value.concat(k))}>{S[k].ico} {S[k].zh}</button>); })}</div>;
+}
 function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, defaultTitle, defaultText, onClose, onCreate }) {
   const [nudgeCls, nudge] = useModalNudge();   // v461：點背景不關閉，只晃一下
   const SK = window.RC_SKILLS || {};
@@ -8688,6 +8746,9 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
      跟上面那組不一樣——上面是「拖卡片的活動」，這裡是「選擇題，只是問的角度指定技巧」。 */
   const [qSkills, setQSkills] = useS({});
   const [qsN, setQsN]         = useS(2);
+  const [path, setPath]       = useS(!!window.ReadingPath);   // v812：闖關路線／自己挑題型
+  const [pSkills, setPSkills] = useS([]);                     // 空的＝AI 依文章挑
+  const [tsBusy, setTsBusy]   = useS(false);
   const [keepPassage, setKeepPassage] = useS(true);
   const [aiNote, setAiNote] = useS('');        // v445：這次的特別要求（直接寫給 AI）
   /* v436（Alan：「還缺少了一開始的 background 給學生的背景知識…希望跟 grammar 一樣有互動式學習」） */
@@ -8706,14 +8767,14 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
     setTitle(defaultTitle || ''); setText(defaultText || '');   /* v517：💬 直接貼一篇文章進來就能出 */ setCat(defaultCat || 'reading'); setGrade('g4');   // v454
     setNMcq(10); setNSa(5); setKeepPassage(true); setBg(true); setBgBusy(false);
     setSkills({ 'problem-solution': true, 'cause-effect': true, 'sequence': true, 'compare-contrast': true });
-    setQSkills({}); setQsN(2);
+    setQSkills({}); setQsN(2); setPath(!!window.ReadingPath); setPSkills([]); setTsBusy(false);
     setBusy(null); setErr(''); setRes(null); setTab(0); setAssign(true); setWho([]);
     const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
   const keep = useGenKeep('reading', { open, has: !!res, busy: !!busy, title: title.trim(),
-    data: { title, text, cat, grade, aiNote, res, bg, keepPassage, assign, due, who },
-    apply: (d) => { setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || ''); setBg(d.bg);
+    data: { path, title, text, cat, grade, aiNote, res, bg, keepPassage, assign, due, who },
+    apply: (d) => { setPath(!!d.path); setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || ''); setBg(d.bg);
       setKeepPassage(d.keepPassage); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setBusy(null); setErr(''); setTab(0); setRes(d.res); } });
   if (!open) return null;
 
@@ -8721,9 +8782,28 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
   const QSK = window.RC_QSKILLS || {};
   const qKinds = Object.keys(QSK).filter(k => qSkills[k]);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-  const ready = title.trim() && words >= 40 && (nMcq > 0 || nSa > 0 || kinds.length > 0 || (qKinds.length > 0 && qsN > 0));
+  const ready = title.trim() && words >= 40 && (path || nMcq > 0 || nSa > 0 || kinds.length > 0 || (qKinds.length > 0 && qsN > 0));
 
+  const rpAi = { ask: window._aiAsk, model: (typeof GN_READ_MODEL !== 'undefined' && GN_READ_MODEL) || 'claude-sonnet-5' };
+  const runPath = async () => {
+    setErr(''); setBusy({ done: 0, total: 4, label: '讀文章中' });
+    try {
+      const r = await window.ReadingPath.make({ ...rpAi, segs: window.ReadingPath.split(text), title: title.trim(), grade, note: aiNote, skills: pSkills,
+        guided: window.aiMakeGuidedQuestions, background: window.aiMakeReadingBackground, onProgress: (done, total, label) => setBusy({ done, total, label }) });
+      const segQs = []; r.bySeg.forEach((l, i) => l.forEach(q => segQs.push({ ...q, seg: i })));
+      setRes({ path: true, mcq: segQs, sa: r.final.map(q => ({ id: q.id, question: q.q || '', keyPoints: q.keyPoints || '' })), blocks: r.blocks, skillQs: [], test: r.test, segs: r.segs, background: r.background }); setTab(0);
+      if (r.errors.length) setErr(`${r.errors.join('、')}這次沒有產生成功，其他的都好了。可以先建立，或按「← 重新設定」再出一次。`);
+    } catch (e) { setErr((e && e.message) || 'AI 出題失敗，請再試一次。'); }
+    setBusy(null);
+  };
+  const redoTest = async () => {
+    setTsBusy(true); setErr('');
+    const got = await window.ReadingPath.makeTest({ ...rpAi, title: title.trim(), passage: res.segs.join('\n\n'), grade, note: aiNote, used: res.mcq.map(x => x.q).concat(res.sa.map(x => x.question), (res.test || []).map(x => x.q)) }).catch(() => []);
+    if (got.length >= window.ReadingPath.MIN) setRes(r => ({ ...r, test: got })); else setErr('總測驗這次沒有產生成功，請再按一次。');
+    setTsBusy(false);
+  };
   const run = async () => {
+    if (path) return runPath();
     setErr('');
     setBusy({ done: 0, total: Math.ceil(nMcq / 5) + (nSa ? 1 : 0) + kinds.length + (qsN ? qKinds.length : 0), label: '讀文章中' });
     try {
@@ -8805,6 +8885,8 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
     mcq: res.mcq, sa: res.sa, blocks: res.blocks, skillQs: res.skillQs || [],
     background: (res.background && (res.background.steps || []).length) ? res.background : null,
     assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null,
+    ...(res.path ? { prebuilt: window.ReadingPath.build({ title, background: res.background, segs: res.segs, blocks: res.blocks, test: res.test,
+      bySeg: res.segs.map((_, i) => res.mcq.filter(q => q.seg === i).map(({ seg, ...q }) => q)), final: res.sa.map(q => ({ id: q.id, kind: 'short', q: q.question.trim(), keyPoints: q.keyPoints.trim() })) }) } : {}),
   });
 
   // ───────────────────────── 設定畫面 ─────────────────────────
@@ -8814,7 +8896,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
       <div className="modal-backdrop" onClick={nudge}>
         <div className={"modal wide" + nudgeCls} onClick={e => e.stopPropagation()}>
           <div className="modal-head">
-            <h3>📖 出閱讀理解 <em>貼文字稿，一次出選擇題＋簡答＋閱讀技巧</em></h3>
+            <h3>📖 出閱讀理解 <em>貼文字稿，一次做好整套練習</em></h3>
             <button className="modal-close" aria-label="關閉" onClick={() => keep.close(onClose)}>✕</button>
           </div>
           <div className="modal-body">
@@ -8849,7 +8931,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
                   <option value="g6">G6 六年級</option>
                 </select>
               </label>
-              <label className="rc-lab">📝 選擇題
+              {!path && (<><label className="rc-lab">📝 選擇題
                 <select value={nMcq} onChange={e => setNMcq(+e.target.value)}>
                   <option value={0}>不要</option><option value={5}>5 題</option>
                   <option value={10}>10 題</option><option value={15}>15 題</option><option value={20}>20 題</option>
@@ -8860,9 +8942,19 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
                   <option value={0}>不要</option><option value={3}>3 題</option>
                   <option value={5}>5 題</option><option value={8}>8 題</option><option value={10}>10 題</option>
                 </select>
-              </label>
+              </label></>)}
             </div>
 
+            {window.ReadingPath && <div className="gn-mode" role="radiogroup" aria-label="出題方式">
+              {[[true, '闖關路線（建議）', '每一篇都一樣：讀之前先知道 → 分段閱讀 → 閱讀技巧 → 總測驗'], [false, '自己挑題型', '選擇題、簡答、技巧題、拖卡片…自己決定題數']].map(([v, n, d]) => (
+                <button type="button" key={n} role="radio" aria-checked={path === v} className={path === v ? 'on' : ''} onClick={() => setPath(v)}><b>{n}</b><span>{d}</span></button>
+              ))}
+            </div>}
+            {path ? (<div className="field">
+              <label className="field-label">🔍 這次練哪種閱讀技巧（最多 2 種；不選＝AI 依文章挑）</label>
+              <RpSkillPick value={pSkills} onChange={setPSkills}/>
+              <div className="field-help">文章會自動切成幾段，每段 2 題，最後有 2 題自己寫。<b>總測驗</b>每次考 10 題沒做過的新題目，80 分過關；沒過，下一次會多考弱的那一種。出完先校稿，確認了才寫進題庫。</div>
+            </div>) : (<>
             {/* v436：讀之前先教背景知識（互動式，跟 ✏️ 出文法同一套播放器） */}
             <label className={'rc-bgbox' + (bg ? ' on' : '')}>
               <input type="checkbox" checked={bg} onChange={e => setBg(e.target.checked)}/>
@@ -8914,6 +9006,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
               <input type="checkbox" checked={keepPassage} onChange={e => setKeepPassage(e.target.checked)}/>
               <span>把文章一起存進去（學生練習時可以按 📖 再看一次）</span>
             </label>
+            </>)}
 
             <AiNoteBox value={aiNote} onChange={setAiNote}
               examples="多問人物的心情｜背景知識只要講作者是誰｜簡答題要學生引用文章的句子｜不要考年份數字"/>
@@ -8932,7 +9025,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
             <button className="btn ghost" onClick={() => keep.close(onClose)} disabled={!!busy}>取消</button>
             <button className="btn primary" onClick={run} disabled={!ready || !!busy}>
               {/* v415: 閱讀技巧題自成一個單元，數量要算進去 */}
-              {busy ? '出題中…' : `✨ 開始出題（${(nMcq ? 1 : 0) + (nSa ? 1 : 0) + (kinds.length ? 1 : 0) + ((qKinds.length && qsN) ? 1 : 0)} 個單元）`}
+              {busy ? '出題中…' : path ? '✨ 開始出題' : `✨ 開始出題（${(nMcq ? 1 : 0) + (nSa ? 1 : 0) + (kinds.length ? 1 : 0) + ((qKinds.length && qsN) ? 1 : 0)} 個單元）`}
             </button>
           </div>
         </div>
@@ -8943,19 +9036,22 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
   // ───────────────────────── 校稿畫面 ─────────────────────────
   const bgSteps = (res.background && res.background.steps) || [];
   const tabs = []
-    .concat(bgSteps.length ? [{ k: 'bg', name: '🧠 背景知識', n: bgSteps.length }] : [])
-    .concat(res.mcq.length ? [{ k: 'mcq', name: '📝 選擇題', n: res.mcq.length }] : [])
+    .concat(bgSteps.length ? [{ k: 'bg', name: res.path ? '🧠 讀之前' : '🧠 背景知識', n: bgSteps.length }] : [])
+    .concat(res.path ? [{ k: 'segs', name: '📄 段落', n: res.segs.length }] : [])
+    .concat(res.mcq.length ? [{ k: 'mcq', name: res.path ? '📖 每段的題目' : '📝 選擇題', n: res.mcq.length }] : [])
     .concat((res.skillQs || []).length ? [{ k: 'qs', name: '🎯 閱讀技巧題', n: res.skillQs.length }] : [])
-    .concat(res.sa.length ? [{ k: 'sa', name: '📖 閱讀簡答', n: res.sa.length }] : [])
-    .concat(res.blocks.map((b, i) => ({ k: 'b', i, name: (window.RC_SKILLS[b.kind] || {}).ico + ' ' + (window.RC_SKILLS[b.kind] || {}).zh, n: (b.chips || []).length })));
+    .concat(res.sa.length ? [{ k: 'sa', name: res.path ? '✍ 讀完自己寫' : '📖 閱讀簡答', n: res.sa.length }] : [])
+    .concat(res.blocks.map((b, i) => { const m = (window.ReadingPath && window.ReadingPath.SKILLS[b.kind]) || (window.RC_SKILLS || {})[b.kind] || {}; return { k: 'b', i, name: m.ico + ' ' + m.zh, n: (b.chips || []).length }; }))
+    .concat((res.test || []).length ? [{ k: 'test', name: '🏁 總測驗', n: res.test.length }] : []);
   const cur = tabs[Math.min(tab, Math.max(0, tabs.length - 1))];
-  const nUnits = (bgSteps.length ? 1 : 0) + (res.mcq.length ? 1 : 0) + ((res.skillQs || []).length ? 1 : 0) + (res.sa.length ? 1 : 0) + (res.blocks.length ? 1 : 0);
+  const nUnits = res.path ? (bgSteps.length ? 1 : 0) + 1 + res.blocks.length + ((res.test || []).length >= 3 ? 1 : 0) : (bgSteps.length ? 1 : 0) + (res.mcq.length ? 1 : 0) + ((res.skillQs || []).length ? 1 : 0) + (res.sa.length ? 1 : 0) + (res.blocks.length ? 1 : 0);
   /* ⚠ 以前紅色的題目會被 rcBuildItems 靜靜濾掉——老師按了「建立 3 個單元」，
      結果少了 4 題也不會知道。改成擋住按鈕、直接說是哪一頁有問題。 */
   const badTabs = tabs.filter(t => t.k === 'mcq' ? res.mcq.some(q => !rcMcqOk(q))
+    : t.k === 'test' ? res.test.some(q => !rcMcqOk(q)) : t.k === 'bg' ? false : t.k === 'segs' ? res.segs.every(x => !x.trim())
     : t.k === 'qs' ? (res.skillQs || []).some(q => !rcMcqOk(q))
     : t.k === 'sa' ? res.sa.some(q => !String(q.question || '').trim() || !String(q.keyPoints || '').trim())
-    : !window.rcValidBlock(res.blocks[t.i]));
+    : !rsOk(res.blocks[t.i]));
 
   return (
     <div className="modal-backdrop">
@@ -8977,10 +9073,16 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
                 <BgStepsEditor bg={res.background} busy={bgBusy} onRedo={redoBg} onErr={setErr}
                   onChange={next => setRes(r => ({ ...r, background: next }))}/>
               )
-              : (cur.k === 'mcq' || cur.k === 'qs') ? (() => {
-                const key = cur.k === 'qs' ? 'skillQs' : 'mcq';
+              : cur.k === 'segs' ? res.segs.map((t, i) => (
+                <label key={i} className="rc-lab rp-seg">第 {i + 1} 段<textarea className="rc-in" rows={Math.min(9, Math.max(3, Math.ceil(t.length / 95)))} value={t}
+                  onChange={e => { const v = e.target.value; setRes(r => ({ ...r, segs: r.segs.map((x, j) => (j === i ? v : x)) })); }}/></label>))
+              : (cur.k === 'mcq' || cur.k === 'qs' || cur.k === 'test') ? (() => {
+                const key = cur.k === 'qs' ? 'skillQs' : cur.k;
                 const QS = window.RC_QSKILLS || {};
-                return (res[key] || []).map((q, i) => {
+                return [key === 'test' && (
+                  <div key="bar" className="gn-ts-bar"><span>題庫 {res.test.length} 題，學生每次考 {Math.min(10, res.test.length)} 題。</span>
+                    <button type="button" className="btn ghost" disabled={tsBusy} onClick={redoTest}>{tsBusy ? '出題中…' : '🔄 重新出總測驗'}</button></div>
+                )].concat((res[key] || []).map((q, i) => {
                   const opts = (q.options || []).map(o => String(o || '').trim());
                   const bad = !rcMcqOk(q);
                   const sk = QS[q.skill];
@@ -8988,7 +9090,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
                     <div key={q.id || i} className={'rc-q' + (bad ? ' bad' : '')}>
                       <div className="rc-q-head">
                         <span className="rc-n">{i + 1}</span>
-                        <span className="rc-skilltag">{sk ? `${sk.ico} ${sk.zh}` : (q.skill || 'detail')}</span>
+                        <span className="rc-skilltag">{res.path ? (key === 'test' ? `考：${q.sk}` : `第 ${q.seg + 1} 段`) : sk ? `${sk.ico} ${sk.zh}` : (q.skill || 'detail')}</span>
                         <button type="button" className="rc-x" onClick={() => delMcqIn(key, i)}>✕</button>
                       </div>
                       <textarea className="rc-in" rows={2} value={q.q} onChange={e => updMcqIn(key, i, 'q', e.target.value)} placeholder="題目（英文）"/>
@@ -9003,7 +9105,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
                       {bad && <div className="rc-warn">⚠ 題目、四個選項都要填，選項不可重複，而且要選一個正確答案。</div>}
                     </div>
                   );
-                });
+                }));
               })()
               : cur.k === 'sa' ? res.sa.map((q, i) => (
                 <div key={q.id || i} className={'rc-q' + (!q.question.trim() || !q.keyPoints.trim() ? ' bad' : '')}>
@@ -9028,7 +9130,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
         </div>
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => setRes(null)}>← 重新設定</button>
-          <button className="btn primary" onClick={() => { if (onCreate(payload()) !== false) keep.done(); }} disabled={!nUnits || badTabs.length > 0}>
+          <button className="btn primary" onClick={() => { if (onCreate(payload()) !== false) keep.done(); }} disabled={!nUnits || tsBusy || badTabs.length > 0}>
             建立 {nUnits} 個單元{assign ? '並指派' : ''} →
           </button>
         </div>
@@ -9096,7 +9198,7 @@ function rcBuildItems({ title, passage, mcq, sa, blocks, skillQs, background }) 
   const useBlocks = (blocks || []).filter(b => b && (b.chips || []).filter(c => c && String(c.text || '').trim()).length >= 2);
   if (useBlocks.length) {
     // ⚠ 一定要走 rcFilterChips：因果題的 zones 要跟著卡片一起丟，不然答案會錯位
-    const clean = useBlocks.map(b => window.rcFilterChips(
+    const clean = useBlocks.map(b => rsFilter(
       { ...b, chips: (b.chips || []).map(c => ({ ...c, text: String((c && c.text) || '').trim() })) },
       c => !!c.text));
     const nChips = clean.reduce((n, b) => n + b.chips.length, 0);

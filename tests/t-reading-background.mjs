@@ -116,7 +116,7 @@ log.push('\n【4】老師端的流程');
   ok('⭐ 背景知識跟題目同時產生，而且各自成敗（v429 的教訓）',
      /Promise\.all\(\[[\s\S]{0,400}aiMakeReadingBackground[\s\S]{0,120}then\(v => \(\{ v \}\), e => \(\{ e \}\)\)/.test(editor));
   ok('背景失敗只提示、題目照樣可以建立', /背景知識這次沒有產生成功——題目都好了/.test(editor));
-  ok('校稿頁有「🧠 背景知識」分頁，而且排第一', /k: 'bg', name: '🧠 背景知識'/.test(editor) && editor.indexOf("k: 'bg'") < editor.indexOf("k: 'mcq'"));
+  ok('校稿頁有「🧠 背景知識」分頁，而且排第一', /k: 'bg', name: .*'🧠 背景知識'/.test(editor) && editor.indexOf("k: 'bg'") < editor.indexOf("k: 'mcq'"));
   ok('可以單獨重新產生', /const redoBg = async/.test(editor) && /🔄 重新產生/.test(editor));
   ok('建立時會把背景知識送出去', /background: \(res\.background && \(res\.background\.steps \|\| \[\]\)\.length\) \? res\.background : null/.test(editor));
   ok('app.jsx 有把 background 傳給 rcBuildItems', /rcBuildItems\(\{ title, passage, mcq, sa, blocks, skillQs, background \}\)/.test(app));

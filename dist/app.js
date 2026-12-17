@@ -3073,6 +3073,26 @@ function App() {
     }
     if (plan.intent === 'reading') {
       var _title = plan.title || '閱讀理解';
+      var RP = window.ReadingPath;
+      if (RP && !plan.nMcq && !plan.nSa) {
+        // v812：沒有指定題數＝照闖關路線做
+        var segs = RP.split(plan.text);
+        var _r = await RP.make({
+          ask: window._aiAsk,
+          model: 'claude-sonnet-5',
+          segs,
+          title: _title,
+          grade: g,
+          note,
+          guided: window.aiMakeGuidedQuestions,
+          background: window.aiMakeReadingBackground,
+          onProgress: (a, b, l) => say(`出題中…（${l}）`)
+        });
+        return RP.build({
+          title: _title,
+          ..._r
+        });
+      }
       say('出題中…（讀文章、出題目）');
       /* 🔴 v520：第一版這裡 background 寫死 null ——
          ReadingGenModal 的「讀之前先知道」預設是**開著的**，所以用聊天室出的閱讀理解
@@ -3136,30 +3156,49 @@ function App() {
         teacherQs: sheet.questions,
         grade: g,
         caseMatters: !!sheet.caseMatters,
-        teacherNote: note
+        teacherNote: note,
+        ...(window.GrammarPath ? window.GrammarPath.COUNTS : {})
       });
+      if (window.GrammarPath) {
+        // v812：跟「出文法」一樣走闖關路線
+        say('正在校對答案，同時出總測驗的新題目（約 1 分鐘）');
+        Object.assign(_pack, await window.GrammarPath.finish({
+          ask: window._aiAsk,
+          model: 'claude-sonnet-5',
+          topic: sheet.topic || plan.title,
+          notes: sheet.notes || plan.text,
+          grade: g,
+          note,
+          caseMatters: !!(_pack.caseMatters || sheet.caseMatters),
+          pack: _pack
+        }));
+      }
       var _title3 = plan.title || (sheet.topicZh ? `${sheet.topic}（${sheet.topicZh}）` : sheet.topic || '文法練習');
       return window.gnBuildItems({
         title: _title3,
         topic: sheet.topic,
         srcNotes: sheet.notes,
         ..._pack,
+        ...(window.GrammarPath ? {
+          path: true,
+          maxQ: 10
+        } : {}),
         caseMatters: !!sheet.caseMatters
       });
     }
     if (plan.intent === 'exam') {
       /* 📸 考卷：aiReadExamSheet 本來就直接吐一份完整的 exam 單元，不用再出題。 */
       say('讀考卷中…');
-      var _r = await window.aiReadExamSheet({
+      var _r2 = await window.aiReadExamSheet({
         images: (plan.images || []).map(i => ({
           media_type: i.media_type,
           data: i.data
         })),
         onProgress: (a, b) => say(`讀考卷中… ${a}/${b} 張`)
       });
-      var warn = (_r.warnings || []).concat((_r.skipped || []).map(x => '跳過：' + x));
+      var warn = (_r2.warnings || []).concat((_r2.skipped || []).map(x => '跳過：' + x));
       return [{
-        ..._r.item,
+        ..._r2.item,
         id: 'ex' + Date.now().toString(36),
         _warn: warn
       }];
@@ -4441,14 +4480,14 @@ function App() {
       window.saveWeekOrder(r.order);
       showToast(`「${entry.label}」整週救回來了 ✓`);
     } else {
-      var _r2 = window.trashRestoreUnits(weeksRef.current, entry);
-      if (!_r2.ok) {
-        showToast(_r2.error === 'noweek' ? `原本那一週（${entry.weekLabel}）已經不在了，先把那一週救回來。` : _r2.error === 'already' ? '這些單元已經在原本那一週了。' : '救不回來。');
+      var _r3 = window.trashRestoreUnits(weeksRef.current, entry);
+      if (!_r3.ok) {
+        showToast(_r3.error === 'noweek' ? `原本那一週（${entry.weekLabel}）已經不在了，先把那一週救回來。` : _r3.error === 'already' ? '這些單元已經在原本那一週了。' : '救不回來。');
         return false;
       }
-      setWeeks(_r2.weeks);
-      saveWeeksSafe(_r2.weeks);
-      showToast(`救回來了：${_r2.restored} 個單元${_r2.skipped ? `（${_r2.skipped} 個本來就在）` : ''} ✓`);
+      setWeeks(_r3.weeks);
+      saveWeeksSafe(_r3.weeks);
+      showToast(`救回來了：${_r3.restored} 個單元${_r3.skipped ? `（${_r3.skipped} 個本來就在）` : ''} ✓`);
     }
     window.trashRemove(grade, entry.id).then(() => {}, () => {});
     setTrashList(l => (l || []).filter(e => e.id !== entry.id));

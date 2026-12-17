@@ -3834,3 +3834,18 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
   margin: 0 auto 18px; border-radius: 14px; border: 1px solid var(--border, #e5dfc8);
   box-shadow: 0 8px 24px rgba(21,19,14,.14);
 }
+
+/* v812 📖 閱讀路線的新技巧：二～四格 */
+.rs-zones.rs-three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1040px; }
+.rs-tone-a { border-color: rgba(74,90,62,.4); background: rgba(74,90,62,.05); } .rs-tone-a .rs-zone-head { color: #3C4C32; }
+.rs-tone-b { border-color: rgba(184,90,69,.4); background: rgba(184,90,69,.05); } .rs-tone-b .rs-zone-head { color: #8B3120; }
+.rs-tone-c { border-color: rgba(58,98,128,.4); background: rgba(58,98,128,.05); } .rs-tone-c .rs-zone-head { color: #2C5069; }
+.rs-tone-d { border-color: rgba(120,100,60,.4); background: rgba(120,100,60,.06); } .rs-tone-d .rs-zone-head { color: #5E4C26; }
+/* iPad 直拿（744 起）三格並排；手機才疊起來。.rs-two 在 3788 會變一欄，所以多寫一個 class 蓋過去 */
+@media (max-width: 1024px) { .rs-zones.rs-two.rs-three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } }
+@media (max-width: 700px) { .rs-zones.rs-two.rs-three { grid-template-columns: 1fr; gap: 8px; } .rs-three .rs-zone { min-height: 66px; padding: 9px 12px; gap: 4px; } }
+@media (max-width: 820px) {
+  .rs-zones.rs-two.rs-four { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rs-four .rs-zone { min-height: 84px; padding: 9px; gap: 6px; } .rs-four .rs-zone-head { font-size: 12.5px; align-items: flex-start; line-height: 1.35; }
+  .rs-four .rs-chip { font-size: 14px; padding: 8px 9px; }
+}

@@ -679,7 +679,8 @@ function EditorModal({
     }, "\u5B78\u751F\u6703\u5728\u4E0A\u50B3\u9801\u770B\u5230\u9019\u6BB5\u8AAA\u660E\uFF0C\u62CD\u7167\uFF08\u53EF\u591A\u5F35\uFF09\u9001\u51FA\u5F8C\u4F60\u5C31\u80FD\u5728\u5F8C\u53F0\u300C\u5B78\u751F\u8A73\u60C5\u300D\u770B\u7167\u7247\u3001\u6253\u5206\u6578\u3002 \u622A\u6B62\u65E5\u4E00\u6A23\u7528\u984C\u76EE\u6E05\u55AE\u4E0A\u7684 \uD83D\uDCCC \u8A2D\u5B9A\u3002")) : form.type === "guided-reading" ? /*#__PURE__*/React.createElement(GuidedReadingEditor, {
       itemId: form.id,
       itemTitle: form.title || '',
-      itemGroup: form.group || ''
+      itemGroup: form.group || '',
+      onChangeGroup: v => update("group", v)
       /* v407：AI 出題若順便做了「閱讀技巧」，它是另一個型別的單元、
          塞不進分段閱讀的資料結構 → 掛在 __side，存檔時由 app.jsx 一起建立。 */,
       onSideItems: items => update("__side", items),
@@ -6189,6 +6190,7 @@ function GuidedReadingEditor({
   itemId,
   itemTitle,
   itemGroup,
+  onChangeGroup,
   onSideItems,
   sideItems,
   requiresId,
@@ -6283,6 +6285,72 @@ function GuidedReadingEditor({
   var removeBg = () => {
     setSide(side.filter(x => x && x.type !== 'lesson'));
     if (onChangeRequires && bgItem && requiresId === bgItem.id) onChangeRequires('');
+  };
+  /* v812：已經有段落（照片課本也可以）→ 一次補齊其他關：讀之前、每段題目（沒有才出）、技巧、總測驗 */
+  var [rpSk, setRpSk] = useS([]),
+    [rpRun, setRpRun] = useS(''),
+    [rpMsg, setRpMsg] = useS('');
+  var runPath = async () => {
+    setRpMsg('');
+    setRpRun('讀取每一段的文字…');
+    try {
+      var list = segRef.current || [],
+        texts = [];
+      for (var sg of list) {
+        var t = '';
+        try {
+          t = await grSegMainText(sg);
+        } catch (e) {}
+        texts.push((t || '').trim());
+      }
+      if (texts.join(' ').split(/\s+/).filter(Boolean).length < 40) throw new Error('讀不到足夠的文字（至少 40 個英文字）。照片段落要先按「🔍 辨識單字」。');
+      if (!String(itemTitle || '').trim()) throw new Error('請先填上面的單元名稱。');
+      var gName = String(itemGroup || '').trim() || itemTitle.trim();
+      if ((weekItems || []).some(x => x && /^rp/.test(String(x.id)) && x.type === 'quiz' && String(x.group || '').trim() === gName)) throw new Error('這一篇已經有總測驗了。要重做的話，先把舊的「閱讀技巧」和「總測驗」刪掉再按。');
+      var old = list.reduce((a, s) => a.concat((s.questions || []).map(q => q.q)), (finalQs || []).map(q => q.q)).filter(Boolean);
+      var r = await window.ReadingPath.make({
+        ask: window._aiAsk,
+        model: typeof GN_READ_MODEL !== 'undefined' && GN_READ_MODEL || 'claude-sonnet-5',
+        segs: texts,
+        title: itemTitle,
+        grade: aiGrade,
+        note: aiNote,
+        skills: rpSk,
+        guided: window.aiMakeGuidedQuestions,
+        background: bgItem || bgSaved ? null : window.aiMakeReadingBackground,
+        oldQs: old.length ? old : null,
+        onProgress: (d, t, l) => setRpRun(l + '…')
+      });
+      if (!old.length) {
+        onChange((segRef.current || []).map((sg, i) => (r.bySeg[i] || []).length && !(sg.questions || []).length ? {
+          ...sg,
+          questions: r.bySeg[i]
+        } : sg));
+        if (r.final.length) onChangeFinal(r.final);
+      }
+      var g = String(itemGroup || '').trim() || itemTitle.trim(),
+        lid = bgItem && bgItem.id || bgSaved && bgSaved.id || '';
+      var made = window.ReadingPath.build({
+        title: g,
+        background: r.background,
+        segs: texts,
+        blocks: r.blocks,
+        test: r.test,
+        lessonId: lid,
+        side: true
+      });
+      setSide((bgItem ? [{
+        ...bgItem,
+        group: g
+      }] : []).concat(made));
+      var ls = made.find(x => x.type === 'lesson');
+      if (ls && onChangeRequires) onChangeRequires(ls.id);
+      if (onChangeGroup && !String(itemGroup || '').trim()) onChangeGroup(g);
+      setRpMsg(`✓ 做好了：${made.map(x => x.title.split(' · ').pop()).join('、')}。存檔時會一起建立，學生從「讀之前先知道」開始照順序闖關。存檔後點進每一關都可以改。${r.errors.length ? `（${r.errors.join('、')}這次沒有成功，可以再按一次）` : ''}`);
+    } catch (e) {
+      setRpMsg('⚠ ' + String(e && e.message || e));
+    }
+    setRpRun('');
   };
   var runBg = async () => {
     setBknErr('');
@@ -7121,7 +7189,34 @@ function GuidedReadingEditor({
     disabled: !segments.length,
     onClick: () => setBulkOpen(v => !v),
     title: "12 \u9801\u4E0D\u7528\u958B 12 \u6B21\u2014\u2014\u4E00\u6B21\u628A\u6BCF\u4E00\u9801\u7684\u984C\u76EE\u90FD\u8CBC\u9032\u4F86"
-  }, bulkOpen ? '✕ 取消' : '📋 一次匯入所有題目'))), /*#__PURE__*/React.createElement("div", {
+  }, bulkOpen ? '✕ 取消' : '📋 一次匯入所有題目'))), window.ReadingPath && segments.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "gr-bk"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "gr-bk-head"
+  }, /*#__PURE__*/React.createElement("b", null, "\uD83D\uDDFA \u505A\u6210\u95D6\u95DC\u8DEF\u7DDA"), /*#__PURE__*/React.createElement("span", {
+    className: "gr-bk-sub"
+  }, "\u8B80\u4E4B\u524D\u5148\u77E5\u9053 \u2192 \u5206\u6BB5\u95B1\u8B80 \u2192 \u95B1\u8B80\u6280\u5DE7 \u2192 \u7E3D\u6E2C\u9A57\uFF0C\u4E00\u6B21\u88DC\u9F4A"), /*#__PURE__*/React.createElement("span", {
+    style: {
+      flex: 1
+    }
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn primary",
+    style: {
+      fontSize: 11,
+      padding: '5px 12px'
+    },
+    disabled: !!rpRun || !!aiRun || bknBusy,
+    onClick: runPath
+  }, rpRun ? '出題中…' : '✨ 一次做好')), /*#__PURE__*/React.createElement("div", {
+    className: "gr-bk-note"
+  }, "\u9019\u6B21\u7DF4\u54EA\u7A2E\u95B1\u8B80\u6280\u5DE7\uFF08\u6700\u591A 2 \u7A2E\uFF1B\u4E0D\u9078\uFF1DAI \u4F9D\u6587\u7AE0\u6311\uFF09\u3002\u4F60\u5DF2\u7D93\u51FA\u597D\u7684\u984C\u76EE\u6703\u7559\u8457\uFF0C\u4E0D\u6703\u91CD\u51FA\u3002"), /*#__PURE__*/React.createElement(RpSkillPick, {
+    value: rpSk,
+    onChange: setRpSk
+  }), (rpRun || rpMsg) && /*#__PURE__*/React.createElement("div", {
+    className: "gr-bk-note",
+    role: "status"
+  }, rpRun || rpMsg)), /*#__PURE__*/React.createElement("div", {
     className: "gr-bk"
   }, /*#__PURE__*/React.createElement("div", {
     className: "gr-bk-head"
@@ -10078,6 +10173,17 @@ var RS_ZH = {
   'sequence': '🔢 事件排序 Sequencing',
   'compare-contrast': '⚖️ 比較對照 Compare & Contrast'
 };
+/* v812：六種新技巧（reading-path.js）。這一塊能不能用、刪一張卡，新舊兩種走不同的檢查 */
+if (window.ReadingPath) window.ReadingPath.NEW.forEach(k => {
+  var x = window.ReadingPath.SKILLS[k];
+  RS_ZH[k] = `${x.ico} ${x.zh} ${x.en}`;
+});
+var rsNew = b => !!(b && window.ReadingPath && window.ReadingPath.isNew(b.kind));
+var rsOk = b => rsNew(b) ? window.ReadingPath.validBlock(b) : window.rcValidBlock(b);
+var rsFilter = (b, f) => rsNew(b) ? {
+  ...b,
+  chips: (b.chips || []).filter(f)
+} : window.rcFilterChips(b, f);
 function rsBlankBlock(kind) {
   var mk = () => window.rcNewChip ? window.rcNewChip() : {
     id: 'rc' + Math.random().toString(36).slice(2, 8),
@@ -10142,6 +10248,29 @@ function rsBlankBlock(kind) {
       chips: [mk(), mk(), mk(), mk(), mk()]
     });
   }
+  if (rsNew({
+    kind
+  })) {
+    var x = window.ReadingPath.SKILLS[kind],
+      zones = x.zones ? x.zones.map(z => ({
+        ...z
+      })) : [0, 1].map(i => ({
+        id: 'z' + i,
+        label: '',
+        ico: '💬'
+      }));
+    return {
+      id,
+      kind,
+      zones,
+      chips: Array.from({
+        length: Math.max(x.min, zones.length * 2)
+      }, (_, i) => ({
+        ...mk(),
+        zone: zones[i % zones.length].id
+      }))
+    };
+  }
   // ⚠ 至少 6 張，不然老師把空白格全部填完，這一塊還是紅的（rcValidBlock 要求 6–9）
   return {
     id,
@@ -10191,7 +10320,8 @@ function RsBlockEditor({
   var kind = block.kind;
   var chips = block.chips || [];
   var zones = block.zones || [];
-  var bad = !window.rcValidBlock(block);
+  var bad = !rsOk(block),
+    fresh = rsNew(block);
   var setChip = (i, k, v) => onChange({
     ...block,
     chips: chips.map((c, j) => j === i ? {
@@ -10212,9 +10342,13 @@ function RsBlockEditor({
       ...block,
       chips: chips.concat([{
         ...nc,
-        zone: kind === 'problem-solution' ? 'problem' : kind === 'compare-contrast' ? 'left' : ''
+        zone: fresh ? (zones[0] || {}).id : kind === 'problem-solution' ? 'problem' : kind === 'compare-contrast' ? 'left' : ''
       }])
     };
+    if (fresh) {
+      onChange(next);
+      return;
+    }
     if (kind === 'cause-effect') next.zones = zones.concat([{
       id: 'c' + zones.length,
       label: '',
@@ -10222,7 +10356,7 @@ function RsBlockEditor({
     }]);
     onChange(window.rcRepairBlock(next));
   };
-  var delChip = i => onChange(window.rcFilterChips(block, (_c, j) => j !== i));
+  var delChip = i => onChange(rsFilter(block, (_c, j) => j !== i));
   var move = (i, d) => {
     var j = i + d;
     if (j < 0 || j >= chips.length) return;
@@ -10258,7 +10392,10 @@ function RsBlockEditor({
     className: "rc-z",
     value: c.zone || '',
     onChange: e => setChip(i, 'zone', e.target.value)
-  }, kind === 'problem-solution' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("option", {
+  }, fresh ? zones.map((z, k) => /*#__PURE__*/React.createElement("option", {
+    key: z.id,
+    value: z.id
+  }, z.ico, " ", z.label || `第 ${k + 1} 格`)) : kind === 'problem-solution' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("option", {
     value: "problem"
   }, "\u26A0\uFE0F Problem"), /*#__PURE__*/React.createElement("option", {
     value: "solution"
@@ -10283,7 +10420,13 @@ function RsBlockEditor({
     title: "\u522A\u6389\u9019\u500B\u6280\u5DE7"
   }, "\u2715")), bad && /*#__PURE__*/React.createElement("div", {
     className: "rc-warn"
-  }, "\u26A0 \u9019\u4E00\u584A\u9084\u4E0D\u80FD\u7528\uFF1A", kind === 'problem-solution' && '需要 4–8 張卡，Problem 與 Solution 各至少 2 張，文字不可重複或空白。', kind === 'cause-effect' && '需要 3–5 組，每組的 Cause 與 Effect 都要填、而且不可重複。', kind === 'sequence' && '需要 5–8 個事件，文字不可重複或空白。', kind === 'compare-contrast' && '需要 6–9 張卡（左≥2、右≥2、兩邊都有≥1），兩邊的標題都要填。'), kind === 'compare-contrast' && /*#__PURE__*/React.createElement("div", {
+  }, "\u26A0 \u9019\u4E00\u584A\u9084\u4E0D\u80FD\u7528\uFF1A", fresh && `需要 ${window.ReadingPath.SKILLS[kind].min}–10 張卡，每一格至少 1 張，格子的名稱和卡片都不能空白或重複。`, kind === 'problem-solution' && '需要 4–8 張卡，Problem 與 Solution 各至少 2 張，文字不可重複或空白。', kind === 'cause-effect' && '需要 3–5 組，每組的 Cause 與 Effect 都要填、而且不可重複。', kind === 'sequence' && '需要 5–8 個事件，文字不可重複或空白。', kind === 'compare-contrast' && '需要 6–9 張卡（左≥2、右≥2、兩邊都有≥1），兩邊的標題都要填。'), fresh && window.ReadingPath.SKILLS[kind].dyn && zones.map((z, i) => /*#__PURE__*/React.createElement("label", {
+    key: z.id,
+    className: "rc-lab"
+  }, z.ico, " \u7B2C ", i + 1, " \u683C\u7684\u540D\u7A31", /*#__PURE__*/React.createElement("input", {
+    value: z.label || '',
+    onChange: e => setZone(i, e.target.value)
+  }))), kind === 'compare-contrast' && /*#__PURE__*/React.createElement("div", {
     className: "rc-two"
   }, /*#__PURE__*/React.createElement("label", {
     className: "rc-lab"
@@ -13945,6 +14088,27 @@ function BgStepsEditor({
     className: "rc-note"
   }, "\u5B78\u751F\u8981\u628A\u9019\u5E7E\u6B65\u505A\u5B8C\uFF0C\u624D\u6703\u89E3\u9396\u5F8C\u9762\u7684\u984C\u76EE\uFF08\u8DDF \u270F\uFE0F \u51FA\u6587\u6CD5\u4E00\u6A23\uFF09\u3002"));
 }
+function RpSkillPick({
+  value,
+  onChange
+}) {
+  var S = window.ReadingPath.SKILLS,
+    max = window.ReadingPath.MAX_SKILLS;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "gr-ai-chips"
+  }, Object.keys(S).map(k => {
+    var on = value.indexOf(k) >= 0;
+    return /*#__PURE__*/React.createElement("button", {
+      key: k,
+      type: "button",
+      "aria-pressed": on,
+      title: S[k].en,
+      className: 'gr-ai-chip' + (on ? ' on' : ''),
+      disabled: !on && value.length >= max,
+      onClick: () => onChange(on ? value.filter(x => x !== k) : value.concat(k))
+    }, S[k].ico, " ", S[k].zh);
+  }));
+}
 function ReadingGenModal({
   open,
   categories,
@@ -13974,6 +14138,9 @@ function ReadingGenModal({
      跟上面那組不一樣——上面是「拖卡片的活動」，這裡是「選擇題，只是問的角度指定技巧」。 */
   var [qSkills, setQSkills] = useS({});
   var [qsN, setQsN] = useS(2);
+  var [path, setPath] = useS(!!window.ReadingPath); // v812：闖關路線／自己挑題型
+  var [pSkills, setPSkills] = useS([]); // 空的＝AI 依文章挑
+  var [tsBusy, setTsBusy] = useS(false);
   var [keepPassage, setKeepPassage] = useS(true);
   var [aiNote, setAiNote] = useS(''); // v445：這次的特別要求（直接寫給 AI）
   /* v436（Alan：「還缺少了一開始的 background 給學生的背景知識…希望跟 grammar 一樣有互動式學習」） */
@@ -14005,6 +14172,9 @@ function ReadingGenModal({
     });
     setQSkills({});
     setQsN(2);
+    setPath(!!window.ReadingPath);
+    setPSkills([]);
+    setTsBusy(false);
     setBusy(null);
     setErr('');
     setRes(null);
@@ -14021,6 +14191,7 @@ function ReadingGenModal({
     busy: !!busy,
     title: title.trim(),
     data: {
+      path,
       title,
       text,
       cat,
@@ -14034,6 +14205,7 @@ function ReadingGenModal({
       who
     },
     apply: d => {
+      setPath(!!d.path);
       setTitle(d.title);
       setText(d.text);
       setCat(d.cat);
@@ -14055,8 +14227,79 @@ function ReadingGenModal({
   var QSK = window.RC_QSKILLS || {};
   var qKinds = Object.keys(QSK).filter(k => qSkills[k]);
   var words = text.trim() ? text.trim().split(/\s+/).length : 0;
-  var ready = title.trim() && words >= 40 && (nMcq > 0 || nSa > 0 || kinds.length > 0 || qKinds.length > 0 && qsN > 0);
+  var ready = title.trim() && words >= 40 && (path || nMcq > 0 || nSa > 0 || kinds.length > 0 || qKinds.length > 0 && qsN > 0);
+  var rpAi = {
+    ask: window._aiAsk,
+    model: typeof GN_READ_MODEL !== 'undefined' && GN_READ_MODEL || 'claude-sonnet-5'
+  };
+  var runPath = async () => {
+    setErr('');
+    setBusy({
+      done: 0,
+      total: 4,
+      label: '讀文章中'
+    });
+    try {
+      var r = await window.ReadingPath.make({
+        ...rpAi,
+        segs: window.ReadingPath.split(text),
+        title: title.trim(),
+        grade,
+        note: aiNote,
+        skills: pSkills,
+        guided: window.aiMakeGuidedQuestions,
+        background: window.aiMakeReadingBackground,
+        onProgress: (done, total, label) => setBusy({
+          done,
+          total,
+          label
+        })
+      });
+      var segQs = [];
+      r.bySeg.forEach((l, i) => l.forEach(q => segQs.push({
+        ...q,
+        seg: i
+      })));
+      setRes({
+        path: true,
+        mcq: segQs,
+        sa: r.final.map(q => ({
+          id: q.id,
+          question: q.q || '',
+          keyPoints: q.keyPoints || ''
+        })),
+        blocks: r.blocks,
+        skillQs: [],
+        test: r.test,
+        segs: r.segs,
+        background: r.background
+      });
+      setTab(0);
+      if (r.errors.length) setErr(`${r.errors.join('、')}這次沒有產生成功，其他的都好了。可以先建立，或按「← 重新設定」再出一次。`);
+    } catch (e) {
+      setErr(e && e.message || 'AI 出題失敗，請再試一次。');
+    }
+    setBusy(null);
+  };
+  var redoTest = async () => {
+    setTsBusy(true);
+    setErr('');
+    var got = await window.ReadingPath.makeTest({
+      ...rpAi,
+      title: title.trim(),
+      passage: res.segs.join('\n\n'),
+      grade,
+      note: aiNote,
+      used: res.mcq.map(x => x.q).concat(res.sa.map(x => x.question), (res.test || []).map(x => x.q))
+    }).catch(() => []);
+    if (got.length >= window.ReadingPath.MIN) setRes(r => ({
+      ...r,
+      test: got
+    }));else setErr('總測驗這次沒有產生成功，請再按一次。');
+    setTsBusy(false);
+  };
   var run = async () => {
+    if (path) return runPath();
     setErr('');
     setBusy({
       done: 0,
@@ -14224,7 +14467,26 @@ function ReadingGenModal({
       students: who
     } : {
       dueDate: due
-    } : null
+    } : null,
+    ...(res.path ? {
+      prebuilt: window.ReadingPath.build({
+        title,
+        background: res.background,
+        segs: res.segs,
+        blocks: res.blocks,
+        test: res.test,
+        bySeg: res.segs.map((_, i) => res.mcq.filter(q => q.seg === i).map(({
+          seg,
+          ...q
+        }) => q)),
+        final: res.sa.map(q => ({
+          id: q.id,
+          kind: 'short',
+          q: q.question.trim(),
+          keyPoints: q.keyPoints.trim()
+        }))
+      })
+    } : {})
   });
 
   // ───────────────────────── 設定畫面 ─────────────────────────
@@ -14237,7 +14499,7 @@ function ReadingGenModal({
       onClick: e => e.stopPropagation()
     }, /*#__PURE__*/React.createElement("div", {
       className: "modal-head"
-    }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDCD6 \u51FA\u95B1\u8B80\u7406\u89E3 ", /*#__PURE__*/React.createElement("em", null, "\u8CBC\u6587\u5B57\u7A3F\uFF0C\u4E00\u6B21\u51FA\u9078\u64C7\u984C\uFF0B\u7C21\u7B54\uFF0B\u95B1\u8B80\u6280\u5DE7")), /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("h3", null, "\uD83D\uDCD6 \u51FA\u95B1\u8B80\u7406\u89E3 ", /*#__PURE__*/React.createElement("em", null, "\u8CBC\u6587\u5B57\u7A3F\uFF0C\u4E00\u6B21\u505A\u597D\u6574\u5957\u7DF4\u7FD2")), /*#__PURE__*/React.createElement("button", {
       className: "modal-close",
       "aria-label": "\u95DC\u9589",
       onClick: () => keep.close(onClose)
@@ -14292,7 +14554,7 @@ function ReadingGenModal({
       value: "g5"
     }, "G5 \u4E94\u5E74\u7D1A"), /*#__PURE__*/React.createElement("option", {
       value: "g6"
-    }, "G6 \u516D\u5E74\u7D1A"))), /*#__PURE__*/React.createElement("label", {
+    }, "G6 \u516D\u5E74\u7D1A"))), !path && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
       className: "rc-lab"
     }, "\uD83D\uDCDD \u9078\u64C7\u984C", /*#__PURE__*/React.createElement("select", {
       value: nMcq,
@@ -14322,7 +14584,27 @@ function ReadingGenModal({
       value: 8
     }, "8 \u984C"), /*#__PURE__*/React.createElement("option", {
       value: 10
-    }, "10 \u984C")))), /*#__PURE__*/React.createElement("label", {
+    }, "10 \u984C"))))), window.ReadingPath && /*#__PURE__*/React.createElement("div", {
+      className: "gn-mode",
+      role: "radiogroup",
+      "aria-label": "\u51FA\u984C\u65B9\u5F0F"
+    }, [[true, '闖關路線（建議）', '每一篇都一樣：讀之前先知道 → 分段閱讀 → 閱讀技巧 → 總測驗'], [false, '自己挑題型', '選擇題、簡答、技巧題、拖卡片…自己決定題數']].map(([v, n, d]) => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: n,
+      role: "radio",
+      "aria-checked": path === v,
+      className: path === v ? 'on' : '',
+      onClick: () => setPath(v)
+    }, /*#__PURE__*/React.createElement("b", null, n), /*#__PURE__*/React.createElement("span", null, d)))), path ? /*#__PURE__*/React.createElement("div", {
+      className: "field"
+    }, /*#__PURE__*/React.createElement("label", {
+      className: "field-label"
+    }, "\uD83D\uDD0D \u9019\u6B21\u7DF4\u54EA\u7A2E\u95B1\u8B80\u6280\u5DE7\uFF08\u6700\u591A 2 \u7A2E\uFF1B\u4E0D\u9078\uFF1DAI \u4F9D\u6587\u7AE0\u6311\uFF09"), /*#__PURE__*/React.createElement(RpSkillPick, {
+      value: pSkills,
+      onChange: setPSkills
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "field-help"
+    }, "\u6587\u7AE0\u6703\u81EA\u52D5\u5207\u6210\u5E7E\u6BB5\uFF0C\u6BCF\u6BB5 2 \u984C\uFF0C\u6700\u5F8C\u6709 2 \u984C\u81EA\u5DF1\u5BEB\u3002", /*#__PURE__*/React.createElement("b", null, "\u7E3D\u6E2C\u9A57"), "\u6BCF\u6B21\u8003 10 \u984C\u6C92\u505A\u904E\u7684\u65B0\u984C\u76EE\uFF0C80 \u5206\u904E\u95DC\uFF1B\u6C92\u904E\uFF0C\u4E0B\u4E00\u6B21\u6703\u591A\u8003\u5F31\u7684\u90A3\u4E00\u7A2E\u3002\u51FA\u5B8C\u5148\u6821\u7A3F\uFF0C\u78BA\u8A8D\u4E86\u624D\u5BEB\u9032\u984C\u5EAB\u3002")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
       className: 'rc-bgbox' + (bg ? ' on' : '')
     }, /*#__PURE__*/React.createElement("input", {
       type: "checkbox",
@@ -14390,7 +14672,7 @@ function ReadingGenModal({
       type: "checkbox",
       checked: keepPassage,
       onChange: e => setKeepPassage(e.target.checked)
-    }), /*#__PURE__*/React.createElement("span", null, "\u628A\u6587\u7AE0\u4E00\u8D77\u5B58\u9032\u53BB\uFF08\u5B78\u751F\u7DF4\u7FD2\u6642\u53EF\u4EE5\u6309 \uD83D\uDCD6 \u518D\u770B\u4E00\u6B21\uFF09")), /*#__PURE__*/React.createElement(AiNoteBox, {
+    }), /*#__PURE__*/React.createElement("span", null, "\u628A\u6587\u7AE0\u4E00\u8D77\u5B58\u9032\u53BB\uFF08\u5B78\u751F\u7DF4\u7FD2\u6642\u53EF\u4EE5\u6309 \uD83D\uDCD6 \u518D\u770B\u4E00\u6B21\uFF09"))), /*#__PURE__*/React.createElement(AiNoteBox, {
       value: aiNote,
       onChange: setAiNote,
       examples: "\u591A\u554F\u4EBA\u7269\u7684\u5FC3\u60C5\uFF5C\u80CC\u666F\u77E5\u8B58\u53EA\u8981\u8B1B\u4F5C\u8005\u662F\u8AB0\uFF5C\u7C21\u7B54\u984C\u8981\u5B78\u751F\u5F15\u7528\u6587\u7AE0\u7684\u53E5\u5B50\uFF5C\u4E0D\u8981\u8003\u5E74\u4EFD\u6578\u5B57"
@@ -14417,18 +14699,22 @@ function ReadingGenModal({
       className: "btn primary",
       onClick: run,
       disabled: !ready || !!busy
-    }, busy ? '出題中…' : `✨ 開始出題（${(nMcq ? 1 : 0) + (nSa ? 1 : 0) + (kinds.length ? 1 : 0) + (qKinds.length && qsN ? 1 : 0)} 個單元）`))));
+    }, busy ? '出題中…' : path ? '✨ 開始出題' : `✨ 開始出題（${(nMcq ? 1 : 0) + (nSa ? 1 : 0) + (kinds.length ? 1 : 0) + (qKinds.length && qsN ? 1 : 0)} 個單元）`))));
   }
 
   // ───────────────────────── 校稿畫面 ─────────────────────────
   var bgSteps = res.background && res.background.steps || [];
   var tabs = [].concat(bgSteps.length ? [{
     k: 'bg',
-    name: '🧠 背景知識',
+    name: res.path ? '🧠 讀之前' : '🧠 背景知識',
     n: bgSteps.length
+  }] : []).concat(res.path ? [{
+    k: 'segs',
+    name: '📄 段落',
+    n: res.segs.length
   }] : []).concat(res.mcq.length ? [{
     k: 'mcq',
-    name: '📝 選擇題',
+    name: res.path ? '📖 每段的題目' : '📝 選擇題',
     n: res.mcq.length
   }] : []).concat((res.skillQs || []).length ? [{
     k: 'qs',
@@ -14436,19 +14722,26 @@ function ReadingGenModal({
     n: res.skillQs.length
   }] : []).concat(res.sa.length ? [{
     k: 'sa',
-    name: '📖 閱讀簡答',
+    name: res.path ? '✍ 讀完自己寫' : '📖 閱讀簡答',
     n: res.sa.length
-  }] : []).concat(res.blocks.map((b, i) => ({
-    k: 'b',
-    i,
-    name: (window.RC_SKILLS[b.kind] || {}).ico + ' ' + (window.RC_SKILLS[b.kind] || {}).zh,
-    n: (b.chips || []).length
-  })));
+  }] : []).concat(res.blocks.map((b, i) => {
+    var m = window.ReadingPath && window.ReadingPath.SKILLS[b.kind] || (window.RC_SKILLS || {})[b.kind] || {};
+    return {
+      k: 'b',
+      i,
+      name: m.ico + ' ' + m.zh,
+      n: (b.chips || []).length
+    };
+  })).concat((res.test || []).length ? [{
+    k: 'test',
+    name: '🏁 總測驗',
+    n: res.test.length
+  }] : []);
   var cur = tabs[Math.min(tab, Math.max(0, tabs.length - 1))];
-  var nUnits = (bgSteps.length ? 1 : 0) + (res.mcq.length ? 1 : 0) + ((res.skillQs || []).length ? 1 : 0) + (res.sa.length ? 1 : 0) + (res.blocks.length ? 1 : 0);
+  var nUnits = res.path ? (bgSteps.length ? 1 : 0) + 1 + res.blocks.length + ((res.test || []).length >= 3 ? 1 : 0) : (bgSteps.length ? 1 : 0) + (res.mcq.length ? 1 : 0) + ((res.skillQs || []).length ? 1 : 0) + (res.sa.length ? 1 : 0) + (res.blocks.length ? 1 : 0);
   /* ⚠ 以前紅色的題目會被 rcBuildItems 靜靜濾掉——老師按了「建立 3 個單元」，
      結果少了 4 題也不會知道。改成擋住按鈕、直接說是哪一頁有問題。 */
-  var badTabs = tabs.filter(t => t.k === 'mcq' ? res.mcq.some(q => !rcMcqOk(q)) : t.k === 'qs' ? (res.skillQs || []).some(q => !rcMcqOk(q)) : t.k === 'sa' ? res.sa.some(q => !String(q.question || '').trim() || !String(q.keyPoints || '').trim()) : !window.rcValidBlock(res.blocks[t.i]));
+  var badTabs = tabs.filter(t => t.k === 'mcq' ? res.mcq.some(q => !rcMcqOk(q)) : t.k === 'test' ? res.test.some(q => !rcMcqOk(q)) : t.k === 'bg' ? false : t.k === 'segs' ? res.segs.every(x => !x.trim()) : t.k === 'qs' ? (res.skillQs || []).some(q => !rcMcqOk(q)) : t.k === 'sa' ? res.sa.some(q => !String(q.question || '').trim() || !String(q.keyPoints || '').trim()) : !rsOk(res.blocks[t.i]));
   return /*#__PURE__*/React.createElement("div", {
     className: "modal-backdrop"
   }, /*#__PURE__*/React.createElement("div", {
@@ -14481,10 +14774,32 @@ function ReadingGenModal({
       ...r,
       background: next
     }))
-  }) : cur.k === 'mcq' || cur.k === 'qs' ? (() => {
-    var key = cur.k === 'qs' ? 'skillQs' : 'mcq';
+  }) : cur.k === 'segs' ? res.segs.map((t, i) => /*#__PURE__*/React.createElement("label", {
+    key: i,
+    className: "rc-lab rp-seg"
+  }, "\u7B2C ", i + 1, " \u6BB5", /*#__PURE__*/React.createElement("textarea", {
+    className: "rc-in",
+    rows: Math.min(9, Math.max(3, Math.ceil(t.length / 95))),
+    value: t,
+    onChange: e => {
+      var v = e.target.value;
+      setRes(r => ({
+        ...r,
+        segs: r.segs.map((x, j) => j === i ? v : x)
+      }));
+    }
+  }))) : cur.k === 'mcq' || cur.k === 'qs' || cur.k === 'test' ? (() => {
+    var key = cur.k === 'qs' ? 'skillQs' : cur.k;
     var QS = window.RC_QSKILLS || {};
-    return (res[key] || []).map((q, i) => {
+    return [key === 'test' && /*#__PURE__*/React.createElement("div", {
+      key: "bar",
+      className: "gn-ts-bar"
+    }, /*#__PURE__*/React.createElement("span", null, "\u984C\u5EAB ", res.test.length, " \u984C\uFF0C\u5B78\u751F\u6BCF\u6B21\u8003 ", Math.min(10, res.test.length), " \u984C\u3002"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "btn ghost",
+      disabled: tsBusy,
+      onClick: redoTest
+    }, tsBusy ? '出題中…' : '🔄 重新出總測驗'))].concat((res[key] || []).map((q, i) => {
       var opts = (q.options || []).map(o => String(o || '').trim());
       var bad = !rcMcqOk(q);
       var sk = QS[q.skill];
@@ -14497,7 +14812,7 @@ function ReadingGenModal({
         className: "rc-n"
       }, i + 1), /*#__PURE__*/React.createElement("span", {
         className: "rc-skilltag"
-      }, sk ? `${sk.ico} ${sk.zh}` : q.skill || 'detail'), /*#__PURE__*/React.createElement("button", {
+      }, res.path ? key === 'test' ? `考：${q.sk}` : `第 ${q.seg + 1} 段` : sk ? `${sk.ico} ${sk.zh}` : q.skill || 'detail'), /*#__PURE__*/React.createElement("button", {
         type: "button",
         className: "rc-x",
         onClick: () => delMcqIn(key, i)
@@ -14528,7 +14843,7 @@ function ReadingGenModal({
       }), bad && /*#__PURE__*/React.createElement("div", {
         className: "rc-warn"
       }, "\u26A0 \u984C\u76EE\u3001\u56DB\u500B\u9078\u9805\u90FD\u8981\u586B\uFF0C\u9078\u9805\u4E0D\u53EF\u91CD\u8907\uFF0C\u800C\u4E14\u8981\u9078\u4E00\u500B\u6B63\u78BA\u7B54\u6848\u3002"));
-    });
+    }));
   })() : cur.k === 'sa' ? res.sa.map((q, i) => /*#__PURE__*/React.createElement("div", {
     key: q.id || i,
     className: 'rc-q' + (!q.question.trim() || !q.keyPoints.trim() ? ' bad' : '')
@@ -14573,7 +14888,7 @@ function ReadingGenModal({
     onClick: () => {
       if (onCreate(payload()) !== false) keep.done();
     },
-    disabled: !nUnits || badTabs.length > 0
+    disabled: !nUnits || tsBusy || badTabs.length > 0
   }, "\u5EFA\u7ACB ", nUnits, " \u500B\u55AE\u5143", assign ? '並指派' : '', " \u2192"))));
 }
 
@@ -14664,7 +14979,7 @@ function rcBuildItems({
   var useBlocks = (blocks || []).filter(b => b && (b.chips || []).filter(c => c && String(c.text || '').trim()).length >= 2);
   if (useBlocks.length) {
     // ⚠ 一定要走 rcFilterChips：因果題的 zones 要跟著卡片一起丟，不然答案會錯位
-    var clean = useBlocks.map(b => window.rcFilterChips({
+    var clean = useBlocks.map(b => rsFilter({
       ...b,
       chips: (b.chips || []).map(c => ({
         ...c,

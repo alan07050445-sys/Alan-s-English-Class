@@ -11386,6 +11386,9 @@ const RS_KIND_META = {
   'compare-contrast': { ico: '⚖️', en: 'Compare & Contrast', zh: '比較對照',
     tip: '只有左邊有的放左圈、只有右邊有的放右圈、兩邊都有的放中間' },
 };
+/* v812：閱讀路線新增的六種（找證據、寫摘要、預測、故事元素、詩的寫法、押韻）——資料在 reading-path.js，一樣是卡片放進格子 */
+if (window.ReadingPath) window.ReadingPath.NEW.forEach(k => { RS_KIND_META[k] = window.ReadingPath.SKILLS[k]; });
+const RS_TONES = ['rs-tone-a', 'rs-tone-b', 'rs-tone-c', 'rs-tone-d'];
 
 function rsChips(b) {
   return ((b && b.chips) || []).filter(c => c && String(c.text || '').trim());
@@ -11742,6 +11745,7 @@ function ReadingSkillPlayer({ item, progressKey, onBack, onBackToTasks, onNextTa
         </div>
       );
     }
+    if (kind !== 'problem-solution') return <div className={'rs-zones rs-two' + (zones.length === 3 ? ' rs-three' : zones.length === 4 ? ' rs-four' : '')}>{zones.map((z, i) => zoneBox(z, RS_TONES[i % 4]))}</div>;
     return <div className="rs-zones rs-two">{zones.map(z => zoneBox(z, 'rs-ps-' + z.id))}</div>;
   };
 

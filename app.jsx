@@ -2128,6 +2128,13 @@ function App() {
     }
     if (plan.intent === 'reading') {
       const title = plan.title || '閱讀理解';
+      const RP = window.ReadingPath;
+      if (RP && !plan.nMcq && !plan.nSa) {      // v812：沒有指定題數＝照闖關路線做
+        const segs = RP.split(plan.text);
+        const r = await RP.make({ ask: window._aiAsk, model: 'claude-sonnet-5', segs, title, grade: g, note, guided: window.aiMakeGuidedQuestions, background: window.aiMakeReadingBackground,
+          onProgress: (a, b, l) => say(`出題中…（${l}）`) });
+        return RP.build({ title, ...r });
+      }
       say('出題中…（讀文章、出題目）');
       /* 🔴 v520：第一版這裡 background 寫死 null ——
          ReadingGenModal 的「讀之前先知道」預設是**開著的**，所以用聊天室出的閱讀理解
@@ -2165,10 +2172,14 @@ function App() {
       const pack = await window.aiMakeGrammarPack({
         topic: sheet.topic || plan.title, topicZh: sheet.topicZh,
         notes: sheet.notes || plan.text, teacherQs: sheet.questions,
-        grade: g, caseMatters: !!sheet.caseMatters, teacherNote: note,
+        grade: g, caseMatters: !!sheet.caseMatters, teacherNote: note, ...(window.GrammarPath ? window.GrammarPath.COUNTS : {}),
       });
+      if (window.GrammarPath) {                 // v812：跟「出文法」一樣走闖關路線
+        say('正在校對答案，同時出總測驗的新題目（約 1 分鐘）');
+        Object.assign(pack, await window.GrammarPath.finish({ ask: window._aiAsk, model: 'claude-sonnet-5', topic: sheet.topic || plan.title, notes: sheet.notes || plan.text, grade: g, note, caseMatters: !!(pack.caseMatters || sheet.caseMatters), pack }));
+      }
       const title = plan.title || (sheet.topicZh ? `${sheet.topic}（${sheet.topicZh}）` : (sheet.topic || '文法練習'));
-      return window.gnBuildItems({ title, topic: sheet.topic, srcNotes: sheet.notes, ...pack,
+      return window.gnBuildItems({ title, topic: sheet.topic, srcNotes: sheet.notes, ...pack, ...(window.GrammarPath ? { path: true, maxQ: 10 } : {}),
         caseMatters: !!sheet.caseMatters });
     }
     if (plan.intent === 'exam') {
