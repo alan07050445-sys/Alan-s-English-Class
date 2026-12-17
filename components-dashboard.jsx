@@ -4544,6 +4544,7 @@ function StudentDetail({ student, allItems, weeks, weekOrder, selWeekId, onBack 
               const wOpen  = wrongOpen === it.id;
               // v263: 上傳作業——照片與批改
               const files  = prog?.files || [];
+              const draws  = (prog?.draws || []).filter(d => d && d.u);   // v816 🖍️ 畫出你看到的：不打分，只給老師看
               const fOpen  = filesOpen === it.id;
               const needsGrading = files.length > 0 && prog?.score == null;
               // v257: 遲交——截止日 23:59 之後才完成
@@ -4620,6 +4621,9 @@ function StudentDetail({ student, allItems, weeks, weekOrder, selWeekId, onBack 
                           title="看學生交的作業照片、打分數"
                         >📎 {files.length} 張{needsGrading ? ' · ⏳ 待批改' : ''} {fOpen ? '⌃' : '⌄'}</button>
                       )}
+                      {draws.length > 0 && (
+                        <button className={`sdetail-filesbtn${fOpen ? ' on' : ''}`} onClick={() => setFilesOpen(fOpen ? null : it.id)}>🖍️ 看畫 {draws.length} 張 {fOpen ? '⌃' : '⌄'}</button>
+                      )}
                     </span>
                     <span className="sdetail-cat">{it.cat}</span>
                     <span className="sdetail-score">
@@ -4647,7 +4651,20 @@ function StudentDetail({ student, allItems, weeks, weekOrder, selWeekId, onBack 
                       ))}
                     </div>
                   )}
-                  {(fOpen || needsGrading) && (
+                  {fOpen && draws.length > 0 && (
+                    <div className="sdetail-files">
+                      <div className="viz-wall">
+                        {draws.map((d, di) => (
+                          <figure key={di} className="viz-pic">
+                            <a href={d.u} target="_blank" rel="noreferrer" title="點開看大圖" onClick={(e) => { e.preventDefault(); setSavedMsg(''); setViewer({ key: viewKey, start: di }); }}>
+                              <img src={d.u} alt={`第 ${di + 1} 張畫`} loading="lazy"/></a>
+                            <figcaption>{d.t}<small>原文：{d.q}</small></figcaption>
+                          </figure>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {((fOpen && files.length > 0) || needsGrading) && (
                     /* v263: 作業照片＋打分數；v307(F9): 待批改的自動展開，不用逐一點開找 */
                     <div className={`sdetail-files${needsGrading && !fOpen ? ' sdetail-files-auto' : ''}`}>
                       <div className="sdetail-files-grid">
@@ -4668,6 +4685,9 @@ function StudentDetail({ student, allItems, weeks, weekOrder, selWeekId, onBack 
                           {savedMsg && <div className="pv-saved" role="status">{savedMsg}</div>}
                         </PhotoViewer>
                       )}
+                  {viewer && viewer.key === viewKey && !files.length && draws.length > 0 && (
+                    <PhotoViewer files={draws.map(d => d.u)} start={viewer.start} title={`${friendlyName(student)} · ${it.title}`} onClose={() => setViewer(null)}/>
+                  )}
                 </React.Fragment>
               );
             })}

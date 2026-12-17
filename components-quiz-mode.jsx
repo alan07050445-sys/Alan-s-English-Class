@@ -218,7 +218,7 @@ function getQuizItems(items) {
     (item.type === 'word-sort'        && (item.sortWords || []).length >= 1 && (item.sortCategories || []).length >= 2) ||
     (item.type === 'sentence-order'   && (item.orderQuestions || []).some(q => (q.words || []).length >= 3)) ||   // v462 ①
     (item.type === 'def-match'        && (item.defPairs || []).filter(p => p && p.word && p.def).length >= 2) ||
-    (item.type === 'reading-skill'    && rsChipTotal(item) >= 2) ||   // v386: 閱讀技巧
+    (item.type === 'reading-skill'    && rsChipTotal(item) >= (rsDraw(item) ? 1 : 2)) ||   // v386: 閱讀技巧
     (item.type === 'scale-line'       && slWords(item).length >= 2) ||   // v635: 刻度排序
     (item.type === 'essay'            && !!(item.essayPrompt || '').trim()) ||
     (item.type === 'story-mountain'   && !!(item.smPrompt || item.smPassage || '')) ||
@@ -8494,7 +8494,10 @@ function ExamDrawPad({ value, onChange, disabled }) {
     const cv = cvRef.current, prev = undo.current.pop();
     if (!prev) return;
     cv.getContext('2d').putImageData(prev, 0, 0);
-    onChange(cv.toDataURL('image/jpeg', 0.85));
+    // 退回白紙＝沒有畫（v816）
+    const px = prev.data; let blank = true;
+    for (let k = 0; k < px.length; k += 4) if (px[k] < 250 || px[k + 1] < 250 || px[k + 2] < 250) { blank = false; break; }
+    onChange(blank ? '' : cv.toDataURL('image/jpeg', 0.85));
   };
   const clearAll = () => {
     if (!confirm('把整張畫擦掉重畫？')) return;
@@ -11417,12 +11420,18 @@ const RS_TONES = ['rs-tone-a', 'rs-tone-b', 'rs-tone-c', 'rs-tone-d'];
 function rsChips(b) {
   return ((b && b.chips) || []).filter(c => c && String(c.text || '').trim());
 }
+/* v816 🖍️ 畫出你看到的：整個單元都是畫面 → 走 VisualizePlayer */
+function rsDraw(item) {
+  const l = ((item && item.rsBlocks) || []).filter(Boolean);
+  return l.length > 0 && l.every(b => b.kind === 'visualize');
+}
 function rsBlocks(item) {
   /* 只算「有字」的卡片：老師編到一半存檔會留下空白卡，
      算進去的話學生會看到一張放不進任何格子的空卡（永遠過不了關）。 */
   return ((item && item.rsBlocks) || [])
     .map(b => (b && rsChips(b).length !== ((b.chips || []).length) ? { ...b, chips: rsChips(b) } : b))
     .filter(b => {
+      if (b && b.kind === 'visualize') return rsDraw(item) && (b.chips || []).length >= 1;   // 跟卡片題混在一起就不出（編輯器也不給混）
       if (!b || !RS_KIND_META[b.kind] || (b.chips || []).length < 2) return false;
       const zs = (b.zones || []).filter(z => z && z.id);
       if (zs.length < 2) return false;
@@ -11465,6 +11474,20 @@ function ReadingSkillIntro({ item, prog, onStart }) {
   const blocks = rsBlocks(item);
   const done = prog && prog.done;
   const pct = (prog && prog.score != null && prog.total) ? Math.round(prog.score / prog.total * 100) : null;
+  if (rsDraw(item)) return (
+    <div className="qm-intro">
+      <div className="qm-intro-icon">🖍️</div>
+      <div className="qm-intro-title">{item.title}</div>
+      <div className="qm-intro-meta">{rsChipTotal(item)} 張圖 · 不打分數</div>
+      <div className="qm-intro-rules">
+        <div className="qm-intro-rule-row"><span>📖</span><span>先讀一小段，閉上眼睛想一想畫面</span></div>
+        <div className="qm-intro-rule-row"><span>🖍️</span><span>把看到的畫出來——<b>畫得漂不漂亮沒關係</b>，有畫到文章說的就好</span></div>
+        <div className="qm-intro-rule-row"><span>✏️</span><span>最後用英文寫一句：你畫了什麼？</span></div>
+      </div>
+      {done && <div className="qm-intro-done">✓ 已經交給老師了</div>}
+      <div className="qm-intro-btns"><button className="qm-btn primary" onClick={onStart}>{done ? '再畫一次 →' : '開始畫 · Start →'}</button></div>
+    </div>
+  );
   return (
     <div className="qm-intro">
       <div className="qm-intro-icon">🔍</div>
@@ -11508,7 +11531,118 @@ function RsVennArt() {
   );
 }
 
-function ReadingSkillPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
+/* ══ v816 🖍️ 畫出你看到的（Visualize）══
+   一個畫面一頁：讀原文 → 畫（沿用考卷的畫板）→ 對照文章打勾 → 寫一句英文。不打分，老師在後台看畫。
+   ⚠ 畫到一半離開不能不見：每一筆都存草稿（這台裝置），交出去才清掉。
+   ⚠ 圖傳到學生自己的資料夾（跟上傳作業同一條路）；存在 progress 的 draws，不用 files——files 會讓老師一直看到「待批改」。 */
+const VZ_WORDS = 5;
+const vzCount = (s) => (String(s || '').match(/[A-Za-z][A-Za-z'’-]*/g) || []).length;
+function VisualizePlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
+  const scenes = useQMM(() => rsBlocks(item).flatMap(b => b.chips), [item]);
+  const u = window._currentUser, key = 'alan-viz:' + ((u && u.uid) || 'anon') + ':' + progressKey;
+  const teacher = !!(window.isAdminUser && window.isAdminUser(u));
+  const [work, setWork] = useQM(() => { try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; } });   // { 畫面 id: { img, line, see } }
+  const [i, setI]       = useQM(0);
+  const [step, setStep] = useQM('draw');     // draw → show（看全部）→ done
+  const [busy, setBusy] = useQM('');
+  const [err, setErr]   = useQM('');
+  useQME(() => { try { localStorage.setItem(key, JSON.stringify(work)); } catch (e) { /* 空間不夠：這次照樣能交，只是離開會不見 */ } }, [work]);
+  const c = scenes[Math.min(i, scenes.length - 1)], w = (c && work[c.id]) || {};
+  const put = (x) => setWork(o => ({ ...o, [c.id]: { ...(o[c.id] || {}), ...x } }));
+  const ok = (x) => !!(x && x.img) && vzCount(x.line) >= VZ_WORDS;
+  const say = (t) => { try { (window.speakTTS || window.speakText)(t, { lang: 'en-US', rate: 0.85 }); } catch (e) {} };
+  const goTo = (n) => { setI(n); setStep('draw'); try { window.scrollTo(0, 0); } catch (e) {} };
+
+  const submit = async () => {
+    if (busy) return;
+    setErr(''); const draws = [];
+    try {
+      for (let k = 0; k < scenes.length; k++) {
+        const x = work[scenes[k].id] || {}; let url = '';
+        if (!teacher) {
+          if (!u || !window.uploadSubmissionPhoto) throw new Error('要先登入才能交給老師');
+          setBusy(`傳送中 ${k + 1} / ${scenes.length}`);
+          const blob = await (await fetch(x.img)).blob();
+          url = await window.uploadSubmissionPhoto(u.uid, progressKey, blob, 'viz_' + k);
+        }
+        draws.push({ u: url, t: String(x.line || '').trim().slice(0, 300), q: scenes[k].text.slice(0, 200) });
+      }
+    } catch (e) { setBusy(''); setErr('沒有傳成功，你的畫還在。請檢查網路，再按一次。' + (/登入/.test(String(e && e.message)) ? '（要先登入）' : '')); return; }
+    saveQuizModeCompletion(progressKey, item, { doneCount: scenes.length, score: null, total: scenes.length, extra: teacher ? null : { draws, submittedAt: Date.now() } });
+    try { localStorage.removeItem(key); } catch (e) {}
+    setBusy(''); setStep('done'); if (window.playSound) window.playSound('complete');
+  };
+
+  if (!c) return <div className="qm-player-shell rs-shell"><div className="rs-empty">這個單元還沒有內容，請老師補上。</div></div>;
+  const wall = (
+    <div className="viz-wall">{scenes.map((s, k) => { const x = work[s.id] || {}; return (
+      <figure key={s.id} className="viz-pic">
+        {x.img ? <img src={x.img} alt={'第 ' + (k + 1) + ' 張畫'}/> : null}
+        <figcaption>{x.line}</figcaption>
+        {step === 'show' && <button type="button" className="viz-edit" onClick={() => goTo(k)}>改這一張</button>}
+      </figure>); })}</div>
+  );
+  if (step === 'done') return (
+    <QmCelebrate pct={100}>
+      <div className="qm-result">
+        <div className="qm-result-emoji">🖍️</div>
+        <div className="qm-result-cat-title">{item.title}</div>
+        <div className="qm-result-pct">{teacher ? '老師預覽：學生按下去就會交給你' : '交給老師了！'}</div>
+        {wall}
+        <div className="qm-result-btns"><QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask}/></div>
+      </div>
+    </QmCelebrate>
+  );
+  const last = i + 1 >= scenes.length, miss = !w.img ? '先畫圖' : vzCount(w.line) < VZ_WORDS ? `再寫一句（至少 ${VZ_WORDS} 個字）` : '';
+  return (
+    <div className="qm-player-shell rs-shell">
+      <div className="qm-player-head">
+        <button className="qm-back-btn" aria-label="返回單元列表" onClick={onBack}><window.Icon name="close" size={16}/></button>
+        <div className="qm-player-bar-wrap"><div className="qm-player-bar"><div className="qm-player-fill" style={{ width: (step === 'show' ? 100 : i / scenes.length * 100) + '%' }}/></div></div>
+        <span className="qm-player-counter">{step === 'show' ? '看一次' : `第 ${i + 1} / ${scenes.length} 張`}</span>
+        <QmPassageDrawer text={item.rsPassage} title={item.title} compact/>
+      </div>
+      {step === 'show' ? (
+        <>
+          <div className="viz-h">這是你的畫，看一次再交給老師</div>
+          {wall}
+          {err && <div className="rs-fb bad">{err}</div>}
+          <div className="rs-foot"><button className="qm-btn primary" disabled={!!busy || !scenes.every(s => ok(work[s.id]))} onClick={submit}>{busy || '交給老師 →'}</button></div>
+        </>
+      ) : (
+        <>
+          <div className="viz-read">
+            <div className="viz-read-top"><span>📖 讀這一段，想一想畫面</span><button type="button" className="viz-say" onClick={() => say(c.text)} aria-label="唸給我聽">🔊</button></div>
+            <p>{c.text}</p>
+            {c.why && <div className="viz-ask">{c.why}</div>}
+          </div>
+          <div className="viz-work">
+          <ExamDrawPad key={c.id} value={w.img || ''} onChange={v => put({ img: v })}/>
+          <div className="viz-tell">
+          {(c.see || []).length > 0 && (
+            <div className="viz-see">
+              <span>文章有說到這些，畫到的打勾：</span>
+              {c.see.map(s => { const on = (w.see || []).includes(s); return (
+                <button key={s} type="button" aria-pressed={on} className={'viz-tick' + (on ? ' on' : '')} onClick={() => put({ see: on ? w.see.filter(y => y !== s) : (w.see || []).concat(s) })}>{on ? '✓ ' : ''}{s}</button>); })}
+            </div>
+          )}
+          <label className="viz-line">用英文寫一句：你畫了什麼？
+            <textarea rows={2} value={w.line || ''} onChange={e => put({ line: e.target.value })} placeholder="I drew … because the text says …" autoCapitalize="sentences"/>
+          </label>
+          <div className="rs-foot">
+            {i > 0 && <button className="qm-btn secondary" onClick={() => goTo(i - 1)}>← 上一張</button>}
+            <button className="qm-btn primary" disabled={!!miss} onClick={() => { if (!last) goTo(i + 1); else { setStep('show'); try { window.scrollTo(0, 0); } catch (e) {} } }}>{miss || (last ? '看我的畫 →' : '下一張 →')}</button>
+          </div>
+          </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ReadingSkillPlayer(props) { return rsDraw(props.item) ? <VisualizePlayer {...props}/> : <ReadingCardPlayer {...props}/>; }
+function ReadingCardPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }) {
   const blocks = useQMM(() => rsBlocks(item), [item]);
   const totalChips = useQMM(() => blocks.reduce((n, b) => n + b.chips.length, 0), [blocks]);
 

@@ -45,6 +45,8 @@
       how: 'Cards: 4 to 8 lines or phrases copied EXACTLY from the poem, each using one of: "simile" (like / as), "metaphor" (says one thing IS another), "person" (a thing acts like a person), "sound" (a word that sounds like the noise). Use only kinds that are really in the poem. Each card must fit only one kind.' },
     'poem-rhyme': { isNew: true, ico: '🎵', en: 'Rhyme', zh: '押韻', tip: '唸出來聽聽看，把押韻的字放在一起', verbatim: true, one: true, dyn: [2, 4], min: 4, poem: true,
       how: 'Find 2 to 4 rhyme families among the words at the ends of the lines. Each statement label is one end word. Cards: the OTHER end words from the poem that rhyme with it (single words copied from the poem, never the label word itself, at least 1 for each family, at least 4 cards in all).' },
+    /* v816 畫出你看到的：不是放卡片。一張卡＝一個畫面 { text 原文, see 要畫到的東西, why 中文說明 }；不打分 */
+    'visualize': { isNew: true, draw: true, ico: '🖍️', en: 'Visualize', zh: '畫出你看到的', tip: '讀一小段，把腦中的畫面畫出來，再寫一句', min: 2 },
   };
   const OLD = Object.keys(SKILLS).filter(k => !SKILLS[k].isNew), NEW = Object.keys(SKILLS).filter(k => SKILLS[k].isNew);
   const isNew = (k) => !!(SKILLS[k] && SKILLS[k].isNew);
@@ -76,10 +78,38 @@
   /* ② 技巧 */
   function pickPrompt(title, passage) {
     return { system: `Choose the reading skills that fit a text best, for Taiwanese elementary students. Answer with ONLY JSON: {"skills":["id1","id2"]} (2 ids, best first).
-ids: sequence (clear order of at least 5 events), cause-effect, problem-solution, compare-contrast (really compares two things), text-evidence, summarize (clear beginning, middle, end), predict (a story or surprising facts), story (fiction with characters and a setting), poem-language and poem-rhyme (ONLY for a poem).
+ids: sequence (clear order of at least 5 events), cause-effect, problem-solution, compare-contrast (really compares two things), text-evidence, summarize (clear beginning, middle, end), predict (a story or surprising facts), story (fiction with characters and a setting), poem-language and poem-rhyme (ONLY for a poem), visualize (several parts describe how a place, person, animal or thing LOOKS, so a child can draw them).
 Do not choose a skill when the text does not have enough for it.`, user: `${clean(title)}\n\n${String(passage).slice(0, 6000)}` };
   }
   function parsePick(t) { const o = json(t); return o && Array.isArray(o.skills) ? Array.from(new Set(o.skills.map(String))).filter(k => SKILLS[k]).slice(0, MAX_SKILLS) : []; }
+  /* v816 畫面：原文要一字不差、要畫到的東西也要在那一段裡；照文章的順序排 */
+  const SCENES = 3;
+  function drawPrompt({ title, passage, grade, note }) {
+    return { system: `You choose scenes for a "visualize" reading activity for Taiwanese elementary students (Grade ${String(grade || 'g4').replace(/\D/g, '') || 4}, English learners). They read a short piece, then draw what they see in their mind.
+Choose the ${SCENES} pieces that are easiest to picture, from different parts of the text (beginning, middle and end when possible).
+"text": 1 to 3 sentences in a row (or 2 to 4 poem lines), 8 to 50 words, copied word for word. Change nothing, skip nothing. It must make sense when read alone.
+"see": 3 or 4 short phrases (1 to 5 words) copied word for word from that piece: things a child can DRAW (who, what, colour, size, shape, number, place, action). No feelings or ideas that cannot be drawn. All different. Copy the exact words, do not reword: from "Bees put honey in small wax rooms with six sides." write "honey", "small wax rooms", "six sides" (right), not "honey bee" or "six-sided room" (wrong).
+"zh": one short Traditional Chinese sentence (Taiwan) telling the child which picture to draw. Do not add anything the piece does not say.
+Output ONLY JSON: {"scenes":[{"text":"...","see":["...","...","..."],"zh":"..."}]}`,
+      user: `Title: ${clean(title)}\n\nText:\n${String(passage).slice(0, 14000)}` + (clean(note) ? `\n\nTeacher's request: ${clean(note).slice(0, 400)}` : '') };
+  }
+  /* 照文章原本的樣子拿（詩的換行要在）；對不到就用 AI 給的 */
+  function asWritten(tx, passage) {
+    const ws = String(tx).match(/[A-Za-z0-9]+/g) || []; if (!ws.length) return tx;
+    const m = String(passage).match(new RegExp('\\b' + ws.join('[^A-Za-z0-9]+') + '\\b[.!?,;:"”’\']*', 'i'));
+    return m ? m[0].split('\n').map(clean).filter(Boolean).join('\n').replace(/[,;:]$/, '') : tx;
+  }
+  function parseDraw(t, passage, stamp) {
+    const o = json(t), at = (x) => norm(passage).indexOf(norm(x)), out = [];
+    ((o && o.scenes) || []).forEach((c, i) => {
+      const tx = clean(c && c.text).replace(/^["“]|["”]$/g, ''); if (!tx || words(tx) > 70 || !inText(tx, passage, 6)) return;
+      if (out.some(y => norm(y.text).includes(norm(tx)) || norm(tx).includes(norm(y.text)))) return;
+      const see = []; (Array.isArray(c.see) ? c.see : []).map(clean).forEach(v => { if (v && words(v) <= 7 && inText(v, tx, 1) && !see.some(y => norm(y) === norm(v))) see.push(v); });
+      if (see.length) out.push({ id: 'k' + (stamp || '') + i, text: asWritten(tx, passage), see: see.slice(0, 4), why: clean(c.zh).slice(0, 60) });
+    });
+    const b = { id: 'rb' + (stamp || '') + 'visualize', kind: 'visualize', zones: [], chips: out.sort((a, b2) => at(a.text) - at(b2.text)).slice(0, 5) };
+    return validBlock(b) ? b : null;
+  }
   function skillPrompt({ kind, title, passage, grade, note }) {
     const s = SKILLS[kind], zones = s.dyn ? `"zones": ${s.dyn[0]} to ${s.dyn[1]} labels (${s.one ? 'single words' : 'short statements, under 12 words'}); a card's "z" is the index of its label (0, 1, 2...)`
       : `a card's "z" is one of: ${s.zones.map(z => z.id).join(', ')}`;
@@ -94,6 +124,7 @@ Output ONLY JSON: {"zones":[${s.dyn ? '"..."' : ''}],"cards":[{"t":"...","z":${s
   }
   function validBlock(b) {
     const s = b && SKILLS[b.kind]; if (!s || !s.isNew) return false;
+    if (s.draw) { const l = b.chips || []; return l.length >= s.min && l.length <= 5 && l.every(c => clean(c.text)) && new Set(l.map(c => norm(c.text))).size === l.length; }
     const zs = (b.zones || []).filter(z => z && z.id), cs = b.chips || [], has = (id) => cs.some(c => c.zone === id);
     return cs.length >= s.min && cs.length <= 10 && cs.every(c => clean(c.text) && zs.some(z => z.id === c.zone)) && new Set(cs.map(c => norm(c.text))).size === cs.length
       && zs.length >= 2 && zs.every(z => clean(z.label) && has(z.id)) && new Set(zs.map(z => norm(z.label))).size === zs.length && (s.need || []).every(has);
@@ -121,6 +152,7 @@ Output ONLY JSON: {"c":[[0],[1,2]]} with one entry per card, in order.`,
   }
   const only = (l, i) => Array.isArray(l) && l.length === 1 && Number(l[0]) === i;
   async function makeSkill({ ask, model, title, passage, grade, note }, kind, stamp) {
+    if (SKILLS[kind].draw) { const p = drawPrompt({ title, passage, grade, note }); return ask({ model, max_tokens: 2000, ...FAST, system: p.system, messages: [{ role: 'user', content: p.user }] }, d => parseDraw(textOf(d), passage, stamp), 90000); }
     let last = null;
     for (let round = 0; round < 3; round++) {
       try {
@@ -241,5 +273,5 @@ Output ONLY JSON: {"m":[[1],[0,2]]} with one entry per question, in order.`,
       questions: qs.map((x, i) => ({ id: 't' + i, sk: x.sk || '', q: x.q, options: x.options, answer: x.answer, explain: x.explain || '' })) });
     return out;
   }
-  return { PICK, MIN, MAX_SKILLS, SK, SKILLS, OLD, NEW, isNew, split, inText, pickPrompt, parsePick, skillPrompt, parseSkill, validBlock, cardCheckPrompt, makeSkill, testPrompt, parseTest, solvePrompt, makeTest, make, build };
+  return { PICK, MIN, MAX_SKILLS, SK, SKILLS, OLD, NEW, isNew, split, inText, pickPrompt, parsePick, skillPrompt, parseSkill, drawPrompt, parseDraw, validBlock, cardCheckPrompt, makeSkill, testPrompt, parseTest, solvePrompt, makeTest, make, build };
 });

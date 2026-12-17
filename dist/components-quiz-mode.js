@@ -282,7 +282,7 @@ function getQuizItems(items) {
   // v254: 聽寫
   item.type === 'short-answer' && (item.saQuestions || []).length >= 1 || item.type === 'syllable-div' && (item.sdWords || []).length >= 1 || item.type === 'word-sort' && (item.sortWords || []).length >= 1 && (item.sortCategories || []).length >= 2 || item.type === 'sentence-order' && (item.orderQuestions || []).some(q => (q.words || []).length >= 3) ||
   // v462 ①
-  item.type === 'def-match' && (item.defPairs || []).filter(p => p && p.word && p.def).length >= 2 || item.type === 'reading-skill' && rsChipTotal(item) >= 2 ||
+  item.type === 'def-match' && (item.defPairs || []).filter(p => p && p.word && p.def).length >= 2 || item.type === 'reading-skill' && rsChipTotal(item) >= (rsDraw(item) ? 1 : 2) ||
   // v386: 閱讀技巧
   item.type === 'scale-line' && slWords(item).length >= 2 ||
   // v635: 刻度排序
@@ -11554,7 +11554,14 @@ function ExamDrawPad({
       prev = undo.current.pop();
     if (!prev) return;
     cv.getContext('2d').putImageData(prev, 0, 0);
-    onChange(cv.toDataURL('image/jpeg', 0.85));
+    // 退回白紙＝沒有畫（v816）
+    var px = prev.data;
+    var blank = true;
+    for (var k = 0; k < px.length; k += 4) if (px[k] < 250 || px[k + 1] < 250 || px[k + 2] < 250) {
+      blank = false;
+      break;
+    }
+    onChange(blank ? '' : cv.toDataURL('image/jpeg', 0.85));
   };
   var clearAll = () => {
     if (!confirm('把整張畫擦掉重畫？')) return;
@@ -15275,6 +15282,11 @@ var RS_TONES = ['rs-tone-a', 'rs-tone-b', 'rs-tone-c', 'rs-tone-d'];
 function rsChips(b) {
   return (b && b.chips || []).filter(c => c && String(c.text || '').trim());
 }
+/* v816 🖍️ 畫出你看到的：整個單元都是畫面 → 走 VisualizePlayer */
+function rsDraw(item) {
+  var l = (item && item.rsBlocks || []).filter(Boolean);
+  return l.length > 0 && l.every(b => b.kind === 'visualize');
+}
 function rsBlocks(item) {
   /* 只算「有字」的卡片：老師編到一半存檔會留下空白卡，
      算進去的話學生會看到一張放不進任何格子的空卡（永遠過不了關）。 */
@@ -15282,6 +15294,7 @@ function rsBlocks(item) {
     ...b,
     chips: rsChips(b)
   } : b).filter(b => {
+    if (b && b.kind === 'visualize') return rsDraw(item) && (b.chips || []).length >= 1; // 跟卡片題混在一起就不出（編輯器也不給混）
     if (!b || !RS_KIND_META[b.kind] || (b.chips || []).length < 2) return false;
     var zs = (b.zones || []).filter(z => z && z.id);
     if (zs.length < 2) return false;
@@ -15336,6 +15349,30 @@ function ReadingSkillIntro({
   var blocks = rsBlocks(item);
   var done = prog && prog.done;
   var pct = prog && prog.score != null && prog.total ? Math.round(prog.score / prog.total * 100) : null;
+  if (rsDraw(item)) return /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-icon"
+  }, "\uD83D\uDD8D\uFE0F"), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-title"
+  }, item.title), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-meta"
+  }, rsChipTotal(item), " \u5F35\u5716 \xB7 \u4E0D\u6253\u5206\u6578"), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-rules"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-rule-row"
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDCD6"), /*#__PURE__*/React.createElement("span", null, "\u5148\u8B80\u4E00\u5C0F\u6BB5\uFF0C\u9589\u4E0A\u773C\u775B\u60F3\u4E00\u60F3\u756B\u9762")), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-rule-row"
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDD8D\uFE0F"), /*#__PURE__*/React.createElement("span", null, "\u628A\u770B\u5230\u7684\u756B\u51FA\u4F86\u2014\u2014", /*#__PURE__*/React.createElement("b", null, "\u756B\u5F97\u6F02\u4E0D\u6F02\u4EAE\u6C92\u95DC\u4FC2"), "\uFF0C\u6709\u756B\u5230\u6587\u7AE0\u8AAA\u7684\u5C31\u597D")), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-rule-row"
+  }, /*#__PURE__*/React.createElement("span", null, "\u270F\uFE0F"), /*#__PURE__*/React.createElement("span", null, "\u6700\u5F8C\u7528\u82F1\u6587\u5BEB\u4E00\u53E5\uFF1A\u4F60\u756B\u4E86\u4EC0\u9EBC\uFF1F"))), done && /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-done"
+  }, "\u2713 \u5DF2\u7D93\u4EA4\u7D66\u8001\u5E2B\u4E86"), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-btns"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "qm-btn primary",
+    onClick: onStart
+  }, done ? '再畫一次 →' : '開始畫 · Start →')));
   return /*#__PURE__*/React.createElement("div", {
     className: "qm-intro"
   }, /*#__PURE__*/React.createElement("div", {
@@ -15401,7 +15438,248 @@ function RsVennArt() {
     className: "rs-venn-r"
   }));
 }
-function ReadingSkillPlayer({
+
+/* ══ v816 🖍️ 畫出你看到的（Visualize）══
+   一個畫面一頁：讀原文 → 畫（沿用考卷的畫板）→ 對照文章打勾 → 寫一句英文。不打分，老師在後台看畫。
+   ⚠ 畫到一半離開不能不見：每一筆都存草稿（這台裝置），交出去才清掉。
+   ⚠ 圖傳到學生自己的資料夾（跟上傳作業同一條路）；存在 progress 的 draws，不用 files——files 會讓老師一直看到「待批改」。 */
+var VZ_WORDS = 5;
+var vzCount = s => (String(s || '').match(/[A-Za-z][A-Za-z'’-]*/g) || []).length;
+function VisualizePlayer({
+  item,
+  progressKey,
+  onBack,
+  onBackToTasks,
+  onNextTask
+}) {
+  var scenes = useQMM(() => rsBlocks(item).flatMap(b => b.chips), [item]);
+  var u = window._currentUser,
+    key = 'alan-viz:' + (u && u.uid || 'anon') + ':' + progressKey;
+  var teacher = !!(window.isAdminUser && window.isAdminUser(u));
+  var [work, setWork] = useQM(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }); // { 畫面 id: { img, line, see } }
+  var [i, setI] = useQM(0);
+  var [step, setStep] = useQM('draw'); // draw → show（看全部）→ done
+  var [busy, setBusy] = useQM('');
+  var [err, setErr] = useQM('');
+  useQME(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(work));
+    } catch (e) {/* 空間不夠：這次照樣能交，只是離開會不見 */}
+  }, [work]);
+  var c = scenes[Math.min(i, scenes.length - 1)],
+    w = c && work[c.id] || {};
+  var put = x => setWork(o => ({
+    ...o,
+    [c.id]: {
+      ...(o[c.id] || {}),
+      ...x
+    }
+  }));
+  var ok = x => !!(x && x.img) && vzCount(x.line) >= VZ_WORDS;
+  var say = t => {
+    try {
+      (window.speakTTS || window.speakText)(t, {
+        lang: 'en-US',
+        rate: 0.85
+      });
+    } catch (e) {}
+  };
+  var goTo = n => {
+    setI(n);
+    setStep('draw');
+    try {
+      window.scrollTo(0, 0);
+    } catch (e) {}
+  };
+  var submit = async () => {
+    if (busy) return;
+    setErr('');
+    var draws = [];
+    try {
+      for (var k = 0; k < scenes.length; k++) {
+        var x = work[scenes[k].id] || {};
+        var url = '';
+        if (!teacher) {
+          if (!u || !window.uploadSubmissionPhoto) throw new Error('要先登入才能交給老師');
+          setBusy(`傳送中 ${k + 1} / ${scenes.length}`);
+          var blob = await (await fetch(x.img)).blob();
+          url = await window.uploadSubmissionPhoto(u.uid, progressKey, blob, 'viz_' + k);
+        }
+        draws.push({
+          u: url,
+          t: String(x.line || '').trim().slice(0, 300),
+          q: scenes[k].text.slice(0, 200)
+        });
+      }
+    } catch (e) {
+      setBusy('');
+      setErr('沒有傳成功，你的畫還在。請檢查網路，再按一次。' + (/登入/.test(String(e && e.message)) ? '（要先登入）' : ''));
+      return;
+    }
+    saveQuizModeCompletion(progressKey, item, {
+      doneCount: scenes.length,
+      score: null,
+      total: scenes.length,
+      extra: teacher ? null : {
+        draws,
+        submittedAt: Date.now()
+      }
+    });
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {}
+    setBusy('');
+    setStep('done');
+    if (window.playSound) window.playSound('complete');
+  };
+  if (!c) return /*#__PURE__*/React.createElement("div", {
+    className: "qm-player-shell rs-shell"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "rs-empty"
+  }, "\u9019\u500B\u55AE\u5143\u9084\u6C92\u6709\u5167\u5BB9\uFF0C\u8ACB\u8001\u5E2B\u88DC\u4E0A\u3002"));
+  var wall = /*#__PURE__*/React.createElement("div", {
+    className: "viz-wall"
+  }, scenes.map((s, k) => {
+    var x = work[s.id] || {};
+    return /*#__PURE__*/React.createElement("figure", {
+      key: s.id,
+      className: "viz-pic"
+    }, x.img ? /*#__PURE__*/React.createElement("img", {
+      src: x.img,
+      alt: '第 ' + (k + 1) + ' 張畫'
+    }) : null, /*#__PURE__*/React.createElement("figcaption", null, x.line), step === 'show' && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "viz-edit",
+      onClick: () => goTo(k)
+    }, "\u6539\u9019\u4E00\u5F35"));
+  }));
+  if (step === 'done') return /*#__PURE__*/React.createElement(QmCelebrate, {
+    pct: 100
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-result"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-result-emoji"
+  }, "\uD83D\uDD8D\uFE0F"), /*#__PURE__*/React.createElement("div", {
+    className: "qm-result-cat-title"
+  }, item.title), /*#__PURE__*/React.createElement("div", {
+    className: "qm-result-pct"
+  }, teacher ? '老師預覽：學生按下去就會交給你' : '交給老師了！'), wall, /*#__PURE__*/React.createElement("div", {
+    className: "qm-result-btns"
+  }, /*#__PURE__*/React.createElement(QmDoneNavBtns, {
+    onBack: onBack,
+    onBackToTasks: onBackToTasks,
+    onNextTask: onNextTask
+  }))));
+  var last = i + 1 >= scenes.length,
+    miss = !w.img ? '先畫圖' : vzCount(w.line) < VZ_WORDS ? `再寫一句（至少 ${VZ_WORDS} 個字）` : '';
+  return /*#__PURE__*/React.createElement("div", {
+    className: "qm-player-shell rs-shell"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-player-head"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "qm-back-btn",
+    "aria-label": "\u8FD4\u56DE\u55AE\u5143\u5217\u8868",
+    onClick: onBack
+  }, /*#__PURE__*/React.createElement(window.Icon, {
+    name: "close",
+    size: 16
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "qm-player-bar-wrap"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-player-bar"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-player-fill",
+    style: {
+      width: (step === 'show' ? 100 : i / scenes.length * 100) + '%'
+    }
+  }))), /*#__PURE__*/React.createElement("span", {
+    className: "qm-player-counter"
+  }, step === 'show' ? '看一次' : `第 ${i + 1} / ${scenes.length} 張`), /*#__PURE__*/React.createElement(QmPassageDrawer, {
+    text: item.rsPassage,
+    title: item.title,
+    compact: true
+  })), step === 'show' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "viz-h"
+  }, "\u9019\u662F\u4F60\u7684\u756B\uFF0C\u770B\u4E00\u6B21\u518D\u4EA4\u7D66\u8001\u5E2B"), wall, err && /*#__PURE__*/React.createElement("div", {
+    className: "rs-fb bad"
+  }, err), /*#__PURE__*/React.createElement("div", {
+    className: "rs-foot"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "qm-btn primary",
+    disabled: !!busy || !scenes.every(s => ok(work[s.id])),
+    onClick: submit
+  }, busy || '交給老師 →'))) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "viz-read"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "viz-read-top"
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDCD6 \u8B80\u9019\u4E00\u6BB5\uFF0C\u60F3\u4E00\u60F3\u756B\u9762"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "viz-say",
+    onClick: () => say(c.text),
+    "aria-label": "\u5538\u7D66\u6211\u807D"
+  }, "\uD83D\uDD0A")), /*#__PURE__*/React.createElement("p", null, c.text), c.why && /*#__PURE__*/React.createElement("div", {
+    className: "viz-ask"
+  }, c.why)), /*#__PURE__*/React.createElement("div", {
+    className: "viz-work"
+  }, /*#__PURE__*/React.createElement(ExamDrawPad, {
+    key: c.id,
+    value: w.img || '',
+    onChange: v => put({
+      img: v
+    })
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "viz-tell"
+  }, (c.see || []).length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "viz-see"
+  }, /*#__PURE__*/React.createElement("span", null, "\u6587\u7AE0\u6709\u8AAA\u5230\u9019\u4E9B\uFF0C\u756B\u5230\u7684\u6253\u52FE\uFF1A"), c.see.map(s => {
+    var on = (w.see || []).includes(s);
+    return /*#__PURE__*/React.createElement("button", {
+      key: s,
+      type: "button",
+      "aria-pressed": on,
+      className: 'viz-tick' + (on ? ' on' : ''),
+      onClick: () => put({
+        see: on ? w.see.filter(y => y !== s) : (w.see || []).concat(s)
+      })
+    }, on ? '✓ ' : '', s);
+  })), /*#__PURE__*/React.createElement("label", {
+    className: "viz-line"
+  }, "\u7528\u82F1\u6587\u5BEB\u4E00\u53E5\uFF1A\u4F60\u756B\u4E86\u4EC0\u9EBC\uFF1F", /*#__PURE__*/React.createElement("textarea", {
+    rows: 2,
+    value: w.line || '',
+    onChange: e => put({
+      line: e.target.value
+    }),
+    placeholder: "I drew \u2026 because the text says \u2026",
+    autoCapitalize: "sentences"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "rs-foot"
+  }, i > 0 && /*#__PURE__*/React.createElement("button", {
+    className: "qm-btn secondary",
+    onClick: () => goTo(i - 1)
+  }, "\u2190 \u4E0A\u4E00\u5F35"), /*#__PURE__*/React.createElement("button", {
+    className: "qm-btn primary",
+    disabled: !!miss,
+    onClick: () => {
+      if (!last) goTo(i + 1);else {
+        setStep('show');
+        try {
+          window.scrollTo(0, 0);
+        } catch (e) {}
+      }
+    }
+  }, miss || (last ? '看我的畫 →' : '下一張 →')))))));
+}
+function ReadingSkillPlayer(props) {
+  return rsDraw(props.item) ? /*#__PURE__*/React.createElement(VisualizePlayer, props) : /*#__PURE__*/React.createElement(ReadingCardPlayer, props);
+}
+function ReadingCardPlayer({
   item,
   progressKey,
   onBack,

@@ -66,4 +66,23 @@ ok('⭐ 學生也會載到（不是只有老師）、離線也有', /<script src
 ok('老師兩個入口＋小助手都有', /prebuilt: window\.ReadingPath\.build/.test(ed) && /side: true \}\)/.test(ed) && /RP\.build\(/.test(app) && /GrammarPath\.finish/.test(app));
 ok('編輯器的檢查新舊分開', !/!window\.rcValidBlock\(/.test(ed));
 ok('同一篇不會出兩份路線', /這一篇已經有總測驗了/.test(ed));
+/* v816 畫出你看到的 */
+const VP = 'The old house stood on a green hill. Three black cats sat on the roof. Mia felt sad and went home. At night a big yellow moon lit up the river. A small red boat floated under the bridge.';
+const sc = (l) => R.parseDraw(JSON.stringify({ scenes: l }), VP, 's');
+const S1 = { text: 'The old house stood on a green hill. Three black cats sat on the roof.', see: ['green hill', 'Three black cats', 'the roof'], zh: '畫出山上的老房子。' };
+const S2 = { text: 'At night a big yellow moon lit up the river. A small red boat floated under the bridge.', see: ['big yellow moon', 'a purple dragon', 'small red boat', 'Small red boat'], zh: '畫出晚上的河。' };
+const v = sc([S2, S1]);
+ok('⭐ 畫面：照文章順序排', v && v.kind === 'visualize' && v.chips.map(c => c.text).join('|') === S1.text + '|' + S2.text);
+ok('⭐ 要畫的東西一定要在那一段裡、不重複', v.chips[1].see.join() === 'big yellow moon,small red boat');
+ok('⭐ 改過的原文、重複的段落丟掉，剩不到 2 段就不算', sc([S1, { ...S2, text: 'At night a huge yellow moon lit up the whole river.' }]) === null && sc([S1, { ...S1 }]) === null);
+const PO = 'The wind is a wolf with a long gray tail,\nIt howls at my window and shakes the old rail.\nThe rain is a drummer in silver shoes,\nIt taps on the rooftop and sings me the news.';
+const pv = R.parseDraw(JSON.stringify({ scenes: [{ text: 'The wind is a wolf with a long gray tail, It howls at my window', see: ['wolf', 'flying path'], zh: '' }, { text: 'The rain is a drummer in silver shoes, It taps on the rooftop', see: ['silver shoes'], zh: '' }] }), PO, 's');
+ok('⭐ 詩的換行留著；AI 亂編的詞只丟詞、不丟整段', pv && pv.chips[0].text === 'The wind is a wolf with a long gray tail,\nIt howls at my window' && pv.chips[0].see.join() === 'wolf');
+ok('老師清空一段會擋', R.validBlock(v) && !R.validBlock({ ...v, chips: [v.chips[0], { ...v.chips[1], text: '' }] }) && !R.validBlock({ ...v, chips: [] }));
+let vs = ''; const mv = await R.makeSkill({ model: 'm', title: 'T', passage: VP, grade: 'g4', ask: async (body, parse) => { vs = body.system; return parse({ content: [{ type: 'text', text: JSON.stringify({ scenes: [S1, S2] }) }] }); } }, 'visualize', 'x');
+ok('出題走自己的提示、不做卡片複查', mv.chips.length === 2 && /visualize/.test(vs));
+const vb = R.build({ title: 'T', segs: [VP], bySeg: [[]], final: [], blocks: [mv], test: [], background: null }).find(x => x.type === 'reading-skill');
+ok('做成路線裡的一關', /畫出你看到的/.test(vb.title) && vb.rsBlocks[0].kind === 'visualize' && vb.rsPassage);
+ok('⭐ 交出去：不打分、不放進待批改的欄位、草稿傳成功才清', /score: null, total: scenes\.length, extra: teacher \? null : \{ draws/.test(read('components-quiz-mode.jsx')) && /setErr\('沒有傳成功，你的畫還在/.test(read('components-quiz-mode.jsx')));
+ok('學生的樣式在學生那一份', read('dist/css/styles-quiz-mode.css').includes('.viz-read'));
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

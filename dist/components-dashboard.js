@@ -5912,6 +5912,7 @@ function StudentDetail({
       var wOpen = wrongOpen === it.id;
       // v263: 上傳作業——照片與批改
       var files = prog?.files || [];
+      var draws = (prog?.draws || []).filter(d => d && d.u); // v816 🖍️ 畫出你看到的：不打分，只給老師看
       var fOpen = filesOpen === it.id;
       var needsGrading = files.length > 0 && prog?.score == null;
       // v257: 遲交——截止日 23:59 之後才完成
@@ -5994,7 +5995,10 @@ function StudentDetail({
         className: `sdetail-filesbtn${fOpen ? ' on' : ''}${needsGrading ? ' grading' : ''}`,
         onClick: () => setFilesOpen(fOpen ? null : it.id),
         title: "\u770B\u5B78\u751F\u4EA4\u7684\u4F5C\u696D\u7167\u7247\u3001\u6253\u5206\u6578"
-      }, "\uD83D\uDCCE ", files.length, " \u5F35", needsGrading ? ' · ⏳ 待批改' : '', " ", fOpen ? '⌃' : '⌄')), /*#__PURE__*/React.createElement("span", {
+      }, "\uD83D\uDCCE ", files.length, " \u5F35", needsGrading ? ' · ⏳ 待批改' : '', " ", fOpen ? '⌃' : '⌄'), draws.length > 0 && /*#__PURE__*/React.createElement("button", {
+        className: `sdetail-filesbtn${fOpen ? ' on' : ''}`,
+        onClick: () => setFilesOpen(fOpen ? null : it.id)
+      }, "\uD83D\uDD8D\uFE0F \u770B\u756B ", draws.length, " \u5F35 ", fOpen ? '⌃' : '⌄')), /*#__PURE__*/React.createElement("span", {
         className: "sdetail-cat"
       }, it.cat), /*#__PURE__*/React.createElement("span", {
         className: "sdetail-score"
@@ -6015,7 +6019,31 @@ function StudentDetail({
         className: "sdetail-wrong-q"
       }, w.q), /*#__PURE__*/React.createElement("span", {
         className: "sdetail-wrong-a"
-      }, "\u6B63\u89E3\uFF1A", w.answer)))), (fOpen || needsGrading) &&
+      }, "\u6B63\u89E3\uFF1A", w.answer)))), fOpen && draws.length > 0 && /*#__PURE__*/React.createElement("div", {
+        className: "sdetail-files"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "viz-wall"
+      }, draws.map((d, di) => /*#__PURE__*/React.createElement("figure", {
+        key: di,
+        className: "viz-pic"
+      }, /*#__PURE__*/React.createElement("a", {
+        href: d.u,
+        target: "_blank",
+        rel: "noreferrer",
+        title: "\u9EDE\u958B\u770B\u5927\u5716",
+        onClick: e => {
+          e.preventDefault();
+          setSavedMsg('');
+          setViewer({
+            key: viewKey,
+            start: di
+          });
+        }
+      }, /*#__PURE__*/React.createElement("img", {
+        src: d.u,
+        alt: `第 ${di + 1} 張畫`,
+        loading: "lazy"
+      })), /*#__PURE__*/React.createElement("figcaption", null, d.t, /*#__PURE__*/React.createElement("small", null, "\u539F\u6587\uFF1A", d.q)))))), (fOpen && files.length > 0 || needsGrading) &&
       /*#__PURE__*/
       /* v263: 作業照片＋打分數；v307(F9): 待批改的自動展開，不用逐一點開找 */
       React.createElement("div", {
@@ -6048,7 +6076,12 @@ function StudentDetail({
       }, gradeRow, savedMsg && /*#__PURE__*/React.createElement("div", {
         className: "pv-saved",
         role: "status"
-      }, savedMsg)));
+      }, savedMsg)), viewer && viewer.key === viewKey && !files.length && draws.length > 0 && /*#__PURE__*/React.createElement(PhotoViewer, {
+        files: draws.map(d => d.u),
+        start: viewer.start,
+        title: `${friendlyName(student)} · ${it.title}`,
+        onClose: () => setViewer(null)
+      }));
     })));
   }));
 }

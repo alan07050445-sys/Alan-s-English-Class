@@ -3849,3 +3849,40 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
   .rs-four .rs-zone { min-height: 84px; padding: 9px; gap: 6px; } .rs-four .rs-zone-head { font-size: 12.5px; align-items: flex-start; line-height: 1.35; }
   .rs-four .rs-chip { font-size: 14px; padding: 8px 9px; }
 }
+
+/* ══ v816 🖍️ 畫出你看到的 ══ 顏色一律走變數，節慶深色主題會自己翻 */
+.viz-read { background: var(--bg-card, #FFFFFF); border: 1.5px solid var(--border, #DDD6C4); border-radius: 14px; padding: 12px 16px; margin: 4px 0 12px; color: var(--ink, #15130E); }
+.viz-read-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 700; color: var(--ink-3, #6b6455); }
+.viz-read p { margin: 4px 0 0; white-space: pre-line; font-family: 'Lora', Georgia, serif; font-size: 20px; line-height: 1.55; }
+.viz-say { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--border, #DDD6C4); background: var(--bg-card, #FFFFFF); font-size: 18px; cursor: pointer; flex: none; }
+.viz-ask { margin-top: 8px; font-size: 15px; font-weight: 700; color: inherit; }
+.viz-see { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; font-size: 14.5px; font-weight: 700; }
+.viz-see > span { flex: 1 1 100%; }
+.viz-tick { min-height: 44px; padding: 6px 16px; border-radius: 999px; border: 1.5px solid var(--border, #DDD6C4); background: var(--bg-card, #FFFFFF); color: var(--ink, #15130E); font-size: 15px; font-weight: 600; cursor: pointer; }
+.viz-tick.on { background: rgba(74,140,80,.2); border-color: #4a8c50; font-weight: 700; }
+.viz-line { display: block; margin-top: 6px; font-size: 15px; font-weight: 700; }
+.viz-line textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--border, #DDD6C4); background: var(--bg-card, #FFFFFF); color: var(--ink, #15130E); font-family: 'Lora', Georgia, serif; font-size: 18px; line-height: 1.5; resize: vertical; }
+.viz-h { text-align: center; font-size: 18px; font-weight: 700; margin: 8px 0 12px; }
+.viz-wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 8px 0 14px; text-align: left; }
+.viz-pic { margin: 0; background: var(--bg-card, #FFFFFF); border: 1.5px solid var(--border, #DDD6C4); border-radius: 12px; overflow: hidden; color: var(--ink, #15130E); }
+.viz-pic img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-bottom: 1px solid var(--border, #DDD6C4); }
+.viz-pic figcaption { padding: 10px 12px; font-family: 'Lora', Georgia, serif; font-size: 15.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.viz-pic figcaption small { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-3, #6b6455); }
+.viz-edit { margin: 0 12px 12px; min-height: 44px; padding: 6px 16px; border-radius: 999px; border: 1.5px solid var(--border, #DDD6C4); background: var(--bg-card, #FFFFFF); color: var(--ink, #15130E); font-weight: 700; cursor: pointer; }
+.viz-work .ex-draw-c { width: 38px; height: 38px; }
+.viz-work .ex-draw-z { width: 40px; height: 40px; }
+.viz-work .ex-draw-b { min-height: 40px; }
+/* iPad 橫放：左邊畫、右邊寫。畫布不能佔滿螢幕——手指在畫布上是畫圖，滑不動頁面，會看不到下面的句子 */
+@media (min-width: 960px) {
+  .viz-work { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; max-width: 1060px; margin: 0 auto; }
+  .viz-work .ex-draw-tools { gap: 5px; flex-wrap: nowrap; }
+  .viz-work .ex-draw-c { width: 34px; height: 34px; flex: none; }
+  .viz-work .ex-draw-z { width: 36px; flex: none; }
+  .viz-work .ex-draw-b { padding: 6px 9px; white-space: nowrap; }
+  .viz-work .ex-draw-sep { margin: 0; }
+  /* 480＝上面兩條標題＋原文＋工具列；螢幕矮的時候畫布跟著縮，整張都看得到 */
+  .viz-work .ex-draw-cv { max-width: max(440px, calc((100vh - 480px) * 16 / 9)); margin: 0 auto; }
+  .viz-tell { padding-top: 4px; }
+  .viz-tell .rs-foot { margin: 14px 0 0; flex-direction: column-reverse; }
+  .viz-tell .rs-foot .qm-btn { width: 100%; max-width: none; }
+}

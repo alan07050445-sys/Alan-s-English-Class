@@ -6577,6 +6577,7 @@ function rsBlankBlock(kind) {
   if (kind === 'sequence') {
     return window.rcResequence({ id, kind, zones: [], chips: [mk(), mk(), mk(), mk(), mk()] });
   }
+  if (kind === 'visualize') return { id, kind, zones: [], chips: [0, 1, 2].map(() => ({ ...mk(), see: [] })) };
   if (rsNew({ kind })) {
     const x = window.ReadingPath.SKILLS[kind], zones = x.zones ? x.zones.map(z => ({ ...z })) : [0, 1].map(i => ({ id: 'z' + i, label: '', ico: '💬' }));
     return { id, kind, zones, chips: Array.from({ length: Math.max(x.min, zones.length * 2) }, (_, i) => ({ ...mk(), zone: zones[i % zones.length].id })) };
@@ -6621,6 +6622,27 @@ function RsBlockEditor({ block, onChange, onDelete }) {
       zones: zones.map(z => z.id === zid ? { ...z, label: v } : z),
     });
   };
+
+  if (kind === 'visualize') return (
+    <div className={'rc-block' + (bad ? ' bad' : '')}>
+      <div className="rc-block-head"><b>{RS_ZH[kind]}</b><span className="rc-block-n">{chips.length} 張圖</span>
+        {onDelete && <button type="button" className="rc-x" aria-label="刪除這個技巧" onClick={onDelete} title="刪掉這個技巧">✕</button>}</div>
+      {bad && <div className="rc-warn">⚠ 需要 2–5 段文字，每一段都不能空白或重複。</div>}
+      {chips.map((c, i) => (
+        <div key={c.id} className="rc-row">
+          <span className="rc-n">{i + 1}</span>
+          <div className="rc-row-f">
+            <textarea className="rc-in" rows={2} value={c.text} onChange={e => setChip(i, 'text', e.target.value)} placeholder="學生要讀的那一小段（英文原文）"/>
+            <input className="rc-in" defaultValue={(c.see || []).join(' / ')} onBlur={e => setChip(i, 'see', Array.from(new Set(e.target.value.split('/').map(x => x.trim()).filter(Boolean))).slice(0, 6))} placeholder="要畫到的東西，用 / 分開：a red kite / a tall tree"/>
+            <input className="rc-in rc-why" value={c.why || ''} onChange={e => setChip(i, 'why', e.target.value)} placeholder="中文說明（選填）：畫出風箏卡在樹上的樣子"/>
+          </div>
+          <div className="rc-ud"><button type="button" className="rc-x" aria-label="刪除這一張" onClick={() => onChange({ ...block, chips: chips.filter((_, j) => j !== i) })}>✕</button></div>
+        </div>
+      ))}
+      {chips.length < 5 && <button type="button" className="rc-add" onClick={() => onChange({ ...block, chips: chips.concat([{ ...window.rcNewChip(), see: [] }]) })}>＋ 新增一張</button>}
+      <div className="rc-note">不打分數。學生畫完會寫一句英文，你在學生的成績頁按「🖍️ 看畫」就看得到。</div>
+    </div>
+  );
 
   const zoneSel = (i, c) => (
     <select className="rc-z" value={c.zone || ''} onChange={e => setChip(i, 'zone', e.target.value)}>
@@ -6743,9 +6765,10 @@ function ReadingSkillEditor({ passage, blocks, onChangePassage, onChangeBlocks }
       ))}
       <div className="rc-addblock">
         <select value={addKind} onChange={e => setAddKind(e.target.value)}>
-          {Object.keys(RS_ZH).map(k => <option key={k} value={k}>{RS_ZH[k]}</option>)}
+          {Object.keys(RS_ZH).filter(k => !list.length || k !== 'visualize').map(k => <option key={k} value={k}>{RS_ZH[k]}</option>)}
         </select>
-        <button type="button" className="btn ghost" onClick={() => onChangeBlocks(list.concat([rsBlankBlock(addKind)]))}>＋ 加一種技巧</button>
+        {/* v816：畫圖自己一個單元，不跟卡片題混在一起 */}
+        <button type="button" className="btn ghost" disabled={list.some(b => b.kind === 'visualize')} onClick={() => onChangeBlocks(list.concat([rsBlankBlock(list.length && addKind === 'visualize' ? 'problem-solution' : addKind)]))}>＋ 加一種技巧</button>
       </div>
     </>
   );

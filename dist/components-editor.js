@@ -10545,6 +10545,15 @@ function rsBlankBlock(kind) {
       chips: [mk(), mk(), mk(), mk(), mk()]
     });
   }
+  if (kind === 'visualize') return {
+    id,
+    kind,
+    zones: [],
+    chips: [0, 1, 2].map(() => ({
+      ...mk(),
+      see: []
+    }))
+  };
   if (rsNew({
     kind
   })) {
@@ -10685,6 +10694,66 @@ function RsBlockEditor({
       } : z)
     });
   };
+  if (kind === 'visualize') return /*#__PURE__*/React.createElement("div", {
+    className: 'rc-block' + (bad ? ' bad' : '')
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "rc-block-head"
+  }, /*#__PURE__*/React.createElement("b", null, RS_ZH[kind]), /*#__PURE__*/React.createElement("span", {
+    className: "rc-block-n"
+  }, chips.length, " \u5F35\u5716"), onDelete && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "rc-x",
+    "aria-label": "\u522A\u9664\u9019\u500B\u6280\u5DE7",
+    onClick: onDelete,
+    title: "\u522A\u6389\u9019\u500B\u6280\u5DE7"
+  }, "\u2715")), bad && /*#__PURE__*/React.createElement("div", {
+    className: "rc-warn"
+  }, "\u26A0 \u9700\u8981 2\u20135 \u6BB5\u6587\u5B57\uFF0C\u6BCF\u4E00\u6BB5\u90FD\u4E0D\u80FD\u7A7A\u767D\u6216\u91CD\u8907\u3002"), chips.map((c, i) => /*#__PURE__*/React.createElement("div", {
+    key: c.id,
+    className: "rc-row"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "rc-n"
+  }, i + 1), /*#__PURE__*/React.createElement("div", {
+    className: "rc-row-f"
+  }, /*#__PURE__*/React.createElement("textarea", {
+    className: "rc-in",
+    rows: 2,
+    value: c.text,
+    onChange: e => setChip(i, 'text', e.target.value),
+    placeholder: "\u5B78\u751F\u8981\u8B80\u7684\u90A3\u4E00\u5C0F\u6BB5\uFF08\u82F1\u6587\u539F\u6587\uFF09"
+  }), /*#__PURE__*/React.createElement("input", {
+    className: "rc-in",
+    defaultValue: (c.see || []).join(' / '),
+    onBlur: e => setChip(i, 'see', Array.from(new Set(e.target.value.split('/').map(x => x.trim()).filter(Boolean))).slice(0, 6)),
+    placeholder: "\u8981\u756B\u5230\u7684\u6771\u897F\uFF0C\u7528 / \u5206\u958B\uFF1Aa red kite / a tall tree"
+  }), /*#__PURE__*/React.createElement("input", {
+    className: "rc-in rc-why",
+    value: c.why || '',
+    onChange: e => setChip(i, 'why', e.target.value),
+    placeholder: "\u4E2D\u6587\u8AAA\u660E\uFF08\u9078\u586B\uFF09\uFF1A\u756B\u51FA\u98A8\u7B8F\u5361\u5728\u6A39\u4E0A\u7684\u6A23\u5B50"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "rc-ud"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "rc-x",
+    "aria-label": "\u522A\u9664\u9019\u4E00\u5F35",
+    onClick: () => onChange({
+      ...block,
+      chips: chips.filter((_, j) => j !== i)
+    })
+  }, "\u2715")))), chips.length < 5 && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "rc-add",
+    onClick: () => onChange({
+      ...block,
+      chips: chips.concat([{
+        ...window.rcNewChip(),
+        see: []
+      }])
+    })
+  }, "\uFF0B \u65B0\u589E\u4E00\u5F35"), /*#__PURE__*/React.createElement("div", {
+    className: "rc-note"
+  }, "\u4E0D\u6253\u5206\u6578\u3002\u5B78\u751F\u756B\u5B8C\u6703\u5BEB\u4E00\u53E5\u82F1\u6587\uFF0C\u4F60\u5728\u5B78\u751F\u7684\u6210\u7E3E\u9801\u6309\u300C\uD83D\uDD8D\uFE0F \u770B\u756B\u300D\u5C31\u770B\u5F97\u5230\u3002"));
   var zoneSel = (i, c) => /*#__PURE__*/React.createElement("select", {
     className: "rc-z",
     value: c.zone || '',
@@ -10863,13 +10932,14 @@ function ReadingSkillEditor({
   }, /*#__PURE__*/React.createElement("select", {
     value: addKind,
     onChange: e => setAddKind(e.target.value)
-  }, Object.keys(RS_ZH).map(k => /*#__PURE__*/React.createElement("option", {
+  }, Object.keys(RS_ZH).filter(k => !list.length || k !== 'visualize').map(k => /*#__PURE__*/React.createElement("option", {
     key: k,
     value: k
   }, RS_ZH[k]))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn ghost",
-    onClick: () => onChangeBlocks(list.concat([rsBlankBlock(addKind)]))
+    disabled: list.some(b => b.kind === 'visualize'),
+    onClick: () => onChangeBlocks(list.concat([rsBlankBlock(list.length && addKind === 'visualize' ? 'problem-solution' : addKind)]))
   }, "\uFF0B \u52A0\u4E00\u7A2E\u6280\u5DE7")));
 }
 
