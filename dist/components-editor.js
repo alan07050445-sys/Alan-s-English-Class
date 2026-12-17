@@ -3433,6 +3433,8 @@ function WordStudyModal({
   var [wsPath, setWsPath] = useS(true); // v813 闖關路線／自己挑題型
   var [plText, setPlText] = useS(''); // v814 單複數：這次的單字
   var plAuto = React.useRef('');
+  var [phText, setPhText] = useS(''); // v815 發音拼字：一行一個聲音
+  var phAuto = React.useRef('');
   var [title, setTitle] = useS('');
   var [cat, setCat] = useS(defaultCat || 'word');
   var [grade, setGrade] = useS(defaultGrade || 'g4');
@@ -3453,6 +3455,8 @@ function WordStudyModal({
     affAuto.current = '';
     setPlText('');
     plAuto.current = '';
+    setPhText('');
+    phAuto.current = '';
     setWsPath(true);
     setTitle(defaultTitle || '');
     setCat(defaultCat || 'word');
@@ -3479,6 +3483,7 @@ function WordStudyModal({
       rootText,
       affText,
       plText,
+      phText,
       wsPath,
       title,
       cat,
@@ -3498,6 +3503,8 @@ function WordStudyModal({
       setAffText(d.affText || '');
       plAuto.current = null;
       setPlText(d.plText || '');
+      phAuto.current = null;
+      setPhText(d.phText || '');
       setWsPath(d.wsPath !== false);
       setTitle(d.title);
       setCat(d.cat);
@@ -3528,6 +3535,14 @@ function WordStudyModal({
       setPlText(t);
     }
   }, [open, topic]);
+  useE(() => {
+    if (!open || !window.PhonicsPath || !window.PhonicsPath.isPhonicsTopic(topic)) return;
+    var t = window.PhonicsPath.prefill(topic);
+    if (phAuto.current !== null && (!phText.trim() || phText === phAuto.current)) {
+      phAuto.current = t;
+      setPhText(t);
+    }
+  }, [open, topic]);
   if (!open) return null;
   var isRoots = !!(window.WordRoots && window.WordRoots.isRootTopic(topic));
   var affTopic = !isRoots && !!(window.AffixPath && window.AffixPath.isAffixTopic(topic)),
@@ -3535,6 +3550,9 @@ function WordStudyModal({
   var plTopic = !isRoots && !affTopic && !!(window.PluralPath && window.PluralPath.isPluralTopic(topic)),
     isPlural = plTopic && wsPath;
   var plRead = isPlural ? window.PluralPath.parseList(plText) : null;
+  var phTopic = !isRoots && !affTopic && !plTopic && !!(window.PhonicsPath && window.PhonicsPath.isPhonicsTopic(topic)),
+    isPhon = phTopic && wsPath;
+  var phRead = isPhon ? window.PhonicsPath.parseGroups(phText) : null;
   var run = async () => {
     if (!topic.trim()) {
       setErr('先打「這次教什麼」，例如 Syllable Pattern VCe');
@@ -3555,11 +3573,11 @@ function WordStudyModal({
         setBusy(0);
         return;
       }
-      if (isPlural) {
-        var _r = await window.PluralPath.make({
+      if (isPhon) {
+        var _r = await window.PhonicsPath.make({
           ask: window._aiAsk,
           model: 'claude-sonnet-5',
-          text: plText,
+          text: phText,
           grade,
           note,
           onProgress: d => setBusy(d)
@@ -3569,8 +3587,22 @@ function WordStudyModal({
         setBusy(0);
         return;
       }
+      if (isPlural) {
+        var _r2 = await window.PluralPath.make({
+          ask: window._aiAsk,
+          model: 'claude-sonnet-5',
+          text: plText,
+          grade,
+          note,
+          onProgress: d => setBusy(d)
+        });
+        setRes(_r2);
+        if (!title.trim()) setTitle(topic.trim());
+        setBusy(0);
+        return;
+      }
       if (isAffix) {
-        var _r2 = await window.AffixPath.make({
+        var _r3 = await window.AffixPath.make({
           ask: window._aiAsk,
           model: 'claude-sonnet-5',
           text: affText,
@@ -3578,7 +3610,7 @@ function WordStudyModal({
           note,
           onProgress: d => setBusy(d)
         });
-        setRes(_r2);
+        setRes(_r3);
         if (!title.trim()) setTitle(topic.trim());
         setBusy(0);
         return;
@@ -3598,7 +3630,10 @@ function WordStudyModal({
     setBusy(0);
   };
   var kinds = WS_KINDS.filter(k => picked[k.id]).map(k => k.id);
-  var built = res && res.plurals ? window.PluralPath.build({
+  var built = res && res.phonics ? window.PhonicsPath.build({
+    phonics: res.phonics,
+    title: title.trim() || topic.trim()
+  }) : res && res.plurals ? window.PluralPath.build({
     words: res.plurals,
     title: title.trim() || topic.trim()
   }) : res && res.affixes ? window.AffixPath.build({
@@ -3684,18 +3719,34 @@ function WordStudyModal({
     value: topic,
     onChange: e => setTopic(e.target.value),
     placeholder: "\u4F8B\uFF1ASyllable Pattern VCe\uFF0FSuffixes -ty, -ity, -ic, -ment\uFF0FVowel Teams ai, ay, ea, ee"
-  })), (affTopic || plTopic) && /*#__PURE__*/React.createElement("div", {
+  })), (affTopic || plTopic || phTopic) && /*#__PURE__*/React.createElement("div", {
     className: "gn-mode",
     role: "radiogroup",
     "aria-label": "\u51FA\u984C\u65B9\u5F0F"
-  }, [[true, '闖關路線（建議）', plTopic ? '先學一下 → 單數變複數 → 複數變單數 → 放進句子 → 改錯 → 造句 → 總測驗' : '先學一下 → 配意思 → 加上去變什麼意思 → 拼出新字 → 放進句子 → 造句 → 總測驗'], [false, '自己挑題型', '圈出來、分一分、選擇題、加字尾、短文找字']].map(([v, n, d]) => /*#__PURE__*/React.createElement("button", {
+  }, [[true, '闖關路線（建議）', phTopic ? '先學一下 → 聽音分類 → 找字母 → 聽寫 → 選對拼法 → 總測驗' : plTopic ? '先學一下 → 單數變複數 → 複數變單數 → 放進句子 → 改錯 → 造句 → 總測驗' : '先學一下 → 配意思 → 加上去變什麼意思 → 拼出新字 → 放進句子 → 造句 → 總測驗'], [false, '自己挑題型', '圈出來、分一分、選擇題、加字尾、短文找字']].map(([v, n, d]) => /*#__PURE__*/React.createElement("button", {
     type: "button",
     key: n,
     role: "radio",
     "aria-checked": wsPath === v,
     className: wsPath === v ? 'on' : '',
     onClick: () => setWsPath(v)
-  }, /*#__PURE__*/React.createElement("b", null, n), /*#__PURE__*/React.createElement("span", null, d)))), isPlural ? /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("b", null, n), /*#__PURE__*/React.createElement("span", null, d)))), isPhon ? /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u9019\u6B21\u7684\u8072\u97F3\u548C\u55AE\u5B57\uFF08\u4E00\u884C\u4E00\u500B\u8072\u97F3\uFF09"), /*#__PURE__*/React.createElement("textarea", {
+    rows: 6,
+    value: phText,
+    onChange: e => {
+      phAuto.current = null;
+      setPhText(e.target.value);
+    },
+    placeholder: 'ou / ow = cow: house, town, cloud\noi / oy = boy: coin, toy, point'
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, "\u5BEB\u6CD5\uFF1A", /*#__PURE__*/React.createElement("b", null, "\u5B57\u6BCD = \u4EE3\u8868\u7684\u5B57: \u55AE\u5B57"), "\u3002\u8072\u97F3\u4E00\u6A23\u7684\u653E\u540C\u4E00\u884C\uFF0C\u8072\u97F3\u4E0D\u4E00\u6A23\u7684\u5206\u958B\u5BEB\uFF08cow \u548C snow \u90FD\u662F ow\uFF0C\u8981\u5206\u5169\u884C\uFF09\u3002\u5148\u5E6B\u4F60\u586B\u4E86\u5E38\u7528\u7684\u5B57\uFF0C", /*#__PURE__*/React.createElement("b", null, "\u63DB\u6210\u8AB2\u672C\u7684\u5B57\u66F4\u597D"), "\u3002", phRead && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("br", null), "\u8B80\u5230 ", /*#__PURE__*/React.createElement("b", null, phRead.groups.length), " \u7A2E\u8072\u97F3\u3001", /*#__PURE__*/React.createElement("b", null, phRead.words.length), " \u500B\u5B57", phRead.more > 0 ? `（一次最多 30 個，後面 ${phRead.more} 個沒有收）` : '')), phRead && phRead.bad.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "gr-warn"
+  }, "\u9019\u5E7E\u500B\u8ACB\u770B\u4E00\u4E0B\uFF1A", phRead.bad.join('；'))) : isPlural ? /*#__PURE__*/React.createElement("div", {
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
@@ -3773,7 +3824,68 @@ function WordStudyModal({
     value: note,
     onChange: setNote,
     placeholder: "\u4F8B\uFF1A\u53EA\u7528\u8AB2\u672C\u90A3 20 \u500B\u5B57\uFF0F\u77ED\u6587\u8ACB\u5BEB\u5B78\u6821\u751F\u6D3B"
-  })) : res.plurals ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  })) : res.phonics ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "field-help",
+    style: {
+      marginBottom: 10
+    }
+  }, "\u8ACB\u770B\u4E00\u4E0B\u4E2D\u6587\u548C\u53E5\u5B50\u3002\u4E0D\u8981\u7684\u5B57\u6309 \u2715\u3002", res.phonics.words.some(x => x.warn) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("br", null), "\u26A0 \u6709 ", /*#__PURE__*/React.createElement("b", null, res.phonics.words.filter(x => x.warn).length), " \u500B\u5B57\u7684\u8072\u97F3\u597D\u50CF\u8DDF\u90A3\u4E00\u884C\u4E0D\u4E00\u6A23\uFF0C", /*#__PURE__*/React.createElement("b", null, "\u5148\u6C92\u6709\u653E\u9032\u984C\u76EE"), "\u3002\u5538\u5538\u770B\uFF0C\u6C92\u554F\u984C\u5C31\u6309\u300C\u7559\u4E0B\u300D\u3002")), /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u9019\u4E00\u7D44\u53EB\u4EC0\u9EBC"), /*#__PURE__*/React.createElement("input", {
+    value: title,
+    onChange: e => setTitle(e.target.value)
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "wr-prev"
+  }, res.phonics.groups.filter(g => res.phonics.words.some(x => x.k === g.k)).map(g => /*#__PURE__*/React.createElement("div", {
+    key: g.k,
+    className: "wr-root"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "wr-root-h"
+  }, g.ls.join(' / '), "\u3000\u50CF ", g.k), res.phonics.words.filter(x => x.k === g.k).map(x => /*#__PURE__*/React.createElement("div", {
+    key: x.w,
+    className: "wr-word"
+  }, x.warn ? '⚠ ' : '', /*#__PURE__*/React.createElement("b", null, x.show), "\u3000", x.zh, x.warn && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn small",
+    style: {
+      position: 'static',
+      width: 'auto',
+      marginLeft: 8,
+      padding: '0 12px',
+      border: '1px solid #c9a15a',
+      borderRadius: 8,
+      color: '#7a5a1c',
+      fontWeight: 700
+    },
+    onClick: () => setRes(o => ({
+      ...o,
+      phonics: {
+        ...o.phonics,
+        words: o.phonics.words.map(y => y.w === x.w ? {
+          ...y,
+          warn: false
+        } : y)
+      }
+    }))
+  }, "\u7559\u4E0B"), x.s.map(s => /*#__PURE__*/React.createElement("span", {
+    key: s,
+    className: "wr-s"
+  }, "\u270E ", s)), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-label": '拿掉 ' + x.w,
+    disabled: res.phonics.words.length <= 8,
+    onClick: () => setRes(o => ({
+      ...o,
+      phonics: {
+        ...o.phonics,
+        words: o.phonics.words.filter(y => y.w !== x.w)
+      }
+    }))
+  }, "\u2715")))))), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, "\u6703\u5EFA\u7ACB ", /*#__PURE__*/React.createElement("b", null, built.length), " \u95DC\uFF1A", built.map(b => b.title.replace(/^.*· /, '')).join(' → ')), assignBox()) : res.plurals ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "field-help",
     style: {
       marginBottom: 10
@@ -3926,9 +4038,9 @@ function WordStudyModal({
     onClick: () => keep.close(onClose)
   }, "\u53D6\u6D88"), !res ? /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
-    disabled: !topic.trim() || !!busy || isRoots && !rootText.trim() || isAffix && !affText.trim() || isPlural && (plRead.items.length < 6 || plRead.bad.length > 0),
+    disabled: !topic.trim() || !!busy || isRoots && !rootText.trim() || isAffix && !affText.trim() || isPhon && (phRead.words.length < 8 || phRead.bad.length > 0) || isPlural && (plRead.items.length < 6 || plRead.bad.length > 0),
     onClick: run
-  }, busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/${isRoots || isAffix || isPlural ? 2 : 3}）` : '✨ 出題 →') : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+  }, busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/${isRoots || isAffix || isPlural || isPhon ? 2 : 3}）` : '✨ 出題 →') : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
     onClick: () => {
       setRes(null);

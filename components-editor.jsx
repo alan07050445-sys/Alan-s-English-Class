@@ -2480,6 +2480,8 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
   const [wsPath, setWsPath] = useS(true);     // v813 闖關路線／自己挑題型
   const [plText, setPlText] = useS('');       // v814 單複數：這次的單字
   const plAuto = React.useRef('');
+  const [phText, setPhText] = useS('');       // v815 發音拼字：一行一個聲音
+  const phAuto = React.useRef('');
   const [title, setTitle] = useS('');
   const [cat, setCat]     = useS(defaultCat || 'word');
   const [grade, setGrade] = useS(defaultGrade || 'g4');
@@ -2494,7 +2496,7 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
 
   useE(() => {
     if (!open) return;
-    setTopic(defaultTopic || ''); setWords(''); setRootText(''); setAffText(''); affAuto.current = ''; setPlText(''); plAuto.current = ''; setWsPath(true); setTitle(defaultTitle || ''); setCat(defaultCat || 'word');
+    setTopic(defaultTopic || ''); setWords(''); setRootText(''); setAffText(''); affAuto.current = ''; setPlText(''); plAuto.current = ''; setPhText(''); phAuto.current = ''; setWsPath(true); setTitle(defaultTitle || ''); setCat(defaultCat || 'word');
     setGrade(defaultGrade || 'g4'); setNote(''); setBusy(0); setErr(''); setRes(null);
     setPicked(WS_KINDS.reduce((a, k) => (a[k.id] = true, a), {}));
     setAssign(true); setWho([]);
@@ -2502,8 +2504,8 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
   const keep = useGenKeep('wordstudy', { open, has: !!res, busy: !!busy, title: title.trim() || topic.trim(),
-    data: { topic, words, rootText, affText, plText, wsPath, title, cat, grade, note, picked, res, assign, due, who },
-    apply: (d) => { setTopic(d.topic); setWords(d.words); setRootText(d.rootText || ''); affAuto.current = null; setAffText(d.affText || ''); plAuto.current = null; setPlText(d.plText || ''); setWsPath(d.wsPath !== false); setTitle(d.title); setCat(d.cat); setGrade(d.grade); setNote(d.note || '');
+    data: { topic, words, rootText, affText, plText, phText, wsPath, title, cat, grade, note, picked, res, assign, due, who },
+    apply: (d) => { setTopic(d.topic); setWords(d.words); setRootText(d.rootText || ''); affAuto.current = null; setAffText(d.affText || ''); plAuto.current = null; setPlText(d.plText || ''); phAuto.current = null; setPhText(d.phText || ''); setWsPath(d.wsPath !== false); setTitle(d.title); setCat(d.cat); setGrade(d.grade); setNote(d.note || '');
       setPicked(d.picked); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setRes(d.res); setErr(''); } });
   /* 主題裡有寫是哪幾個字首字尾 → 先把內建的意思填好；老師動過就不蓋 */
   useE(() => { if (!open || !window.AffixPath || !window.AffixPath.isAffixTopic(topic)) return;
@@ -2512,17 +2514,26 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
   useE(() => { if (!open || !window.PluralPath || !window.PluralPath.isPluralTopic(topic)) return;
     const t = window.PluralPath.prefill(topic);
     if (plAuto.current !== null && (!plText.trim() || plText === plAuto.current)) { plAuto.current = t; setPlText(t); } }, [open, topic]);
+  useE(() => { if (!open || !window.PhonicsPath || !window.PhonicsPath.isPhonicsTopic(topic)) return;
+    const t = window.PhonicsPath.prefill(topic);
+    if (phAuto.current !== null && (!phText.trim() || phText === phAuto.current)) { phAuto.current = t; setPhText(t); } }, [open, topic]);
   if (!open) return null;
 
   const isRoots = !!(window.WordRoots && window.WordRoots.isRootTopic(topic));
   const affTopic = !isRoots && !!(window.AffixPath && window.AffixPath.isAffixTopic(topic)), isAffix = affTopic && wsPath;
   const plTopic = !isRoots && !affTopic && !!(window.PluralPath && window.PluralPath.isPluralTopic(topic)), isPlural = plTopic && wsPath;
   const plRead = isPlural ? window.PluralPath.parseList(plText) : null;
+  const phTopic = !isRoots && !affTopic && !plTopic && !!(window.PhonicsPath && window.PhonicsPath.isPhonicsTopic(topic)), isPhon = phTopic && wsPath;
+  const phRead = isPhon ? window.PhonicsPath.parseGroups(phText) : null;
   const run = async () => {
     if (!topic.trim()) { setErr('先打「這次教什麼」，例如 Syllable Pattern VCe'); return; }
     setErr(''); setBusy(0.0001);
     try {
       if (isRoots) { const r = await aiMakeRoots({ text: rootText, grade, note, onProgress: (d) => setBusy(d) }); setRes(r); if (!title.trim()) setTitle(topic.trim()); setBusy(0); return; }
+      if (isPhon) {
+        const r = await window.PhonicsPath.make({ ask: window._aiAsk, model: 'claude-sonnet-5', text: phText, grade, note, onProgress: (d) => setBusy(d) });
+        setRes(r); if (!title.trim()) setTitle(topic.trim()); setBusy(0); return;
+      }
       if (isPlural) {
         const r = await window.PluralPath.make({ ask: window._aiAsk, model: 'claude-sonnet-5', text: plText, grade, note, onProgress: (d) => setBusy(d) });
         setRes(r); if (!title.trim()) setTitle(topic.trim()); setBusy(0); return;
@@ -2540,7 +2551,7 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
   };
 
   const kinds = WS_KINDS.filter(k => picked[k.id]).map(k => k.id);
-  const built = res && res.plurals ? window.PluralPath.build({ words: res.plurals, title: title.trim() || topic.trim() }) : res && res.affixes ? window.AffixPath.build({ affixes: res.affixes, words: res.words, title: title.trim() || topic.trim() }) : res && res.roots ? window.WordRoots.build({ roots: res.roots, words: res.words, title: title.trim() || topic.trim() }) : res ? window.wsBuildItems({ pack: res, title: (title.trim() || res.topic || topic.trim()), kinds }) : [];
+  const built = res && res.phonics ? window.PhonicsPath.build({ phonics: res.phonics, title: title.trim() || topic.trim() }) : res && res.plurals ? window.PluralPath.build({ words: res.plurals, title: title.trim() || topic.trim() }) : res && res.affixes ? window.AffixPath.build({ affixes: res.affixes, words: res.words, title: title.trim() || topic.trim() }) : res && res.roots ? window.WordRoots.build({ roots: res.roots, words: res.words, title: title.trim() || topic.trim() }) : res ? window.wsBuildItems({ pack: res, title: (title.trim() || res.topic || topic.trim()), kinds }) : [];
 
   /* ⚠ 不要寫成 `const AssignBox = () => …` 再用 <AssignBox/>（v380 踩過）：
      每次重繪都是新的元件型別，React 會整段拆掉重掛，勾第二個學生時第一個就點不到。 */
@@ -2599,13 +2610,21 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
                 <input value={topic} onChange={e => setTopic(e.target.value)}
                   placeholder="例：Syllable Pattern VCe／Suffixes -ty, -ity, -ic, -ment／Vowel Teams ai, ay, ea, ee"/>
               </div>
-              {(affTopic || plTopic) && (
+              {(affTopic || plTopic || phTopic) && (
               <div className="gn-mode" role="radiogroup" aria-label="出題方式">
-                {[[true, '闖關路線（建議）', plTopic ? '先學一下 → 單數變複數 → 複數變單數 → 放進句子 → 改錯 → 造句 → 總測驗' : '先學一下 → 配意思 → 加上去變什麼意思 → 拼出新字 → 放進句子 → 造句 → 總測驗'], [false, '自己挑題型', '圈出來、分一分、選擇題、加字尾、短文找字']].map(([v, n, d]) => (
+                {[[true, '闖關路線（建議）', phTopic ? '先學一下 → 聽音分類 → 找字母 → 聽寫 → 選對拼法 → 總測驗' : plTopic ? '先學一下 → 單數變複數 → 複數變單數 → 放進句子 → 改錯 → 造句 → 總測驗' : '先學一下 → 配意思 → 加上去變什麼意思 → 拼出新字 → 放進句子 → 造句 → 總測驗'], [false, '自己挑題型', '圈出來、分一分、選擇題、加字尾、短文找字']].map(([v, n, d]) => (
                   <button type="button" key={n} role="radio" aria-checked={wsPath === v} className={wsPath === v ? 'on' : ''} onClick={() => setWsPath(v)}><b>{n}</b><span>{d}</span></button>
                 ))}
               </div>)}
-              {isPlural ? (
+              {isPhon ? (
+              <div className="field">
+                <label className="field-label">這次的聲音和單字（一行一個聲音）</label>
+                <textarea rows={6} value={phText} onChange={e => { phAuto.current = null; setPhText(e.target.value); }}
+                  placeholder={'ou / ow = cow: house, town, cloud\noi / oy = boy: coin, toy, point'}/>
+                <div className="field-help">寫法：<b>字母 = 代表的字: 單字</b>。聲音一樣的放同一行，聲音不一樣的分開寫（cow 和 snow 都是 ow，要分兩行）。先幫你填了常用的字，<b>換成課本的字更好</b>。
+                  {phRead && <><br/>讀到 <b>{phRead.groups.length}</b> 種聲音、<b>{phRead.words.length}</b> 個字{phRead.more > 0 ? `（一次最多 30 個，後面 ${phRead.more} 個沒有收）` : ''}</>}</div>
+                {phRead && phRead.bad.length > 0 && <div className="gr-warn">這幾個請看一下：{phRead.bad.join('；')}</div>}
+              </div>) : isPlural ? (
               <div className="field">
                 <label className="field-label">這次的單字（寫單數，用逗號分開）</label>
                 <textarea rows={4} value={plText} onChange={e => { plAuto.current = null; setPlText(e.target.value); }}
@@ -2648,6 +2667,23 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
               </div>
               <window.AiNoteBox value={note} onChange={setNote}
                 placeholder="例：只用課本那 20 個字／短文請寫學校生活"/>
+            </>
+          ) : res.phonics ? (
+            <>
+              <div className="field-help" style={{ marginBottom: 10 }}>請看一下中文和句子。不要的字按 ✕。{res.phonics.words.some(x => x.warn) && <><br/>⚠ 有 <b>{res.phonics.words.filter(x => x.warn).length}</b> 個字的聲音好像跟那一行不一樣，<b>先沒有放進題目</b>。唸唸看，沒問題就按「留下」。</>}</div>
+              <div className="field">
+                <label className="field-label">這一組叫什麼</label>
+                <input value={title} onChange={e => setTitle(e.target.value)}/>
+              </div>
+              <div className="wr-prev">{res.phonics.groups.filter(g => res.phonics.words.some(x => x.k === g.k)).map(g => (
+                <div key={g.k} className="wr-root"><div className="wr-root-h">{g.ls.join(' / ')}　像 {g.k}</div>
+                  {res.phonics.words.filter(x => x.k === g.k).map(x => (
+                    <div key={x.w} className="wr-word">{x.warn ? '⚠ ' : ''}<b>{x.show}</b>　{x.zh}{x.warn && <button type="button" className="btn small" style={{ position: 'static', width: 'auto', marginLeft: 8, padding: '0 12px', border: '1px solid #c9a15a', borderRadius: 8, color: '#7a5a1c', fontWeight: 700 }} onClick={() => setRes(o => ({ ...o, phonics: { ...o.phonics, words: o.phonics.words.map(y => y.w === x.w ? { ...y, warn: false } : y) } }))}>留下</button>}{x.s.map(s => <span key={s} className="wr-s">✎ {s}</span>)}
+                      <button type="button" aria-label={'拿掉 ' + x.w} disabled={res.phonics.words.length <= 8}
+                        onClick={() => setRes(o => ({ ...o, phonics: { ...o.phonics, words: o.phonics.words.filter(y => y.w !== x.w) } }))}>✕</button></div>))}
+                </div>))}</div>
+              <div className="field-help">會建立 <b>{built.length}</b> 關：{built.map(b => b.title.replace(/^.*· /, '')).join(' → ')}</div>
+              {assignBox()}
             </>
           ) : res.plurals ? (
             <>
@@ -2744,8 +2780,8 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => keep.close(onClose)}>取消</button>
           {!res
-            ? <button className="btn primary" disabled={!topic.trim() || !!busy || (isRoots && !rootText.trim()) || (isAffix && !affText.trim()) || (isPlural && (plRead.items.length < 6 || plRead.bad.length > 0))} onClick={run}>
-                {busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/${isRoots || isAffix || isPlural ? 2 : 3}）` : '✨ 出題 →'}
+            ? <button className="btn primary" disabled={!topic.trim() || !!busy || (isRoots && !rootText.trim()) || (isAffix && !affText.trim()) || (isPhon && (phRead.words.length < 8 || phRead.bad.length > 0)) || (isPlural && (plRead.items.length < 6 || plRead.bad.length > 0))} onClick={run}>
+                {busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/${isRoots || isAffix || isPlural || isPhon ? 2 : 3}）` : '✨ 出題 →'}
               </button>
             : <>
                 <button className="btn ghost" onClick={() => { setRes(null); setErr(''); }}>↻ 重出一次</button>

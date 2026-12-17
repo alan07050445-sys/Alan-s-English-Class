@@ -170,7 +170,7 @@ function getItemQuestions(item) {
         const newCorrect = shuffled.indexOf(correctText);      // find new index
         // Strip leading question numbers like "1. " / "1) " / "（1）"
         const qText = (q.q || q.text || '').replace(/^[\(（]?\d+[\)）\.\s、：:]+\s*/, '');
-        return { q: qText, hint: '', options: shuffled, correct: newCorrect, explain: q.explain || '', ...(item.pick ? { id: q.id, sk: q.sk } : {}) };
+        return { q: qText, hint: '', options: shuffled, correct: newCorrect, explain: q.explain || '', ...(q.say ? { say: q.say } : {}), ...(item.pick ? { id: q.id, sk: q.sk } : {}) };
       });
     /* v808 總測驗：題庫抽 pick 題——上次錯的那一種優先、沒考過的優先 */
     if (item.pick && window.WordRoots && mapped.length > item.pick) return window.WordRoots.draw(mapped, item.pick, drawMem(item.id));
@@ -3472,7 +3472,9 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
     if (cur?.qtype === 'listening' && screen === 'quiz') {
       (window.speakTTS || window.speakText)(cur.word);
     }
+    if (cur?.say && screen === 'quiz') (window.speakTTS || window.speakText)(cur.say, { lang: 'en-US', rate: 0.82 });   // v815 發音拼字：題目自己會唸
   }, [deckPos, screen]);
+  useQME(() => { const s = Array.from(new Set(deck.map(x => x && x.say).filter(Boolean))); if (s.length && window.prefetchTts) window.prefetchTts(s); }, []);
 
   // 每前進一題就把進度存起來——中途關掉，下次不用重來
   useQME(() => {
@@ -3661,6 +3663,12 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
 
       <div key={deckPos} className="qm-question-area qm-question-swap">
         {q.hint && <div className="qm-question-hint">{q.hint}</div>}
+        {q.say && (
+          <button type="button" className="sp-speak" onClick={() => (window.speakTTS || window.speakText)(q.say, { lang: 'en-US', rate: 0.82 })} aria-label="再聽一次發音">
+            <span className="sp-speak-ic">🔊</span>
+            <span className="sp-speak-lbl">再聽一次</span>
+          </button>
+        )}
         {/* v430：✏️ 出文法的選擇題——AI 有時把「指示＋四個句子」全塞進題目（Alan 截圖：一大段疊在上面）。
             只對 gn 單元整理成「Choose the correct answer.」；已經建好的單元也一起變乾淨，不用重出。 */}
         {q.qtype === 'listening' ? (
@@ -5422,6 +5430,12 @@ function WordSortIntro({ item, onStart, prog }) {
             <div className="qm-intro-rule-row"><span>✨</span><span>放入後字尾會自動接上去，看看對不對！</span></div>
             <div className="qm-intro-rule-row"><span>🔄</span><span>點已放入的單字可以移回重新選</span></div>
           </>
+        ) : item.sortListen ? (
+          <>
+            <div className="qm-intro-rule-row"><span>🔊</span><span>點喇叭聽單字，這一關看不到字；點格子可以聽代表的字</span></div>
+            <div className="qm-intro-rule-row"><span>👆</span><span>聲音像哪一個字，就點那一格放進去</span></div>
+            <div className="qm-intro-rule-row"><span>🔄</span><span>放錯了，點一下就能拿回來再聽一次</span></div>
+          </>
         ) : (
           <>
             <div className="qm-intro-rule-row"><span>👀</span><span>看清楚每個分類的名稱</span></div>
@@ -5467,25 +5481,33 @@ function WordSortPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }
 
   // Display helpers — strip trailing _ before any manipulation so teacher can type either "final" or "final_"
   const stem        = (w) => w.word.replace(/_+$/, '');
-  const poolLabel   = (w) => suffixMode ? stem(w) + '_' : w.word;
-  const placedLabel = (w, cat) => suffixMode ? makeSuffixWord(stem(w), cat) : w.word;
+  /* v815 聽音分類：作答時只看得到喇叭和號碼，交卷後才看到字 */
+  const listen      = !!item.sortListen;
+  const say         = (t) => { try { (window.speakTTS || window.speakText)(t, { lang: 'en-US', rate: 0.82 }); } catch (e) {} };
+  const earLabel    = (w) => '🔊 ' + (allWords.indexOf(w) + 1);
+  useQME(() => { if (listen && window.prefetchTts) window.prefetchTts((item.sortWords || []).map(w => w.word)); }, [item.id]);
+  const poolLabel   = (w) => listen ? earLabel(w) : suffixMode ? stem(w) + '_' : w.word;
+  const placedLabel = (w, cat) => listen ? earLabel(w) : suffixMode ? makeSuffixWord(stem(w), cat) : w.word;
   const resultLabel = (w, cat) => suffixMode ? makeSuffixWord(stem(w), cat) : w.word;
 
   const wordsInCat = (cat) => allWords.filter(w => placements[w.id] === cat);
 
   const clickPoolWord = (wordId) => {
     if (submitted) return;
+    if (listen) { say((allWords.find(w => w.id === wordId) || {}).word); setSelected(wordId); return; }
     setSelected(prev => prev === wordId ? null : wordId);
   };
 
   const clickPlacedWord = (wordId) => {
     if (submitted) return;
     setPlacements(prev => { const p = {...prev}; delete p[wordId]; return p; });
+    if (listen) { say((allWords.find(w => w.id === wordId) || {}).word); setSelected(wordId); return; }
     setSelected(null);
     if (window.playSound) window.playSound('match');
   };
 
   const clickCategory = (cat) => {
+    if (listen && !submitted && !selected && /^[a-z]+$/i.test(cat)) { say(cat); return; }   // 沒選單字時點格子＝聽代表字
     if (submitted || !selected) return;
     setPlacements(prev => ({ ...prev, [selected]: cat }));
     setSelected(null);
@@ -5613,7 +5635,7 @@ function WordSortPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }
       {/* Word Pool */}
       <div className="ws-pool-area">
         <div className="ws-pool-label">
-          {allPlaced ? '✓ 全部放完了，可以提交！' : `${poolWords.length} 個單字待分類${selected ? ' · 點下方欄位放入' : ' · 點單字選取'}`}
+          {allPlaced ? '✓ 全部放完了，可以提交！' : `${poolWords.length} 個單字待分類${listen ? (selected ? ' · 聲音像哪一個？點下面那一格' : ' · 點喇叭聽聽看') : selected ? ' · 點下方欄位放入' : ' · 點單字選取'}`}
         </div>
         <div className="ws-pool">
           {poolWords.map(w => (

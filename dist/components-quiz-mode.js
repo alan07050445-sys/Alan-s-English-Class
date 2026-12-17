@@ -230,6 +230,9 @@ function getItemQuestions(item) {
         options: shuffled,
         correct: newCorrect,
         explain: q.explain || '',
+        ...(q.say ? {
+          say: q.say
+        } : {}),
         ...(item.pick ? {
           id: q.id,
           sk: q.sk
@@ -4297,7 +4300,15 @@ function QuizModePlayer({
     if (cur?.qtype === 'listening' && screen === 'quiz') {
       (window.speakTTS || window.speakText)(cur.word);
     }
+    if (cur?.say && screen === 'quiz') (window.speakTTS || window.speakText)(cur.say, {
+      lang: 'en-US',
+      rate: 0.82
+    }); // v815 發音拼字：題目自己會唸
   }, [deckPos, screen]);
+  useQME(() => {
+    var s = Array.from(new Set(deck.map(x => x && x.say).filter(Boolean)));
+    if (s.length && window.prefetchTts) window.prefetchTts(s);
+  }, []);
 
   // 每前進一題就把進度存起來——中途關掉，下次不用重來
   useQME(() => {
@@ -4578,7 +4589,19 @@ function QuizModePlayer({
     className: "qm-question-area qm-question-swap"
   }, q.hint && /*#__PURE__*/React.createElement("div", {
     className: "qm-question-hint"
-  }, q.hint), q.qtype === 'listening' ? /*#__PURE__*/React.createElement("button", {
+  }, q.hint), q.say && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "sp-speak",
+    onClick: () => (window.speakTTS || window.speakText)(q.say, {
+      lang: 'en-US',
+      rate: 0.82
+    }),
+    "aria-label": "\u518D\u807D\u4E00\u6B21\u767C\u97F3"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "sp-speak-ic"
+  }, "\uD83D\uDD0A"), /*#__PURE__*/React.createElement("span", {
+    className: "sp-speak-lbl"
+  }, "\u518D\u807D\u4E00\u6B21")), q.qtype === 'listening' ? /*#__PURE__*/React.createElement("button", {
     className: "qm-listen-btn",
     onClick: () => (window.speakTTS || window.speakText)(q.word),
     title: "\u518D\u807D\u4E00\u6B21"
@@ -6817,7 +6840,13 @@ function WordSortIntro({
     className: "qm-intro-rule-row"
   }, /*#__PURE__*/React.createElement("span", null, "\u2728"), /*#__PURE__*/React.createElement("span", null, "\u653E\u5165\u5F8C\u5B57\u5C3E\u6703\u81EA\u52D5\u63A5\u4E0A\u53BB\uFF0C\u770B\u770B\u5C0D\u4E0D\u5C0D\uFF01")), /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-rule-row"
-  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDD04"), /*#__PURE__*/React.createElement("span", null, "\u9EDE\u5DF2\u653E\u5165\u7684\u55AE\u5B57\u53EF\u4EE5\u79FB\u56DE\u91CD\u65B0\u9078"))) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDD04"), /*#__PURE__*/React.createElement("span", null, "\u9EDE\u5DF2\u653E\u5165\u7684\u55AE\u5B57\u53EF\u4EE5\u79FB\u56DE\u91CD\u65B0\u9078"))) : item.sortListen ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-rule-row"
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDD0A"), /*#__PURE__*/React.createElement("span", null, "\u9EDE\u5587\u53ED\u807D\u55AE\u5B57\uFF0C\u9019\u4E00\u95DC\u770B\u4E0D\u5230\u5B57\uFF1B\u9EDE\u683C\u5B50\u53EF\u4EE5\u807D\u4EE3\u8868\u7684\u5B57")), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-rule-row"
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDC46"), /*#__PURE__*/React.createElement("span", null, "\u8072\u97F3\u50CF\u54EA\u4E00\u500B\u5B57\uFF0C\u5C31\u9EDE\u90A3\u4E00\u683C\u653E\u9032\u53BB")), /*#__PURE__*/React.createElement("div", {
+    className: "qm-intro-rule-row"
+  }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDD04"), /*#__PURE__*/React.createElement("span", null, "\u653E\u932F\u4E86\uFF0C\u9EDE\u4E00\u4E0B\u5C31\u80FD\u62FF\u56DE\u4F86\u518D\u807D\u4E00\u6B21"))) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-rule-row"
   }, /*#__PURE__*/React.createElement("span", null, "\uD83D\uDC40"), /*#__PURE__*/React.createElement("span", null, "\u770B\u6E05\u695A\u6BCF\u500B\u5206\u985E\u7684\u540D\u7A31")), /*#__PURE__*/React.createElement("div", {
     className: "qm-intro-rule-row"
@@ -6866,12 +6895,31 @@ function WordSortPlayer({
 
   // Display helpers — strip trailing _ before any manipulation so teacher can type either "final" or "final_"
   var stem = w => w.word.replace(/_+$/, '');
-  var poolLabel = w => suffixMode ? stem(w) + '_' : w.word;
-  var placedLabel = (w, cat) => suffixMode ? makeSuffixWord(stem(w), cat) : w.word;
+  /* v815 聽音分類：作答時只看得到喇叭和號碼，交卷後才看到字 */
+  var listen = !!item.sortListen;
+  var say = t => {
+    try {
+      (window.speakTTS || window.speakText)(t, {
+        lang: 'en-US',
+        rate: 0.82
+      });
+    } catch (e) {}
+  };
+  var earLabel = w => '🔊 ' + (allWords.indexOf(w) + 1);
+  useQME(() => {
+    if (listen && window.prefetchTts) window.prefetchTts((item.sortWords || []).map(w => w.word));
+  }, [item.id]);
+  var poolLabel = w => listen ? earLabel(w) : suffixMode ? stem(w) + '_' : w.word;
+  var placedLabel = (w, cat) => listen ? earLabel(w) : suffixMode ? makeSuffixWord(stem(w), cat) : w.word;
   var resultLabel = (w, cat) => suffixMode ? makeSuffixWord(stem(w), cat) : w.word;
   var wordsInCat = cat => allWords.filter(w => placements[w.id] === cat);
   var clickPoolWord = wordId => {
     if (submitted) return;
+    if (listen) {
+      say((allWords.find(w => w.id === wordId) || {}).word);
+      setSelected(wordId);
+      return;
+    }
     setSelected(prev => prev === wordId ? null : wordId);
   };
   var clickPlacedWord = wordId => {
@@ -6883,10 +6931,19 @@ function WordSortPlayer({
       delete p[wordId];
       return p;
     });
+    if (listen) {
+      say((allWords.find(w => w.id === wordId) || {}).word);
+      setSelected(wordId);
+      return;
+    }
     setSelected(null);
     if (window.playSound) window.playSound('match');
   };
   var clickCategory = cat => {
+    if (listen && !submitted && !selected && /^[a-z]+$/i.test(cat)) {
+      say(cat);
+      return;
+    } // 沒選單字時點格子＝聽代表字
     if (submitted || !selected) return;
     setPlacements(prev => ({
       ...prev,
@@ -7019,7 +7076,7 @@ function WordSortPlayer({
     className: "ws-pool-area"
   }, /*#__PURE__*/React.createElement("div", {
     className: "ws-pool-label"
-  }, allPlaced ? '✓ 全部放完了，可以提交！' : `${poolWords.length} 個單字待分類${selected ? ' · 點下方欄位放入' : ' · 點單字選取'}`), /*#__PURE__*/React.createElement("div", {
+  }, allPlaced ? '✓ 全部放完了，可以提交！' : `${poolWords.length} 個單字待分類${listen ? selected ? ' · 聲音像哪一個？點下面那一格' : ' · 點喇叭聽聽看' : selected ? ' · 點下方欄位放入' : ' · 點單字選取'}`), /*#__PURE__*/React.createElement("div", {
     className: "ws-pool"
   }, poolWords.map(w => /*#__PURE__*/React.createElement("button", {
     key: w.id,
