@@ -1,0 +1,46 @@
+/* v813 字首字尾路線 */
+import { createRequire } from 'module';
+import fs from 'fs';
+const A = createRequire(import.meta.url)('../affix-path.js');
+let pass = 0, fail = 0; const ok = (n, c) => { if (c) pass++; else { fail++; console.log('❌ ' + n); } };
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+ok('⭐ 進度表的主題認得出來', ['Prefixes mis-, en-, & em-', 'Suffixes -ty, -ity, -ic, -ment', '-ed, -ing, -s, -er, & -est'].every(A.isAffixTopic) && !['Latin Roots', 'Final -le, -ture', 'Vowel Teams ai, ay', 'Plurals', 'Syllable Pattern VCe'].some(A.isAffixTopic));
+ok('意思先填好、-er 跟 -est 一起是 more', /^mis- = wrong/.test(A.prefill('Prefixes mis-, en-, & em-')) && /-er = more/.test(A.prefill('-er, -est')) && /-er = a person who/.test(A.prefill('Suffixes -er, -or')));
+ok('內建的字都真的有那個字首字尾、意思讀得回來', Object.keys(A.TABLE).every(k => { const [m, w] = A.TABLE[k].split('|'), l = w.split(' '); const p = A.parseAffixes(`${k} = ${m}`); return p.affixes.length === 1 && p.affixes[0].meaning === m && l.length >= 4 && new Set(l).size === l.length && l.every(x => A.looks(x, p.affixes[0])); }));
+const P = A.parseAffixes('mis- = wrong: misspell, mislead\n-ty / -ity = the state of being\n亂打\nful = full of\n-ment = the result of');
+ok('讀得懂老師打的、沒有 - 的列出來', P.affixes.length === 3 && P.bad.length === 2 && P.affixes[0].words.length === 2 && P.affixes[1].forms.length === 2);
+const J = (b, f, w) => A.joins(b, f).some(x => x[0] === w);
+ok('⭐ 拼字規則', J('happy', '-ness', 'happiness') && J('active', '-ity', 'activity') && J('big', '-est', 'biggest') && J('hope', '-ing', 'hoping') && J('city', '-s', 'cities') && J('gentle', '-ly', 'gently') && J('able', '-ity', 'ability') && J('spell', 'mis-', 'misspell') && J('enjoy', '-ment', 'enjoyment'));
+ok('拼錯的不算', !J('happy', '-ness', 'happyness2') && !J('spell', 'mis-', 'mispell') && !J('enjoy', '-ed', 'enjoied2'));
+ok('錯的拼法三個、不含答案；judgment 兩種都對所以不拿來當錯的', [['spell', 'misspell', 'mis-'], ['happy', 'happiness', '-ness'], ['big', 'biggest', '-est'], ['safe', 'safety', '-ty']].every(([b, w, f]) => { const m = A.misspell(b, w, f); return m.length === 3 && !m.includes(w) && new Set(m).size === 3; }) && !A.misspell('judge', 'judgment', '-ment').includes('judgement') && A.misspell('spell', 'misspell', 'mis-')[0] === 'mispell');
+/* 整套 */
+const aff = 'mis- = wrong, badly\nre- = again\n-ful = full of\n-ness = the state of being';
+const D = { 'mis-': [['misspell', 'spell'], ['mislead', 'lead'], ['misread', 'read'], ['misplace', 'place'], ['mister', 'ter']], 're-': [['rewrite', 'write'], ['rebuild', 'build'], ['refill', 'fill'], ['replay', 'play'], ['reward', 'ward']], '-ful': [['helpful', 'help'], ['careful', 'care'], ['colorful', 'color'], ['beautiful', 'beauty']], '-ness': [['happiness', 'happy'], ['kindness', 'kind'], ['sadness', 'sad'], ['darkness', 'dork']] };
+const raw = []; Object.keys(D).forEach(k => D[k].forEach(([w, b], i) => raw.push({ affix: k, w, base: b, def: `${b} in way ${i} of ${k.replace(/-/g, '')}`, wrong: [`${b} one`, `${b} two`, `${b} three`], zh: '中' + i, s: `Thing ${k.replace(/-/g, '')} ${i} is ___ now.` })));
+let seen = []; const ask = async (body, parse) => { seen.push(body); const u = body.messages[0].content; let o;
+  if (/Part A/.test(u)) { const a = u.split('Part B')[0].match(/^\d+\. (\S+)/gm).map(x => /reward/.test(x) ? 0 : 1); const qs = u.split('Part B')[1].trim().split(/\n(?=\d+\. )/); o = { a, b: qs.map((q, i) => { const ops = q.split('\n').slice(1).map(x => x.replace(/^\s*\d\) /, '')); const ans = ops.findIndex(x => /in way \d|___/.test(x)); const w = raw.find(r => q.includes(r.s)); const hit = ans >= 0 ? ans : ops.indexOf(w.w); return /misspell/.test(q) && /What does/.test(q) ? [0, 1] : [hit]; }) }; o = { a: Object.fromEntries(o.a.map((v, i) => [i + 1, v])), b: Object.fromEntries(o.b.map((v, i) => [i + 1, v])) }; }
+  else o = { words: raw };
+  const r = parse({ content: [{ type: 'thinking' }, { type: 'text', text: JSON.stringify(o) }] }); if (!r) throw new Error('x'); return r; };
+const r = await A.make({ ask, model: 'm', text: aff, grade: 'g4' });
+ok('⭐ 拼不起來的（darkness 配 dork）、假的字首（reward）丟掉', !r.words.some(x => ['darkness', 'reward'].includes(x.w)) && r.words.some(x => x.w === 'beautiful' && x.rule === 'y 變 i 再加') && r.dropped.includes('reward'));
+ok('兩個答案的題目只丟題目、字留著', r.words.filter(x => !x.sq || !x.mq).length === 1);
+const un = A.parseWords(JSON.stringify({ words: [{ affix: '-ity', w: 'ability', base: 'able', def: 'the state of being able to do something', wrong: ['a table used for eating', 'not able to do something', 'able to do it again'], s: 'Her ___ is great.' }] }), A.parseAffixes('-ity = the state of being').affixes);
+ok('⭐ 跟原本的字無關的錯誤選項不要（真的 AI 出過「吃飯的桌子」）', un.length === 1 && un[0].wrong.length === 2);
+ok('locked 算跟 lock 有關', A.parseWords(JSON.stringify({ words: [{ affix: 'un-', w: 'unlock', base: 'lock', def: 'to open a door', wrong: ['locked again', 'to lock first', 'able to lock'], s: '' }] }), A.parseAffixes('un- = not').affixes)[0].wrong.length === 3);
+ok('檢查的 AI 有開思考、出題的沒有', seen[0].thinking && !seen[1].thinking);
+const its = A.build({ ...r, title: 'Affixes', stamp: 1 });
+ok('⭐ 固定順序', its.map(x => x.title.split(' · ')[1]).join() === '先學一下,字首字尾配意思,加上去變什麼意思,拼出新字,放進句子,造句,總測驗' && its.every((x, i) => x.order === i && x.todo && x.group === 'Affixes') && its.slice(1).every(x => x.requires === its[0].id));
+const all = its.filter(x => x.type === 'quiz').flatMap(x => x.questions);
+ok('每題 4 個不同選項、答案在裡面、都有解釋', all.every(q => new Set(q.options.map(o => o.toLowerCase())).size === 4 && q.options[q.answer] && q.explain));
+ok('造句和拼字不會把答案寫在題目裡', its[3].pairs.every(p => !p.prompt.toLowerCase().includes(p.answer)) && its[3].pairs[0].accept.length === 1);
+ok('⭐ 總測驗 10 題、四種能力都有', its[6].pick === 10 && new Set(its[6].questions.map(q => q.sk)).size === 4 && its[6].questions.length >= 20);
+ok('拼字有變的另外教一步', its[0].steps.some(s => /拼字有時候會變/.test(s.say)));
+ok('拿掉一個字，用到它的句子也拿掉', (() => { const w = A.without(r.words, 'helpful'); return !w.some(x => x.w === 'helpful' || (x.sq && x.sq.options.includes('helpful'))); })());
+const same = A.build({ affixes: A.parseAffixes('-ty = the state of being\n-ity = the state of being\n-ment = the result of').affixes, words: [['-ty', 'safety', 'safe'], ['-ty', 'loyalty', 'loyal'], ['-ity', 'activity', 'active'], ['-ity', 'ability', 'able'], ['-ment', 'movement', 'move'], ['-ment', 'payment', 'pay']].map(([a, w, base]) => ({ a, form: a, w, base, def: 'x ' + w[0] + base, wrong: [], zh: '', s: '', rule: '', sq: null, mq: null })), title: 'S' });
+ok('⭐ 意思一樣的 -ty、-ity 合在一起配對，也不會互相當錯的選項', same.find(x => x.type === 'def-match').defPairs.length === 2 && same.flatMap(x => x.questions || []).filter(q => /state of being"\?/.test(q.q)).every(q => q.options.filter(o => /ty$/.test(o)).length === 1));
+ok('⭐ -ing、-ed 拼得對就留著，AI 說不行也一樣', (() => { const af = A.parseAffixes('-ing = happening now\n-ness = the state of being').affixes, w = [{ a: '-ing', form: '-ing', w: 'running', base: 'run', wrong: [], s: '' }, { a: '-ness', form: '-ness', w: 'witness', base: 'wit', wrong: [], s: '' }]; return A.applyCheck(w, af, A.checkPrompt(w, af), { a: [0, 0], b: [] }).map(x => x.w).join() === 'running'; })());
+ok('⭐ walked 的解釋寫了 walked → 程式補一個，不是丟掉', A.parseWords(JSON.stringify({ words: [{ affix: '-ed', w: 'walked', base: 'walk', def: 'walked somewhere already', wrong: [], s: '' }] }), A.parseAffixes('-ed = already happened').affixes)[0].def === 'to walk, and it already happened');
+ok('少一個字首字尾會說', await A.make({ ask, text: 'mis- = wrong' }).then(() => false, e => /至少要 2 個/.test(e.message)));
+const ed = read('components-editor.jsx'), app = read('app.jsx');
+ok('兩個入口都接了、離線也有', /AffixPath\.make/.test(ed) && /AffixPath\.build/.test(ed) && /AP\.make/.test(app) && /affix-path\.js\?v=\d+/.test(read('index.html')) && /affix-path\.js/.test(read('sw.js')));
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

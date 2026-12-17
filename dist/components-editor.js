@@ -3428,6 +3428,9 @@ function WordStudyModal({
   var [topic, setTopic] = useS('');
   var [words, setWords] = useS('');
   var [rootText, setRootText] = useS('');
+  var [affText, setAffText] = useS(''); // v813 字首字尾：一行一個「mis- = wrong」
+  var affAuto = React.useRef(''); // 上次自動填的；老師改過就不再蓋掉
+  var [wsPath, setWsPath] = useS(true); // v813 闖關路線／自己挑題型
   var [title, setTitle] = useS('');
   var [cat, setCat] = useS(defaultCat || 'word');
   var [grade, setGrade] = useS(defaultGrade || 'g4');
@@ -3444,6 +3447,9 @@ function WordStudyModal({
     setTopic(defaultTopic || '');
     setWords('');
     setRootText('');
+    setAffText('');
+    affAuto.current = '';
+    setWsPath(true);
     setTitle(defaultTitle || '');
     setCat(defaultCat || 'word');
     setGrade(defaultGrade || 'g4');
@@ -3467,6 +3473,8 @@ function WordStudyModal({
       topic,
       words,
       rootText,
+      affText,
+      wsPath,
       title,
       cat,
       grade,
@@ -3481,6 +3489,9 @@ function WordStudyModal({
       setTopic(d.topic);
       setWords(d.words);
       setRootText(d.rootText || '');
+      affAuto.current = null;
+      setAffText(d.affText || '');
+      setWsPath(d.wsPath !== false);
       setTitle(d.title);
       setCat(d.cat);
       setGrade(d.grade);
@@ -3493,8 +3504,19 @@ function WordStudyModal({
       setErr('');
     }
   });
+  /* 主題裡有寫是哪幾個字首字尾 → 先把內建的意思填好；老師動過就不蓋 */
+  useE(() => {
+    if (!open || !window.AffixPath || !window.AffixPath.isAffixTopic(topic)) return;
+    var t = window.AffixPath.prefill(topic);
+    if (t && affAuto.current !== null && (!affText.trim() || affText === affAuto.current)) {
+      affAuto.current = t;
+      setAffText(t);
+    }
+  }, [open, topic]);
   if (!open) return null;
   var isRoots = !!(window.WordRoots && window.WordRoots.isRootTopic(topic));
+  var affTopic = !isRoots && !!(window.AffixPath && window.AffixPath.isAffixTopic(topic)),
+    isAffix = affTopic && wsPath;
   var run = async () => {
     if (!topic.trim()) {
       setErr('先打「這次教什麼」，例如 Syllable Pattern VCe');
@@ -3515,6 +3537,20 @@ function WordStudyModal({
         setBusy(0);
         return;
       }
+      if (isAffix) {
+        var _r = await window.AffixPath.make({
+          ask: window._aiAsk,
+          model: 'claude-sonnet-5',
+          text: affText,
+          grade,
+          note,
+          onProgress: d => setBusy(d)
+        });
+        setRes(_r);
+        if (!title.trim()) setTitle(topic.trim());
+        setBusy(0);
+        return;
+      }
       var pack = await window.aiMakeWordStudy({
         topic: topic.trim(),
         words,
@@ -3530,7 +3566,11 @@ function WordStudyModal({
     setBusy(0);
   };
   var kinds = WS_KINDS.filter(k => picked[k.id]).map(k => k.id);
-  var built = res && res.roots ? window.WordRoots.build({
+  var built = res && res.affixes ? window.AffixPath.build({
+    affixes: res.affixes,
+    words: res.words,
+    title: title.trim() || topic.trim()
+  }) : res && res.roots ? window.WordRoots.build({
     roots: res.roots,
     words: res.words,
     title: title.trim() || topic.trim()
@@ -3609,7 +3649,32 @@ function WordStudyModal({
     value: topic,
     onChange: e => setTopic(e.target.value),
     placeholder: "\u4F8B\uFF1ASyllable Pattern VCe\uFF0FSuffixes -ty, -ity, -ic, -ment\uFF0FVowel Teams ai, ay, ea, ee"
-  })), isRoots ? /*#__PURE__*/React.createElement("div", {
+  })), affTopic && /*#__PURE__*/React.createElement("div", {
+    className: "gn-mode",
+    role: "radiogroup",
+    "aria-label": "\u51FA\u984C\u65B9\u5F0F"
+  }, [[true, '闖關路線（建議）', '先學一下 → 配意思 → 加上去變什麼意思 → 拼出新字 → 放進句子 → 造句 → 總測驗'], [false, '自己挑題型', '圈出來、分一分、選擇題、加字尾、短文找字']].map(([v, n, d]) => /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    key: n,
+    role: "radio",
+    "aria-checked": wsPath === v,
+    className: wsPath === v ? 'on' : '',
+    onClick: () => setWsPath(v)
+  }, /*#__PURE__*/React.createElement("b", null, n), /*#__PURE__*/React.createElement("span", null, d)))), isAffix ? /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u5B57\u9996\u5B57\u5C3E\u548C\u610F\u601D\uFF08\u4E00\u884C\u4E00\u500B\uFF09"), /*#__PURE__*/React.createElement("textarea", {
+    rows: 6,
+    value: affText,
+    onChange: e => {
+      affAuto.current = null;
+      setAffText(e.target.value);
+    },
+    placeholder: 'mis- = wrong, badly\nen- = to make: enlarge, enrich\n-ful = full of\n-ment = the act or result of'
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, "\u610F\u601D\u5148\u7528\u5167\u5EFA\u7684\u5E6B\u4F60\u586B\uFF0C", /*#__PURE__*/React.createElement("b", null, "\u8ACB\u5C0D\u4E00\u4E0B\u8AB2\u672C"), "\uFF0C\u4E0D\u4E00\u6A23\u5C31\u6539\u6389\uFF0CAI \u6703\u7167\u4F60\u5BEB\u7684\u51FA\u3002\u60F3\u6307\u5B9A\u8AB2\u672C\u7684\u5B57\uFF0C\u5C31\u5728\u5F8C\u9762\u52A0\u5192\u865F\uFF0C\u4F8B\u5982 ", /*#__PURE__*/React.createElement("b", null, "mis- = wrong: misspell, mislead"), "\u3002")) : isRoots ? /*#__PURE__*/React.createElement("div", {
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
@@ -3657,7 +3722,41 @@ function WordStudyModal({
     value: note,
     onChange: setNote,
     placeholder: "\u4F8B\uFF1A\u53EA\u7528\u8AB2\u672C\u90A3 20 \u500B\u5B57\uFF0F\u77ED\u6587\u8ACB\u5BEB\u5B78\u6821\u751F\u6D3B"
-  })) : res.roots ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  })) : res.affixes ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "field-help",
+    style: {
+      marginBottom: 10
+    }
+  }, "\u8ACB\u770B\u4E00\u4E0B\u5B57\u548C\u610F\u601D\u5C0D\u4E0D\u5C0D\u3002\u4E0D\u8981\u7684\u5B57\u6309 \u2715\uFF0C\u984C\u76EE\u6703\u8DDF\u8457\u8B8A\u3002", (res.dropped || []).length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("br", null), "\u6AA2\u67E5\u6642\u81EA\u52D5\u62FF\u6389\u7684\uFF1A", res.dropped.join('、'), "\uFF08\u4E0D\u662F\u9019\u500B\u5B57\u9996\u5B57\u5C3E\u4F86\u7684\uFF0C\u6216\u610F\u601D\u5C0D\u4E0D\u4E0A\uFF09"), (res.miss || []).length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("br", null), "\u26A0\uFE0F \u4F60\u6307\u5B9A\u7684\u5B57\u9019\u6B21\u6C92\u6709\u6536\u9032\u53BB\uFF1A", res.miss.join('、'), "\u3002\u53EF\u4EE5\u6309\u300C\u91CD\u51FA\u4E00\u6B21\u300D\u3002")), /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u9019\u4E00\u7D44\u53EB\u4EC0\u9EBC"), /*#__PURE__*/React.createElement("input", {
+    value: title,
+    onChange: e => setTitle(e.target.value)
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "wr-prev"
+  }, res.affixes.map(a => /*#__PURE__*/React.createElement("div", {
+    key: a.id,
+    className: "wr-root"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "wr-root-h"
+  }, a.label, " = ", a.meaning), res.words.filter(x => x.a === a.id).map(x => /*#__PURE__*/React.createElement("div", {
+    key: x.w,
+    className: "wr-word"
+  }, /*#__PURE__*/React.createElement("b", null, x.w), /*#__PURE__*/React.createElement("i", null, window.AffixPath.eq(x), x.rule ? '（' + x.rule + '）' : ''), /*#__PURE__*/React.createElement("span", null, x.def, "\u3000", x.zh), x.sq ? /*#__PURE__*/React.createElement("span", {
+    className: "wr-s"
+  }, "\u270E ", x.s) : null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    "aria-label": '拿掉 ' + x.w,
+    disabled: res.words.filter(y => y.a === a.id).length <= 2,
+    onClick: () => setRes(o => ({
+      ...o,
+      words: window.AffixPath.without(o.words, x.w)
+    }))
+  }, "\u2715")))))), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, "\u6703\u5EFA\u7ACB ", /*#__PURE__*/React.createElement("b", null, built.length), " \u95DC\uFF1A", built.map(b => b.title.replace(/^.*· /, '')).join(' → ')), assignBox()) : res.roots ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "field-help",
     style: {
       marginBottom: 10
@@ -3741,9 +3840,9 @@ function WordStudyModal({
     onClick: () => keep.close(onClose)
   }, "\u53D6\u6D88"), !res ? /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
-    disabled: !topic.trim() || !!busy || isRoots && !rootText.trim(),
+    disabled: !topic.trim() || !!busy || isRoots && !rootText.trim() || isAffix && !affText.trim(),
     onClick: run
-  }, busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/${isRoots ? 2 : 3}）` : '✨ 出題 →') : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+  }, busy ? `出題中…（${Math.min(3, Math.ceil(busy))}/${isRoots || isAffix ? 2 : 3}）` : '✨ 出題 →') : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     className: "btn ghost",
     onClick: () => {
       setRes(null);
