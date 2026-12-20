@@ -2364,7 +2364,7 @@ function FlashcardPlayer({
           marginTop: 20
         }
       }, /*#__PURE__*/React.createElement("button", {
-        className: "btn ghost",
+        className: "btn primary",
         onClick: () => {
           setTestSetup(true);
           setTestAnswers({});
@@ -2372,10 +2372,7 @@ function FlashcardPlayer({
           setQuestionTypes({});
           setTestDone(false);
         }
-      }, "\u518D\u8A66\u4E00\u6B21"), /*#__PURE__*/React.createElement("button", {
-        className: "btn primary",
-        onClick: () => enterLearn()
-      }, "\u518D\u591A\u7DF4\u4E00\u9EDE \u2192")))));
+      }, "\u518D\u8A66\u4E00\u6B21")))));
     }
 
     /* Test questions */

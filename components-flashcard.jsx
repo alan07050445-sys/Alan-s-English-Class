@@ -1756,8 +1756,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
                 ))}
               </div>
               <div style={{display: "flex", gap: 12, marginTop: 20}}>
-                <button className="btn ghost" onClick={() => { setTestSetup(true); setTestAnswers({}); setTypedAnswers({}); setQuestionTypes({}); setTestDone(false); }}>再試一次</button>
-                <button className="btn primary" onClick={() => enterLearn()}>再多練一點 →</button>
+                <button className="btn primary" onClick={() => { setTestSetup(true); setTestAnswers({}); setTypedAnswers({}); setQuestionTypes({}); setTestDone(false); }}>再試一次</button>
               </div>
             </div>
           </div>
