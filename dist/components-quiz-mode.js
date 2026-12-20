@@ -1639,6 +1639,15 @@ function QuizModeCategoryView({
   //   導致「依學生篩選」的名字標籤（其他同學的名字）漏到學生端。
   //   發派濾鏡＝老師專用，一律另外用身分判斷；分組顯示（groupsView）維持給學生用。
   var isTeacherView = !!(window.isAdminUser && window.isAdminUser(window._currentUser));
+  /* v818：老師編輯存檔後，正在開著的單元直接換成新內容，不用跳出去再進來。
+     單字卡自己會原地換（進度留著）；其他題型從頭開始這一份。學生端不換——不可以做到一半題目被抽走。 */
+  useQME(() => {
+    if (!isTeacherView || !selectedItem) return;
+    var now = (items || []).find(it => it && it.id === selectedItem.id);
+    if (!now || now === selectedItem || JSON.stringify(now) === JSON.stringify(selectedItem)) return;
+    setSelectedItem(now);
+    if (now.type !== 'flashcard' || selectedItem.type !== 'flashcard') setPlayerKey(k => k + 1);
+  }, [items, isTeacherView]);
   var libAdminView = isLibView && isTeacherView;
   var [openGroups, setOpenGroups] = useQM({});
   /* v545（Alan：「如果有題目類型有分 1234 之類的就再分組，不然全部展開也太長」）
@@ -2586,7 +2595,7 @@ function QuizModeCategoryView({
       className: "qm-placeholder-msg"
     }, "Select a unit to start"), /*#__PURE__*/React.createElement("div", {
       className: "qm-placeholder-sub"
-    }, "\u9078\u64C7\u4E00\u500B\u55AE\u5143\u958B\u59CB\u7DF4\u7FD2")) : selectedItem && editMode && getItemQuestions(selectedItem).length === 0 ? /*#__PURE__*/React.createElement("div", {
+    }, "\u9078\u64C7\u4E00\u500B\u55AE\u5143\u958B\u59CB\u7DF4\u7FD2")) : selectedItem && editMode && getItemQuestions(selectedItem).length === 0 && !(selectedItem.type === 'flashcard' && (selectedItem.cards || []).length) ? /*#__PURE__*/React.createElement("div", {
       className: "qm-placeholder"
     }, /*#__PURE__*/React.createElement("div", {
       className: "qm-placeholder-icon"
@@ -2619,6 +2628,7 @@ function QuizModeCategoryView({
          qmProg 是已經把雲端併進來的那一份，改用它才跨裝置。 */,
       cloudModes: ((qmProg || {})[`${weekId}_${selectedItem.id}`] || {}).modes || null,
       isHomework: !editMode && !zone && !!(homework || {})[selectedItem.id],
+      onEdit: isTeacherView && onEditItem ? () => onEditItem(selectedItem) : null,
       onDone: goTasks => {
         setProgVersion(v => v + 1);
         if (zone) {
@@ -3061,7 +3071,8 @@ function FlashcardStandalone({
   progressKey,
   isHomework,
   onDone,
-  cloudModes
+  cloudModes,
+  onEdit
 }) {
   /* v372(#2): 要「學習」和「測驗」兩個模式都跑完，才能按「完成練習」（也才拿得到星星）。
      已經做過的從進度讀回來，換裝置或重新進來不用重做。
@@ -3111,7 +3122,12 @@ function FlashcardStandalone({
     className: "qm-fc-player-bar"
   }, /*#__PURE__*/React.createElement("span", {
     className: "qm-fc-player-title"
-  }, item.title), !ready && /*#__PURE__*/React.createElement("span", {
+  }, item.title), onEdit && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "qm-fc-edit",
+    onClick: onEdit,
+    title: "\u53EA\u6709\u8001\u5E2B\u770B\u5F97\u5230\u3002\u5B58\u6A94\u5F8C\u9019\u88E1\u6703\u76F4\u63A5\u66F4\u65B0"
+  }, "\u270E \u7DE8\u8F2F"), !ready && /*#__PURE__*/React.createElement("span", {
     className: "qm-fc-need"
   }, "\u9084\u8981\u5B8C\u6210\uFF1A", [needLearn ? '📖 學習' : null, needTest ? '📝 測驗' : null].filter(Boolean).join('、')), /*#__PURE__*/React.createElement("button", {
     className: "qm-fc-start-btn",

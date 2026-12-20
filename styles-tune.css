@@ -6337,3 +6337,8 @@ html .gf .tp-tile { border-radius: 6px; border: 1px solid var(--gf-line); backgr
 .gq-row-2 > .gn-ts-opts { grid-column: 1 / -1; } .gn-ts-opts textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 1.6; padding: 8px 10px; border: 1px solid #e0d6c0; border-radius: 8px; background: #fff; color: #2b241b; resize: vertical; }
 .rp-seg { display: block; margin-bottom: 12px; } .rp-seg textarea { width: 100%; box-sizing: border-box; line-height: 1.6; }
 .gr-ai-chip:disabled { opacity: .45; cursor: not-allowed; }
+
+/* v818：配對要「一碰就亮」——選到的外框和顏色不用淡入；有圖的字底不用毛玻璃（iPad 畫得慢，本來就有 86% 白底） */
+.fc-match-tile { transition: transform .12s; }
+.fc-match-tile::after { transition: none; }
+.fc-match-tile-text.has-img { -webkit-backdrop-filter: none; backdrop-filter: none; }

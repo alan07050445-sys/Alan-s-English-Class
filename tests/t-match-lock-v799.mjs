@@ -10,7 +10,7 @@ ok('捲動容器先回到最上面再鎖住', /n\.scrollTop = 0;[\s\S]*n\.style\
 ok('擋單指滑動、雙指放大照常', /e\.touches && e\.touches\.length > 1\) return;[\s\S]*e\.preventDefault\(\)/.test(body));
 ok('touchmove 用 passive:false 才擋得住', /addEventListener\('touchmove', stop, \{ passive: false \}\)/.test(body));
 ok('離開就還原', /removeEventListener\('touchmove', stop/.test(body) && /n\.style\.overflow = o;/.test(body));
-ok('準備畫面與結算畫面沒有用 MatchFitGrid', (src.match(/<MatchFitGrid>/g) || []).length === 1);
+ok('準備畫面與結算畫面沒有用 MatchFitGrid', (src.match(/<MatchFitGrid\b/g) || []).length === 1);
 ok('格子長按不選字', /\.fc-match-tile \{ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;/.test(css));
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

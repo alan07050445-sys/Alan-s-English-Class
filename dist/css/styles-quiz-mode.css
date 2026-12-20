@@ -3886,3 +3886,6 @@ body:has(.fc-wrap) .ask-fab .ask-fab-txt { display: none; }
   .viz-tell .rs-foot { margin: 14px 0 0; flex-direction: column-reverse; }
   .viz-tell .rs-foot .qm-btn { width: 100%; max-width: none; }
 }
+
+/* v818：練習到一半老師直接編輯 */
+.qm-fc-edit { min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--border, #DDD6C4); background: var(--bg-card, #FFFFFF); color: var(--ink, #15130E); font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }

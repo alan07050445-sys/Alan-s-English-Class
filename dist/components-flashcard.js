@@ -824,7 +824,8 @@ function MatchTimer({
    100vh 更不準（Alan 回報 iPad 更嚴重）。改成直接量「格子上緣到視窗底部還剩多少」，
    並在轉向／工具列伸縮／版面位移時重算。 */
 function MatchFitGrid({
-  children
+  children,
+  onTap
 }) {
   var ref = React.useRef(null);
   useFitHeight(ref, true, 200, true); // v664：clampHost——iPad 橫式 690 高時，捲動容器只有 550px 高，格子卻按「視窗底」算，最後一排被切掉
@@ -851,6 +852,7 @@ function MatchFitGrid({
     } catch (e) {}
     var stop = e => {
       if (e.touches && e.touches.length > 1) return;
+      if (e.target && e.target.closest && e.target.closest('.modal-backdrop')) return; /* v818：遊戲中打開編輯視窗，視窗裡面要能捲 */
       if (e.cancelable) e.preventDefault();
     };
     document.addEventListener('touchmove', stop, {
@@ -869,9 +871,27 @@ function MatchFitGrid({
     };
   }, []);
   // v376: 跟單字卡／學習共用同一套（原本沒扣外層 padding，會多出一截）
+  /* v818：整個格子區收「碰到」，再找最近的那張——按在縫隙、卡片邊邊也算（24px 內）。 */
+  var down = e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var best = null,
+      bd = 24;
+    ref.current.querySelectorAll('.fc-match-tile:not(.matched)').forEach(t => {
+      var b = t.getBoundingClientRect();
+      var d = Math.hypot(Math.max(b.left - e.clientX, 0, e.clientX - b.right), Math.max(b.top - e.clientY, 0, e.clientY - b.bottom));
+      if (d < bd) {
+        bd = d;
+        best = t;
+      }
+    });
+    // 按在「已經配好、空掉」的那一格上面不算，免得誤選旁邊的
+    if (best && bd > 0 && e.target && e.target !== ref.current) return;
+    if (best && onTap) onTap(best.getAttribute('data-tid'));
+  };
   return /*#__PURE__*/React.createElement("div", {
     className: "fc-match-grid",
-    ref: ref
+    ref: ref,
+    onPointerDown: down
   }, children);
 }
 
@@ -1410,6 +1430,25 @@ function FlashcardPlayer({
   var [isNewBest, setIsNewBest] = useFC(false);
   var matchStartRef = React.useRef(null);
   var matchTimerRef = React.useRef(null);
+  var matchRef = React.useRef({
+    sel: null,
+    matched: new Set(),
+    over: false,
+    wrongTimer: null,
+    doneTimer: null
+  });
+  var resetMatchRef = () => {
+    var g = matchRef.current;
+    clearTimeout(g.wrongTimer);
+    clearTimeout(g.doneTimer);
+    matchRef.current = {
+      sel: null,
+      matched: new Set(),
+      over: false,
+      wrongTimer: null,
+      doneTimer: null
+    };
+  };
 
   // Fill-in-blank mode
   var [fillCards, setFillCards] = useFC([]);
@@ -1435,8 +1474,11 @@ function FlashcardPlayer({
   useFC_E(() => () => {
     if (matchTimerRef.current) clearInterval(matchTimerRef.current);
     if (autoRef.current) clearTimeout(autoRef.current);
+    clearTimeout(matchRef.current.wrongTimer);
+    clearTimeout(matchRef.current.doneTimer);
   }, []);
   var stopMatchTimer = () => {
+    resetMatchRef();
     if (matchTimerRef.current) {
       clearInterval(matchTimerRef.current);
       matchTimerRef.current = null;
@@ -1554,26 +1596,38 @@ function FlashcardPlayer({
     // v274: 計時顯示交給 <MatchTimer>（獨立元件自己 100ms 更新），
     // 父層不再每 0.1 秒重繪 → 點擊不再 lag、離開鈕一按就有反應
   };
-  var handleMatchClick = tile => {
-    if (matchWrong.length > 0) return;
-    if (matchMatched.has(tile.pairId)) return;
-    if (matchSelected === tile.id) {
-      setMatchSelected(null);
-      return;
+
+  /* v818（學生：「感應不良、按太快反應不過來」）：
+     ① 手指一碰到就算（pointerdown），不等放開——畫面固定時單指滑動被擋掉，iPad 會把「手指稍微動了一下」的那次 click 整個取消
+     ② 配錯的紅色閃爍不再擋住下一下：直接按新的就開始新的一組
+     ③ 同一張再按幾下都還是選著（以前會「選了又取消」，看起來像沒按到）；想換就直接按別張
+     狀態放 ref：連續很快的兩下也不會讀到上一次畫面的舊值。 */
+  var handleMatchTap = tile => {
+    var g = matchRef.current,
+      now = Date.now();
+    if (g.over || g.matched.has(tile.pairId)) return;
+    if (g.wrongTimer) {
+      clearTimeout(g.wrongTimer);
+      g.wrongTimer = null;
+      g.sel = null;
+      setMatchWrong([]);
     }
-    if (!matchSelected) {
+    if (g.sel === tile.id) return;
+    var selTile = g.sel && matchTiles.find(t => t.id === g.sel);
+    if (!selTile) {
+      g.sel = tile.id;
       setMatchSelected(tile.id);
       return;
     }
-    var selTile = matchTiles.find(t => t.id === matchSelected);
-    if (selTile && selTile.pairId === tile.pairId) {
+    if (selTile.pairId === tile.pairId) {
       if (window.playSound) window.playSound('match');
-      var newMatched = new Set([...matchMatched, tile.pairId]);
-      setMatchMatched(newMatched);
+      g.matched = new Set([...g.matched, tile.pairId]);
+      g.sel = null;
+      setMatchMatched(g.matched);
       setMatchSelected(null);
-      if (newMatched.size === matchTiles.length / 2) {
-        stopMatchTimer();
-        var elapsed = Math.round((Date.now() - matchStartRef.current) / 100) / 10;
+      if (g.matched.size === matchTiles.length / 2) {
+        g.over = true;
+        var elapsed = Math.round((now - matchStartRef.current) / 100) / 10;
         var prevBest = null;
         try {
           prevBest = parseFloat(localStorage.getItem('fc-match-' + item.id)) || null;
@@ -1587,8 +1641,11 @@ function FlashcardPlayer({
         setMatchElapsed(elapsed);
         setMatchBest(nb ? elapsed : prevBest);
         setIsNewBest(nb);
-        setMatchDone(true);
-        if (window.playSound) window.playSound('complete');
+        // 晚一點點才換成結算畫面：不然手指放開那一下會按到結算畫面的按鈕
+        g.doneTimer = setTimeout(() => {
+          setMatchDone(true);
+          if (window.playSound) window.playSound('complete');
+        }, 400);
         // Speed match badge: finish under 20 seconds
         if (elapsed < 20) {
           var u = window._currentUser;
@@ -1597,11 +1654,13 @@ function FlashcardPlayer({
       }
     } else {
       if (window.playSound) window.playSound('wrong');
-      setMatchWrong([matchSelected, tile.id]);
-      setTimeout(() => {
+      setMatchWrong([g.sel, tile.id]);
+      setMatchSelected(null);
+      g.sel = null;
+      g.wrongTimer = setTimeout(() => {
+        g.wrongTimer = null;
         setMatchWrong([]);
-        setMatchSelected(null);
-      }, 450); // v274: 縮短鎖定，節奏更順
+      }, 450);
     }
   };
   var enterFill = (flag = starOnly) => {
@@ -1634,6 +1693,55 @@ function FlashcardPlayer({
       goNextFill();
     }, window.autoNextMs ? window.autoNextMs(1000) : 1000); // v549：快 20%
   };
+
+  /* v818（Alan：「練習到一半編輯單字卡，要重新整理才看得到」）：單字內容變了就直接換進現在這一輪。
+     只是改字／換圖 → 原地換、做到哪還在哪；有新增或刪除單字 → 這一輪重新開始（單字卡模式留在原本那一張）。 */
+  var liveCardsRef = React.useRef(cards);
+  useFC_E(() => {
+    var old = liveCardsRef.current;
+    if (old === cards) return;
+    liveCardsRef.current = cards;
+    if (JSON.stringify(old) === JSON.stringify(cards)) return;
+    var ids = l => l.map(c => c.id).sort().join('|');
+    if (ids(old) !== ids(cards)) {
+      if (mode === 'card') setCardIdx(i => Math.max(0, Math.min(i, pool().length - 1)));else if (mode === 'learn') enterLearn(scopeStar);else if (mode === 'test') {
+        if (!testSetup) enterTest(scopeStar);
+      } else if (mode === 'match') enterMatch();else if (mode === 'fill') enterFill();
+      return;
+    }
+    var by = {};
+    cards.forEach(c => {
+      by[c.id] = c;
+    });
+    var up = c => c && by[c.id] || c,
+      ups = l => (l || []).map(up);
+    setLearnQueue(q => q.map(x => ({
+      ...x,
+      card: up(x.card)
+    })));
+    setLearnChoices(ups);
+    setTestCards(ups);
+    setTestChoices(o => {
+      var n = {};
+      Object.keys(o).forEach(k => {
+        n[k] = ups(o[k]);
+      });
+      return n;
+    });
+    setFillCards(ups);
+    setFillChoices(ups);
+    setMatchTiles(l => l.map(t => {
+      var c = by[t.pairId];
+      return !c ? t : t.isZh ? {
+        ...t,
+        text: c.zh,
+        imageUrl: c.imageUrl || ''
+      } : {
+        ...t,
+        text: c.term
+      };
+    }));
+  }, [cards]);
   var goNextFill = () => {
     clearAuto(); // v392: 學生自己按「下一題」時先收掉自動跳的 timer，避免連跳兩題
     var next = fillIdx + 1;
@@ -2592,7 +2700,12 @@ function FlashcardPlayer({
         fontSize: 10,
         color: "var(--ink-faint)"
       }
-    }, "Best ", matchBest.toFixed(1), "s")), /*#__PURE__*/React.createElement(MatchFitGrid, null, matchTiles.map(tile => {
+    }, "Best ", matchBest.toFixed(1), "s")), /*#__PURE__*/React.createElement(MatchFitGrid, {
+      onTap: id => {
+        var t = matchTiles.find(x => x.id === id);
+        if (t) handleMatchTap(t);
+      }
+    }, matchTiles.map(tile => {
       var isMatched = matchMatched.has(tile.pairId);
       var isSelected = matchSelected === tile.id;
       var isWrong = matchWrong.includes(tile.id);
@@ -2601,7 +2714,10 @@ function FlashcardPlayer({
       return /*#__PURE__*/React.createElement("button", {
         key: tile.id,
         className: cls,
-        onClick: () => !isMatched && handleMatchClick(tile)
+        "data-tid": tile.id,
+        onClick: e => {
+          if (e.detail === 0) handleMatchTap(tile); /* 鍵盤 Enter／空白鍵 */
+        }
       }, tile.imageUrl && /*#__PURE__*/React.createElement("img", {
         src: tile.imageUrl,
         alt: "",

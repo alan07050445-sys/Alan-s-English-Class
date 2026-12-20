@@ -1189,6 +1189,15 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
   //   導致「依學生篩選」的名字標籤（其他同學的名字）漏到學生端。
   //   發派濾鏡＝老師專用，一律另外用身分判斷；分組顯示（groupsView）維持給學生用。
   const isTeacherView = !!(window.isAdminUser && window.isAdminUser(window._currentUser));
+  /* v818：老師編輯存檔後，正在開著的單元直接換成新內容，不用跳出去再進來。
+     單字卡自己會原地換（進度留著）；其他題型從頭開始這一份。學生端不換——不可以做到一半題目被抽走。 */
+  useQME(() => {
+    if (!isTeacherView || !selectedItem) return;
+    const now = (items || []).find(it => it && it.id === selectedItem.id);
+    if (!now || now === selectedItem || JSON.stringify(now) === JSON.stringify(selectedItem)) return;
+    setSelectedItem(now);
+    if (now.type !== 'flashcard' || selectedItem.type !== 'flashcard') setPlayerKey(k => k + 1);
+  }, [items, isTeacherView]);
   const libAdminView = isLibView && isTeacherView;
   const [openGroups, setOpenGroups] = useQM({});
   /* v545（Alan：「如果有題目類型有分 1234 之類的就再分組，不然全部展開也太長」）
@@ -2031,7 +2040,7 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
             <div className="qm-placeholder-msg">Select a unit to start</div>
             <div className="qm-placeholder-sub">選擇一個單元開始練習</div>
           </div>
-        ) : selectedItem && editMode && getItemQuestions(selectedItem).length === 0 ? (
+        ) : selectedItem && editMode && getItemQuestions(selectedItem).length === 0 && !(selectedItem.type === 'flashcard' && (selectedItem.cards || []).length) ? (
           <div className="qm-placeholder">
             <div className="qm-placeholder-icon">📝</div>
             <div className="qm-placeholder-msg">{selectedItem.title}</div>
@@ -2059,6 +2068,7 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
                qmProg 是已經把雲端併進來的那一份，改用它才跨裝置。 */
             cloudModes={((qmProg || {})[`${weekId}_${selectedItem.id}`] || {}).modes || null}
             isHomework={!editMode && !zone && !!((homework || {})[selectedItem.id])}
+            onEdit={isTeacherView && onEditItem ? () => onEditItem(selectedItem) : null}
             onDone={(goTasks) => {
               setProgVersion(v => v + 1);
               if (zone) {   // v807：單字卡沒有成績頁 → 直接接下一關
@@ -2503,7 +2513,7 @@ function FlashcardStandaloneIntro({ item, cat, done, onStart }) {
   );
 }
 
-function FlashcardStandalone({ item, progressKey, isHomework, onDone, cloudModes }) {
+function FlashcardStandalone({ item, progressKey, isHomework, onDone, cloudModes, onEdit }) {
   /* v372(#2): 要「學習」和「測驗」兩個模式都跑完，才能按「完成練習」（也才拿得到星星）。
      已經做過的從進度讀回來，換裝置或重新進來不用重做。
      v459：以前只讀 localStorage，所以「換裝置不用重做」其實從來沒有成立過——
@@ -2537,6 +2547,7 @@ function FlashcardStandalone({ item, progressKey, isHomework, onDone, cloudModes
     <div className="qm-fc-player-wrap">
       <div className="qm-fc-player-bar">
         <span className="qm-fc-player-title">{item.title}</span>
+        {onEdit && <button type="button" className="qm-fc-edit" onClick={onEdit} title="只有老師看得到。存檔後這裡會直接更新">✎ 編輯</button>}
         {!ready && (
           <span className="qm-fc-need">
             還要完成：{[needLearn ? '📖 學習' : null, needTest ? '📝 測驗' : null].filter(Boolean).join('、')}
