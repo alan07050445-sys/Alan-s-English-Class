@@ -1986,8 +1986,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
                 All {matchTiles.length / 2} pairs matched!
               </div>
               <div style={{display: "flex", gap: 12}}>
-                <button className="btn ghost" onClick={() => enterMatch()}>再玩一次</button>
-                <button className="btn primary" onClick={() => enterLearn()}>再多練一點 →</button>
+                <button className="btn primary" onClick={() => enterMatch()}>再玩一次</button>
               </div>
             </div>
           </div>

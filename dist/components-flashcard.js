@@ -2671,12 +2671,9 @@ function FlashcardPlayer({
           gap: 12
         }
       }, /*#__PURE__*/React.createElement("button", {
-        className: "btn ghost",
-        onClick: () => enterMatch()
-      }, "\u518D\u73A9\u4E00\u6B21"), /*#__PURE__*/React.createElement("button", {
         className: "btn primary",
-        onClick: () => enterLearn()
-      }, "\u518D\u591A\u7DF4\u4E00\u9EDE \u2192")))));
+        onClick: () => enterMatch()
+      }, "\u518D\u73A9\u4E00\u6B21")))));
     }
     return /*#__PURE__*/React.createElement("div", {
       className: "fc-wrap"
