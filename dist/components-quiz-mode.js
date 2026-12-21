@@ -36,7 +36,9 @@ var {
 /* v549：再快 20%（Alan：「10 分變 12 分」）；v602：再快 30%（「10 分變 13 分」）——倍率在 data.js 的 AUTO_NEXT_SPEED，全站只有一份。 */
 var _qmFast = ms => window.autoNextMs ? window.autoNextMs(ms) : ms;
 var QM_AUTO_MS_PLAIN = _qmFast(760); // 答對、沒有解說（原 760 → 487）
-var QM_AUTO_MS_EXPLAIN = _qmFast(3050); // 答對、有解說（原 3050 → 1955，可被點畫面取消）
+/* v821（Alan：「答對了就加快下一題速度，跟學習模式一樣」）：有解說也跟單字卡學習模式同速（1000 × 倍率），
+   想看解說的點一下回饋區就會停下來。 */
+var QM_AUTO_MS_EXPLAIN = _qmFast(1000); // 答對、有解說（原 3050）
 // 答錯的題目往後第幾題再考一次（對齊 components-flashcard.jsx 的 RETRY_GAP）
 var QM_RETRY_GAP = 4;
 
@@ -76,7 +78,10 @@ function QmAutoHint({
   }, "\u7B54\u5C0D\u4E86\uFF0C\u81EA\u52D5\u4E0B\u4E00\u984C\u2026");
   if (kind === 'explain') return /*#__PURE__*/React.createElement("div", {
     className: "qm-auto-next"
-  }, "\u770B\u5B8C\u6309\u4E0B\u4E00\u984C \u2192");
+  }, "\u7B54\u5C0D\u4E86\uFF0C\u81EA\u52D5\u4E0B\u4E00\u984C\u2026\uFF08\u9EDE\u9019\u88E1\u53EF\u4EE5\u505C\u4E0B\u4F86\u770B\u89E3\u8AAA\uFF09");
+  if (kind === 'last') return /*#__PURE__*/React.createElement("div", {
+    className: "qm-auto-next"
+  }, "\u7B54\u5C0D\u4E86\uFF0C\u99AC\u4E0A\u770B\u6210\u7E3E\u2026");
   return null;
 }
 
@@ -3527,7 +3532,7 @@ function SpellingPlayer({
       /* v392: 統一節奏——聽寫沒有解說欄位，所以固定 1 秒；
          最後一題一律不自動跳，停在「✓ 答對了！」由學生自己按「查看成績 →」
          （原本 650ms 就閃到結果頁，等於「答對了」沒看到，彩帶還會跟答對音效撞在一起）。 */
-      if (!isLast) scheduleAuto(() => next(nextScore), QM_AUTO_MS_PLAIN);
+      scheduleAuto(() => next(nextScore), QM_AUTO_MS_PLAIN); // v821：最後一題也自動看成績
     } else {
       wrongsRef.current.push({
         q: '🔊 聽寫' + (current.zh ? '：' + hintZh(current) : ''),
@@ -3708,7 +3713,7 @@ function SpellingPlayer({
   }, "\u5148\u8DF3\u904E\u9019\u984C \u2192")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "qm-feedback-banner correct"
   }, "\u2713 Correct! \u7B54\u5C0D\u4E86\uFF01"), /*#__PURE__*/React.createElement(QmAutoHint, {
-    kind: isLast ? null : 'plain'
+    kind: isLast ? 'last' : 'plain'
   }), /*#__PURE__*/React.createElement("button", {
     className: "qm-btn primary",
     onClick: () => next()
@@ -3885,7 +3890,7 @@ function TypeAnswerPlayer({
       if (window.playSound) window.playSound('correct');
       /* v392: 統一節奏——沒解說 1 秒、有解說 4 秒（點回饋區就取消倒數）；
          最後一題一律不自動跳。取代 v306 的「有解說就完全不跳」。 */
-      if (!isLast) scheduleAuto(() => next(nextScore), current.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN);
+      scheduleAuto(() => next(nextScore), current.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN); // v821：最後一題也自動
     } else {
       wrongsRef.current.push({
         q: current.prompt || '(打字題)',
@@ -4060,7 +4065,7 @@ function TypeAnswerPlayer({
   }, /*#__PURE__*/React.createElement("span", {
     className: "ta-explain-icon"
   }, "\uD83D\uDCA1"), /*#__PURE__*/React.createElement("span", null, current.explain)), /*#__PURE__*/React.createElement(QmAutoHint, {
-    kind: result !== 'correct' || isLast ? null : current.explain ? 'explain' : 'plain'
+    kind: result !== 'correct' ? null : isLast ? 'last' : current.explain ? 'explain' : 'plain'
   }), /*#__PURE__*/React.createElement("button", {
     className: "qm-btn primary",
     onClick: () => next()
@@ -4457,7 +4462,7 @@ function QuizModePlayer({
       /* v392: 統一節奏——沒解說 1 秒、有解說 4 秒（碰到回饋區就取消倒數）；
          最後一題一律不自動跳，停在「✓ 答對了！」讓學生自己按「查看成績 →」，
          結果頁的彩帶才不會跟答對音效撞在一起。 */
-      if (!isLast) scheduleAuto(goToNextQuestion, q.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN);
+      scheduleAuto(isLast ? () => completeQuiz(nextFirstRight, wrongList) : goToNextQuestion, q.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN); // v821：最後一題也自動看成績
       return;
     }
 
@@ -4673,7 +4678,7 @@ function QuizModePlayer({
   }, selected === q.correct ? '✓ Correct! 答對了！' : `✗ 正解：${q.options[q.correct]}`), q.explain && /*#__PURE__*/React.createElement("div", {
     className: "qm-explain"
   }, q.explain), /*#__PURE__*/React.createElement(QmAutoHint, {
-    kind: selected !== q.correct || isLast ? null : q.explain ? 'explain' : 'plain'
+    kind: selected !== q.correct ? null : isLast ? 'last' : q.explain ? 'explain' : 'plain'
   }), /*#__PURE__*/React.createElement("button", {
     className: "qm-btn primary",
     onClick: handleNext

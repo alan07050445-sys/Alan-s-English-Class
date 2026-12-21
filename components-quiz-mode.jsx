@@ -30,7 +30,9 @@ const { useState: useQM, useMemo: useQMM, useEffect: useQME, useLayoutEffect: us
 /* v549：再快 20%（Alan：「10 分變 12 分」）；v602：再快 30%（「10 分變 13 分」）——倍率在 data.js 的 AUTO_NEXT_SPEED，全站只有一份。 */
 const _qmFast = (ms) => (window.autoNextMs ? window.autoNextMs(ms) : ms);
 const QM_AUTO_MS_PLAIN   = _qmFast(760);   // 答對、沒有解說（原 760 → 487）
-const QM_AUTO_MS_EXPLAIN = _qmFast(3050);  // 答對、有解說（原 3050 → 1955，可被點畫面取消）
+/* v821（Alan：「答對了就加快下一題速度，跟學習模式一樣」）：有解說也跟單字卡學習模式同速（1000 × 倍率），
+   想看解說的點一下回饋區就會停下來。 */
+const QM_AUTO_MS_EXPLAIN = _qmFast(1000);  // 答對、有解說（原 3050）
 // 答錯的題目往後第幾題再考一次（對齊 components-flashcard.jsx 的 RETRY_GAP）
 const QM_RETRY_GAP = 4;
 
@@ -55,7 +57,8 @@ function useAutoNext() {
    其他（最後一題等不自動跳的情況）＝不顯示。按鈕永遠另外給，不靠這行。 */
 function QmAutoHint({ kind }) {
   if (kind === 'plain')   return <div className="qm-auto-next">答對了，自動下一題…</div>;
-  if (kind === 'explain') return <div className="qm-auto-next">看完按下一題 →</div>;
+  if (kind === 'explain') return <div className="qm-auto-next">答對了，自動下一題…（點這裡可以停下來看解說）</div>;
+  if (kind === 'last')    return <div className="qm-auto-next">答對了，馬上看成績…</div>;
   return null;
 }
 
@@ -2872,7 +2875,7 @@ function SpellingPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }
       /* v392: 統一節奏——聽寫沒有解說欄位，所以固定 1 秒；
          最後一題一律不自動跳，停在「✓ 答對了！」由學生自己按「查看成績 →」
          （原本 650ms 就閃到結果頁，等於「答對了」沒看到，彩帶還會跟答對音效撞在一起）。 */
-      if (!isLast) scheduleAuto(() => next(nextScore), QM_AUTO_MS_PLAIN);
+      scheduleAuto(() => next(nextScore), QM_AUTO_MS_PLAIN);   // v821：最後一題也自動看成績
     } else {
       wrongsRef.current.push({ q: '🔊 聽寫' + (current.zh ? '：' + hintZh(current) : ''), answer: current.word });
       if (window.playSound) window.playSound('wrong');
@@ -2995,7 +2998,7 @@ function SpellingPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask }
             <div className="qm-feedback-banner correct">✓ Correct! 答對了！</div>
             {/* v392: 答對一律給按鈕——iPad 沒有鍵盤，本來只有 Enter 快捷等於沒有出口。
                 按下去先清 timer 再前進，快的學生不必等那 1 秒。 */}
-            <QmAutoHint kind={isLast ? null : 'plain'} />
+            <QmAutoHint kind={isLast ? 'last' : 'plain'} />
             <button className="qm-btn primary" onClick={() => next()}>
               {isLast ? '查看成績 →' : '下一題 →'}
             </button>
@@ -3137,7 +3140,7 @@ function TypeAnswerPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask
       if (window.playSound) window.playSound('correct');
       /* v392: 統一節奏——沒解說 1 秒、有解說 4 秒（點回饋區就取消倒數）；
          最後一題一律不自動跳。取代 v306 的「有解說就完全不跳」。 */
-      if (!isLast) scheduleAuto(() => next(nextScore), current.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN);
+      scheduleAuto(() => next(nextScore), current.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN);   // v821：最後一題也自動
     } else {
       wrongsRef.current.push({ q: current.prompt || '(打字題)', answer: current.answer || '' });
       if (window.playSound) window.playSound('wrong');
@@ -3274,7 +3277,7 @@ function TypeAnswerPlayer({ item, progressKey, onBack, onBackToTasks, onNextTask
             )}
             {/* v392: 答對也一律給按鈕（本來只有一行「自動下一題…」，iPad 上沒有任何出口）；
                 答錯永遠不自動跳，只給按鈕。 */}
-            <QmAutoHint kind={result !== 'correct' || isLast ? null : (current.explain ? 'explain' : 'plain')} />
+            <QmAutoHint kind={result !== 'correct' ? null : isLast ? 'last' : (current.explain ? 'explain' : 'plain')} />
             <button className="qm-btn primary" onClick={() => next()}>
               {isLast ? '查看成績 →' : '下一題 →'}
             </button>
@@ -3583,7 +3586,7 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
       /* v392: 統一節奏——沒解說 1 秒、有解說 4 秒（碰到回饋區就取消倒數）；
          最後一題一律不自動跳，停在「✓ 答對了！」讓學生自己按「查看成績 →」，
          結果頁的彩帶才不會跟答對音效撞在一起。 */
-      if (!isLast) scheduleAuto(goToNextQuestion, q.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN);
+      scheduleAuto(isLast ? () => completeQuiz(nextFirstRight, wrongList) : goToNextQuestion, q.explain ? QM_AUTO_MS_EXPLAIN : QM_AUTO_MS_PLAIN);   // v821：最後一題也自動看成績
       return;
     }
 
@@ -3730,7 +3733,7 @@ function QuizModePlayer({ cat, item, questions, progressKey, weekId, allQuizItem
           </div>
           {q.explain && <div className="qm-explain">{q.explain}</div>}
           {/* v392: 答對也一律給按鈕（本來只有一行「自動下一題…」，iPad 沒鍵盤就只能乾等） */}
-          <QmAutoHint kind={selected !== q.correct || isLast ? null : (q.explain ? 'explain' : 'plain')} />
+          <QmAutoHint kind={selected !== q.correct ? null : isLast ? 'last' : (q.explain ? 'explain' : 'plain')} />
           <button className="qm-btn primary" onClick={handleNext}>
             {isLast ? '查看成績 →' : '下一題 →'}
           </button>
