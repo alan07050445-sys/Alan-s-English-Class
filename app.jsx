@@ -4547,6 +4547,10 @@ function App() {
           {user && window.TrickOrTreat && (
             <window.TrickOrTreat user={user} treat={myTreat} isTeacher={isTeacher}/>
           )}
+          {/* 🎅 v822：聖誕倒數歸零（12/25）之後，聖誕老人從右上角下來送禮盒 */}
+          {user && window.SantaGift && (
+            <window.SantaGift user={user} treat={myTreat} isTeacher={isTeacher}/>
+          )}
           {starsOpen && user && (
             <window.StarsPanel user={user} onClose={() => setStarsOpen(false)}
               weeks={weeks} weekOrder={viewOrder} progItems={qmProgress} checkin={myCheckin} fixed={myFixed} treat={myTreat}

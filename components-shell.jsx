@@ -2246,6 +2246,197 @@ function TrickOrTreat({ user, treat, isTeacher }) {
 }
 
 
+/* ───────── v822 🎅 聖誕老人的禮盒（倒數歸零之後，從右上角騎馴鹿飛下來送禮盒，⭐300~2000）─────────
+   獎品與領取規則在 xmas-gift.js（由帳號算出來的固定數字，重整不會重抽；只寫領取時間）。
+   ⚠ treat === undefined＝雲端還沒回來，這時候不能跳（領過的孩子會看到聖誕老人又來一次）。
+   ⚠ 老師想先看：網址加 ?santa=1（只有老師帳號有用；不寫雲端、不給星星）。 */
+function SantaRider() {
+  return (
+    <svg className="xg-santa" viewBox="0 0 360 280" aria-hidden="true">
+      <defs>
+        <linearGradient id="xgFur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#B87B48"/><stop offset="1" stopColor="#86532C"/></linearGradient>
+        <linearGradient id="xgRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E2443B"/><stop offset="1" stopColor="#AE211F"/></linearGradient>
+        <linearGradient id="xgSack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3F8A5C"/><stop offset="1" stopColor="#215A3A"/></linearGradient>
+        <radialGradient id="xgNose"><stop offset="0" stopColor="#FFB3A5"/><stop offset=".35" stopColor="#FF4A3D"/><stop offset="1" stopColor="#FF4A3D" stopOpacity="0"/></radialGradient>
+      </defs>
+      {/* 後面那兩隻腳 */}
+      <g className="xg-leg xg-leg-b" stroke="#6E4323" strokeWidth="13" strokeLinecap="round" fill="none">
+        <path d="M132 196 L104 222 L84 214"/><path d="M80 217 L73 211" stroke="#3B2413" strokeWidth="14"/>
+      </g>
+      <g className="xg-leg xg-leg-a" stroke="#6E4323" strokeWidth="14" strokeLinecap="round" fill="none">
+        <path d="M232 194 L262 218 L284 246"/><path d="M286 249 L292 256" stroke="#3B2413" strokeWidth="15"/>
+      </g>
+      {/* 尾巴、身體、脖子 */}
+      <path d="M254 154 q26 -20 30 -2 q-6 18 -30 20z" fill="#F1DEC4"/>
+      <path d="M92 104 C102 132 108 150 116 160 C150 140 226 138 252 154 C272 172 262 206 232 212 C196 220 148 218 122 206 C96 194 78 150 70 122 Z" fill="url(#xgFur)"/>
+      <path d="M126 204 C156 218 200 219 230 210 C206 204 156 202 126 204Z" fill="#E9CDA8"/>
+      {/* 前面那兩隻腳 */}
+      <g className="xg-leg xg-leg-a" stroke="#9A6238" strokeWidth="14" strokeLinecap="round" fill="none">
+        <path d="M122 200 L86 206 L70 232"/><path d="M68 236 L62 243" stroke="#3B2413" strokeWidth="15"/>
+      </g>
+      <g className="xg-leg xg-leg-b" stroke="#9A6238" strokeWidth="15" strokeLinecap="round" fill="none">
+        <path d="M240 196 L280 204 L306 226"/><path d="M309 229 L316 235" stroke="#3B2413" strokeWidth="16"/>
+      </g>
+      {/* 鹿角 */}
+      <g stroke="#D9B07C" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <path d="M94 74 C104 54 102 36 92 18"/><path d="M101 52 C114 46 120 36 120 24"/><path d="M99 36 L84 32"/>
+        <path d="M80 72 C78 52 68 42 54 36"/><path d="M75 52 C78 40 74 30 68 22" />
+      </g>
+      {/* 頭 */}
+      <path d="M100 86 q22 -14 28 0 q-8 16 -28 12z" fill="#9A6238"/><path d="M104 88 q14 -8 18 0 q-6 9 -18 6z" fill="#E9B9A0"/>
+      <path d="M108 86 C104 68 78 64 62 78 C46 90 28 96 24 108 C22 124 44 130 62 126 C88 126 110 112 108 86Z" fill="url(#xgFur)"/>
+      <path d="M46 94 C34 98 24 102 24 110 C24 124 46 129 60 125 C66 112 60 98 46 94Z" fill="#E9CDA8"/>
+      <path d="M34 118 q12 7 22 0" stroke="#7A4A28" strokeWidth="3" fill="none" strokeLinecap="round"/>
+      <circle cx="24" cy="104" r="22" fill="url(#xgNose)" className="xg-nose"/><circle cx="25" cy="104" r="9.5" fill="#F2352B"/><circle cx="22" cy="101" r="2.8" fill="#FFD6CF"/>
+      <ellipse cx="72" cy="92" rx="5.4" ry="7" fill="#2B1A10"/><circle cx="70" cy="89" r="2.1" fill="#fff"/>
+      {/* 項圈和鈴鐺 */}
+      <path d="M78 130 Q100 132 112 112" stroke="#C5302B" strokeWidth="11" fill="none" strokeLinecap="round"/>
+      <circle cx="82" cy="137" r="6.5" fill="#F6C945"/><circle cx="98" cy="133" r="6.5" fill="#F6C945"/><circle cx="110" cy="122" r="6" fill="#F6C945"/>
+      {/* 鞍墊 */}
+      <path d="M150 145 Q188 136 226 146 L230 186 Q190 196 148 186Z" fill="#1F6B45"/><path d="M148 182 Q190 193 230 182" stroke="#F6C945" strokeWidth="6" fill="none"/>
+      {/* 禮物袋（背在後面） */}
+      <path d="M218 74 C262 56 304 92 296 134 C292 158 246 162 226 146 C214 128 208 92 218 74Z" fill="url(#xgSack)"/>
+      <path d="M214 80 q14 -16 28 -10" stroke="#F6C945" strokeWidth="6" fill="none" strokeLinecap="round"/>
+      <rect x="246" y="48" width="30" height="28" rx="4" fill="#F6C945" transform="rotate(14 261 62)"/><path d="M262 47 l-7 28 M247 58 l29 7" stroke="#C5302B" strokeWidth="5"/>
+      <path d="M232 68 q22 -8 44 14" stroke="#2A6B46" strokeWidth="9" fill="none" strokeLinecap="round"/>
+      {/* 聖誕老人身體 */}
+      <path d="M160 88 C146 108 144 134 150 150 Q190 160 226 148 C230 122 224 100 210 86 Z" fill="url(#xgRed)"/>
+      <path d="M148 132 Q188 144 228 130 L228 142 Q188 156 149 145Z" fill="#2A1C16"/><rect x="172" y="134" width="20" height="17" rx="3" fill="none" stroke="#F6C945" strokeWidth="4.5"/>
+      {/* 腿和靴子 */}
+      <path d="M176 150 Q160 168 164 192" stroke="#C32B27" strokeWidth="25" fill="none" strokeLinecap="round"/>
+      <path d="M152 188 L177 190" stroke="#fff" strokeWidth="11" strokeLinecap="round"/><path d="M153 196 L176 197 L175 217 Q152 224 134 218 Q134 207 153 207Z" fill="#2A1C16"/>
+      {/* 韁繩、手 */}
+      <path d="M126 122 Q104 132 60 118" stroke="#F6C945" strokeWidth="3.4" fill="none"/>
+      <path d="M168 102 Q150 122 130 121" stroke="#D3372F" strokeWidth="21" fill="none" strokeLinecap="round"/>
+      <path d="M137 111 L139 131" stroke="#fff" strokeWidth="9" strokeLinecap="round"/><circle cx="126" cy="121" r="9.5" fill="#2E7D52"/>
+      {/* 頭：臉、鬍子、帽子 */}
+      <circle cx="178" cy="66" r="25" fill="#F8D2B6"/>
+      <path d="M152 68 C150 98 160 116 178 118 C200 116 210 92 205 64 C198 76 184 80 172 78 C164 78 156 76 152 68Z" fill="#fff"/>
+      <path d="M158 77 q10 -9 17 0 q9 -8 18 1 q-8 8 -18 5 q-10 4 -17 -6z" fill="#F0EEEA"/>
+      <circle cx="162" cy="70" r="6" fill="#EE9E86"/><circle cx="190" cy="70" r="5" fill="#F0B196"/>
+      <path d="M160 60 q4 -5 8 0 M178 60 q5 -5 9 0" stroke="#3A2418" strokeWidth="3.2" fill="none" strokeLinecap="round"/>
+      <path d="M152 48 C156 18 190 10 212 26 C230 38 236 54 234 66 C222 54 212 50 206 50 Z" fill="url(#xgRed)"/>
+      <path d="M150 50 Q178 38 206 50" stroke="#fff" strokeWidth="13" fill="none" strokeLinecap="round"/><circle cx="235" cy="70" r="10" fill="#fff"/>
+    </svg>
+  );
+}
+function SantaBox() {
+  return (
+    <svg className="xg-boxsvg" viewBox="0 0 220 210" aria-hidden="true">
+      <defs>
+        <linearGradient id="xgBox" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#E2443B"/><stop offset="1" stopColor="#A81E1D"/></linearGradient>
+        <linearGradient id="xgRib" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#FFE08A"/><stop offset="1" stopColor="#E9B32E"/></linearGradient>
+      </defs>
+      <ellipse cx="110" cy="198" rx="84" ry="9" fill="#000" opacity=".28"/>
+      <rect x="32" y="92" width="156" height="104" rx="9" fill="url(#xgBox)"/><rect x="32" y="92" width="156" height="16" fill="#7E1414" opacity=".35"/>
+      <rect x="96" y="92" width="28" height="104" fill="url(#xgRib)"/>
+      <g fill="#fff" opacity=".85"><circle cx="58" cy="130" r="4"/><circle cx="76" cy="164" r="4"/><circle cx="146" cy="128" r="4"/><circle cx="168" cy="158" r="4"/><circle cx="48" cy="178" r="3"/><circle cx="144" cy="180" r="3"/></g>
+      <g className="xg-lid">
+        <rect x="22" y="62" width="176" height="36" rx="8" fill="#CF332D"/><rect x="22" y="62" width="176" height="10" rx="5" fill="#fff" opacity=".18"/><rect x="94" y="62" width="32" height="36" fill="url(#xgRib)"/>
+        <path d="M108 60 C78 58 52 40 64 22 C78 6 106 30 110 58Z" fill="#F2BE3C"/><path d="M112 60 C142 58 168 40 156 22 C142 6 114 30 110 58Z" fill="#FFD766"/>
+        <path d="M100 52 C82 46 72 36 76 30 C84 26 98 38 102 52Z M120 52 C138 46 148 36 144 30 C136 26 122 38 118 52Z" fill="#B8801A" opacity=".55"/><ellipse cx="110" cy="56" rx="13" ry="11" fill="#FFE08A"/>
+      </g>
+    </svg>
+  );
+}
+const XG_PHASE = { fly: 'xg-fly', ready: 'xg-ready', shake: 'xg-shake', reveal: 'xg-reveal' };
+function SantaGift({ user, treat, isTeacher }) {
+  const X = window.XmasGift;
+  const preview = !!isTeacher && /[?&]santa=1\b/.test(window.location.search);
+  const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [, setTick] = React.useState(0);
+  const [phase, setPhase] = React.useState(calm ? 'ready' : 'fly');   // fly → ready → shake → reveal
+  const [closed, setClosed] = React.useState(false);
+  const [mini, setMini] = React.useState(() => { try { return sessionStorage.getItem('alan-santa-mini') === '1'; } catch (e) { return false; } });
+  const [err, setErr] = React.useState('');
+  const busyRef = React.useRef(false);
+  const [demo] = React.useState(() => (X ? X.pick(Math.random()) : 0));
+  const numRef = React.useRef(null);
+  const snow = React.useMemo(() => Array.from({ length: 34 }, () => ({
+    l: (Math.random() * 100).toFixed(1), d: (-Math.random() * 12).toFixed(1), t: (7 + Math.random() * 7).toFixed(1), s: (3 + Math.random() * 6).toFixed(1),
+  })), []);
+  const rain = React.useMemo(() => Array.from({ length: 28 }, (_, i) => ({
+    e: ['⭐', '🎁', '❄️', '✨'][i % 4], l: Math.round(Math.random() * 100), d: (Math.random() * 1.2).toFixed(2), t: (2.4 + Math.random() * 2).toFixed(2),
+  })), []);
+  const prize = !X ? 0 : preview ? demo : X.prize(user && user.uid);
+  const claimed = !!(X && X.claimedAt(treat));
+  const open = !!(X && user && !closed && (preview || (X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal'))));
+  const showing = open && !mini;
+
+  /* 倒數歸零的那一秒要自己出現：只在活動結束前、還沒領的時候才走秒 */
+  const wait = !!(X && !preview && !claimed && Date.now() < X.END);
+  React.useEffect(() => {
+    if (!wait) return;
+    const id = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [wait]);
+  React.useEffect(() => {
+    if (!showing || phase !== 'fly') return;
+    const id = setTimeout(() => setPhase('ready'), 4600);
+    return () => clearTimeout(id);
+  }, [showing, phase]);
+  React.useEffect(() => {
+    if (phase !== 'reveal') return;
+    if (window.playSound) window.playSound('complete');
+    const el = numRef.current;
+    if (!el) return;
+    if (calm) { el.textContent = prize.toLocaleString(); return; }
+    const t0 = performance.now(); let raf;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 1800);
+      el.textContent = Math.round(prize * (1 - Math.pow(1 - k, 3))).toLocaleString();
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
+
+  if (!open) return null;
+  const openBox = () => {
+    if (phase !== 'ready' || busyRef.current) return;   // 連按兩下只算一下
+    busyRef.current = true;
+    setErr(''); setPhase('shake');
+    const pause = new Promise(r => setTimeout(r, 1300));
+    const save = preview ? Promise.resolve() : X.claim(window.firebase.firestore(), user.uid);
+    Promise.all([save, pause]).then(() => setPhase('reveal'))
+      .catch(() => { busyRef.current = false; setPhase('ready'); setErr('網路不太穩，禮盒沒打開，再點一次試試看'); });
+  };
+  const later = () => { setMini(true); setPhase('ready'); try { sessionStorage.setItem('alan-santa-mini', '1'); } catch (e) {} };
+  const reopen = () => { setMini(false); try { sessionStorage.removeItem('alan-santa-mini'); } catch (e) {} };
+
+  if (mini) return <button className="xg-fab" onClick={reopen} aria-label="聖誕老人的禮盒還沒打開，點我打開"><b aria-hidden="true">🎁</b><span>聖誕禮盒</span></button>;
+  return (
+    <div className={'xg-back ' + XG_PHASE[phase]} role="dialog" aria-modal="true" aria-label="聖誕老人的禮盒">
+      <div className="xg-snow" aria-hidden="true">{snow.map((f, i) => <i key={i} style={{ left: f.l + '%', width: f.s + 'px', height: f.s + 'px', animationDelay: f.d + 's', animationDuration: f.t + 's' }}/>)}</div>
+      {phase === 'reveal' && <div className="xg-rain" aria-hidden="true">
+        {rain.map((c, i) => <i key={i} style={{ left: c.l + '%', animationDelay: c.d + 's', animationDuration: c.t + 's' }}>{c.e}</i>)}
+      </div>}
+      <div className="xg-stage">
+        <div className="xg-rider"><SantaRider/></div>
+        {phase !== 'reveal' && <button className="xg-box" onClick={openBox} disabled={phase !== 'ready'} aria-label="打開禮盒"><span className="xg-glow" aria-hidden="true"/><SantaBox/></button>}
+        {(phase === 'ready' || phase === 'shake') && (
+          <div className="xg-say">
+            <h2>Merry Christmas!</h2>
+            <p>聖誕老人送你一個禮盒，點一下打開它</p>
+            {err && <p className="xg-err" role="alert">{err}</p>}
+            {phase === 'ready' && <button className="xg-later" onClick={later}>等一下再開</button>}
+          </div>
+        )}
+        {phase === 'reveal' && (
+          <div className="xg-win">
+            <p className="xg-got">你得到了</p>
+            <div className="xg-num"><span ref={numRef}>0</span><em>⭐</em></div>
+            <p className="xg-line">{prize >= 1000 ? '哇！超級大獎！' : prize >= 600 ? '好棒！手氣很好喔！' : '星星已經放進你的口袋了！'}</p>
+            {preview && <p className="xg-err">（老師試看：不會存、也不會給星星）</p>}
+            <button className="xg-ok" onClick={() => setClosed(true)}>收下 🎁</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
 /* ───────── v618 🗺️ 期中考總複習地圖（學生端）─────────
    資料與進度邏輯在 data.js（reviewProgress）；這裡只負責畫：
    · ReviewPathCard：大廳裡一張入口卡（進度條＋下一關是什麼）
@@ -2368,4 +2559,4 @@ function ReviewPathMap({ rp, isTeacher, just, onClose, onOpenItem, onEdit }) {
     </div>, document.body);
 }
 
-Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });
+Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, SantaGift, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });

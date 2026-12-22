@@ -6337,6 +6337,10 @@ function App() {
     user: user,
     treat: myTreat,
     isTeacher: isTeacher
+  }), user && window.SantaGift && /*#__PURE__*/React.createElement(window.SantaGift, {
+    user: user,
+    treat: myTreat,
+    isTeacher: isTeacher
   }), starsOpen && user && /*#__PURE__*/React.createElement(window.StarsPanel, {
     user: user,
     onClose: () => setStarsOpen(false),
