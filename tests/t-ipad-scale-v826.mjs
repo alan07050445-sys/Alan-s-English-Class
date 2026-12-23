@@ -15,4 +15,10 @@ const sh = rd('components-shell.jsx', 'utf8'), i = sh.indexOf('<div className={`
 ok('導覽亮框掛在 body', sh.slice(i - 60, i).includes('createPortal('));
 const x = rd('styles-holiday-xmas.css', 'utf8');
 ok('聖誕：我的成績數字是深字', /\.gf \.gi-big \{ color: #2B241B/.test(x));
+/* v830：聖誕的紙調暗，字一定要還看得清楚 */
+const lum = (h) => { const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(parseInt(h.slice(1, 3), 16)) + .7152 * f(parseInt(h.slice(3, 5), 16)) + .0722 * f(parseInt(h.slice(5, 7), 16)); };
+const cr = (a, b) => { const p = lum(a), q = lum(b); return (Math.max(p, q) + .05) / (Math.min(p, q) + .05); };
+const paper = (x.match(/html\.fest-xmas \.gf \{[^}]*--gf-sub: (#\w{6});[^}]*background: (#\w{6})/) || []);
+ok('v830 聖誕的紙比原本暗（不刺眼）', lum(paper[2]) < .8 * lum('#fffdf8'));
+ok('v830 灰字、紅字、深字在新的紙上都夠清楚', [paper[1], '#2b241b', '#7d2a1c', '#8A2A20'].every(c => cr(c, paper[2]) >= 5));
 process.exit(bad ? 1 : 0);

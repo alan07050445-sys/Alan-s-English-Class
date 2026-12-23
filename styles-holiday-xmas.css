@@ -1815,3 +1815,30 @@ html.fest-xmas .growth-sheet .growth-stat-num { color: #F2F6FF; }
 html.fest-xmas .growth-sheet .growth-stat:first-child .growth-stat-num { color: #FFD27A; }
 html.fest-xmas .growth-sheet .growth-stat-delta.up { color: #86E3AC; }
 html.fest-xmas .growth-sheet .growth-done { background: #C8322B; color: #fff; }
+
+/* ══ v830（Alan：「聖誕背景比較深，中間的米色反差太大會刺眼」）══
+   深藍夜空上的白紙 → 燈光下的暖米色；紙變深，灰字也要跟著加深才讀得清楚。只有聖誕主題。 */
+html.fest-xmas .gf { --gf-line: #D3C6AC; --gf-sub: #564B3B; background: #EAE0CE; box-shadow: 0 18px 60px -20px rgba(4,10,30,.6); }
+html.fest-xmas .gf .tp-tile, html.fest-xmas .gf .tt-past-row, html.fest-xmas .gf .tt-past-grp.fold > .tt-past-grpname,
+html.fest-xmas .gf .growth-inline, html.fest-xmas .gf .wk-summary, html.fest-xmas .gf-row:hover,
+html.fest-xmas .uz-head, html.fest-xmas .uz-step, html.fest-xmas .uz-pick > li, html.fest-xmas .uz-res, html.fest-xmas .uz-back { background: #F2EADA; border-color: #D3C6AC; }
+html.fest-xmas .uz-step.done { background: #E5EBD8; border-color: #BFD0B2; }
+html.fest-xmas .uz-step.lock { background: #E6DCC8; }
+html.fest-xmas .uz-words li, html.fest-xmas .uz-n { background: #E2D6BE; }
+html.fest-xmas .uz-step.cur .uz-n { background: #5a2418; } html.fest-xmas .uz-step.done .uz-n { background: #4A7A3C; }
+html.fest-xmas .uz-step.cur { border-color: #8B3120; }
+html.fest-xmas .uz-words b, html.fest-xmas .uz-t em, html.fest-xmas .uz-step:not(.cur):not(.done) .uz-go, html.fest-xmas .uz-step.lock b,
+html.fest-xmas .gf .tt-past-meta, html.fest-xmas .gf .tt-past-chev, html.fest-xmas .gf .tt-past.closed .tt-past-headtext span,
+html.fest-xmas .gf .wk-tile em, html.fest-xmas .gf .wk-tile i, html.fest-xmas .gf .gi-big em, html.fest-xmas .gf .gi-kicker, html.fest-xmas .gf .gi-more { color: #564B3B; }
+html.fest-xmas .uz-cat { color: #7E4F35; }
+html.fest-xmas .gf-no { color: #756243; }
+html.fest-xmas .gf .wk-tile b.accent { color: #8A4F10; }
+/* 「沒補做」清單點開之後：原本是深底的淡字，印在米色紙上整片看不到 */
+html.fest-xmas .gf .tt-past .tt-past-headtext > b { color: #8A2A20; }
+html.fest-xmas .gf .tt-past .tt-past-headtext > span, html.fest-xmas .gf .tt-past .tt-past-wkhead span, html.fest-xmas .gf .tt-past .tt-past-grpname em,
+html.fest-xmas .gf .tt-past .tt-past-meta, html.fest-xmas .gf .tt-past .tt-past-chev, html.fest-xmas .gf .tt-past .tt-past-grpchev,
+html.fest-xmas .gf .tp .tp-foot em, html.fest-xmas .gf .tp .tp-tile-t em { color: #564B3B; }
+html.fest-xmas .gf .tt-past .tt-past-wkhead b, html.fest-xmas .gf .tt-past .tt-past-grpname, html.fest-xmas .gf .tt-past .tt-past-grpname .tt-past-grptxt, html.fest-xmas .gf .tt-past .tt-past-name > b { color: #2B241B; }
+html.fest-xmas .gf .tt-past .tt-past-go { color: #7D2A1C; }
+html.fest-xmas .gf .gi-delta.up { color: #2F6B45; }
+html.fest-xmas .uz-step:not(.cur):not(.done) .uz-n { color: #5F4329; }
