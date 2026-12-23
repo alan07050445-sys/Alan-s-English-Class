@@ -5,6 +5,8 @@
  *   · 只有活動期間的領取時間才算數；每個人只有一次。
  *   · 存在 progress/{uid}.treat.xmas2026，跟南瓜同一個欄位，所以讀取和老師後台都不用另外接。
  * 這裡把 window.computeTreatStars 包一層（南瓜＋禮盒），右上角星星、星星面板、老師後台三處會一起算進來。
+ * v823：window.computeAutoStars 也包一層＝12/25 當天練習雙倍。
+ * ⚠ 這個檔案聖誕節過後也不能拿掉，不然學生拿到的星星會變少。
  * 必須排在 data 之後載入。畫面在 components-shell.jsx 的 SantaGift。
  */
 (function (root, factory) {
@@ -15,6 +17,8 @@
   const KEY = 'xmas2026';
   const OPEN = Date.parse('2026-12-25T00:00:00+08:00');
   const END  = Date.parse('2026-12-28T00:00:00+08:00');   // 12/27（日）整天都還能領，週末才上線的孩子也拿得到
+  /* v823（Alan：「當天練習 points double」）：12/25 當天第一次完成的練習，星星 ×2 */
+  const DBL_FROM = OPEN, DBL_TO = Date.parse('2026-12-26T00:00:00+08:00');
   /* [點數, 權重]（合計 100）→ 平均約 479 */
   const TABLE = [[300, 26], [350, 16], [400, 14], [450, 10], [500, 10], [600, 8], [700, 5], [800, 4], [900, 2.5], [1000, 2], [1200, 1.2], [1500, .8], [2000, .5]];
 
@@ -55,7 +59,26 @@
     return Promise.race([work, slow]);
   }
 
+  const doubleAt = (t) => typeof t === 'number' && t >= DBL_FROM && t < DBL_TO;
+  const doubleOn = () => doubleAt(Date.now());
+  /* 雙倍：把「12/25 第一次完成」的那些練習挑出來再算一次，加上去。
+     看的是第一次完成的時間（earnedAtOf，跟萬聖節雙倍同一個規則）→ 之後重做不會讓星星變少，以前做過的重做也不會變雙倍。 */
+  function doubled(base, earnedAt) {
+    const f = function (weeks, order, items, opts) {
+      const a = base(weeks, order, items, opts), sub = {};
+      let n = 0;
+      Object.keys(items || {}).forEach(k => { if (doubleAt(earnedAt(items[k]))) { sub[k] = items[k]; n++; } });
+      if (!n) return a;
+      const b = base(weeks, order, sub, opts);
+      if (!b.total) return a;
+      return { ...a, total: a.total + b.total, entries: [...a.entries, ...b.entries.map(x => ({ ...x, id: x.id + '-xmas2', note: '🎅 聖誕節雙倍 · ' + (x.note || '') }))] };
+    };
+    f._xmas = true;
+    return f;
+  }
+
   function install(w) {
+    if (w.computeAutoStars && w.earnedAtOf && !w.computeAutoStars._xmas) w.computeAutoStars = doubled(w.computeAutoStars, w.earnedAtOf);
     const base = w.computeTreatStars;
     if (base && base._xmas) return;
     const both = (treat, uid) => {
@@ -65,5 +88,5 @@
     both._xmas = true;
     w.computeTreatStars = both;
   }
-  return { KEY, OPEN, END, TABLE, prize, pick, isOpen, claimedAt, stars, claim, install };
+  return { KEY, OPEN, END, TABLE, prize, pick, isOpen, doubleAt, doubleOn, doubled, claimedAt, stars, claim, install };
 });

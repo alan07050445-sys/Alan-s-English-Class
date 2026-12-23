@@ -903,6 +903,7 @@ function App() {
   // v325: Alan 要「每次重新載入都回封面頁」（比較直覺）——viewLanding 一律以 true 起始，
   //       不再從 sessionStorage 還原上次停在哪頁（推翻 v301 的「停在原本那頁」）。
   var [viewLanding, setViewLanding] = useAppState(true);
+  var [santaCue, setSantaCue] = useAppState(false); // v823：封面按「進入課程」→ 聖誕老人先送禮盒
   var [farewell, setFarewell] = useAppState(false); // v301: 登出「期待下次見面」過場（別太突兀）
   var [myProgressItems, setMyProgressItems] = useAppState({}); // raw Firestore items (incl. wrongQuestions)
   // v362: 每日簽到
@@ -5112,7 +5113,11 @@ function App() {
   if (authReady) {
     if (viewLanding) {
       // "回首頁" from inside the app — show the landing again, with a way back.
-      appContent = /*#__PURE__*/React.createElement(window.LoginScreen, {
+      var goCourse = () => runWave(() => {
+        setSantaCue(false);
+        setViewLanding(false);
+      });
+      appContent = /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(window.LoginScreen, {
         onLogin: () => {
           loginFromLandingRef.current = true;
           window.signInWithGoogle();
@@ -5128,13 +5133,21 @@ function App() {
           } catch (e) {}
           setViewLanding(false);
         },
-        onBack: grade || skippedLogin || user ? () => runWave(() => setViewLanding(false)) : null,
+        onBack: grade || skippedLogin || user ? () => {
+          if (window.santaReady && window.santaReady(user, myTreat, isTeacher)) setSantaCue(true);else goCourse();
+        } : null,
         loggedIn: !!user,
         userName: user ? _englishName(user.displayName) || user.displayName || null : null,
         onLogout: user ? () => {
           if (confirm('要登出嗎？')) signOutWithFarewell(() => setViewLanding(false));
         } : null
-      });
+      }), santaCue && user && window.SantaGift && /*#__PURE__*/React.createElement(window.SantaGift, {
+        cue: true,
+        user: user,
+        treat: myTreat,
+        isTeacher: isTeacher,
+        onDone: goCourse
+      }));
     } else if (accessLocked && !isTeacher) {
       appContent = /*#__PURE__*/React.createElement(window.LockScreen, {
         user: user,

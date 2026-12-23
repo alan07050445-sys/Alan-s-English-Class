@@ -3683,30 +3683,61 @@ function SantaBox() {
     fill: "#FFE08A"
   })));
 }
+/* 還有禮盒要送嗎？封面的「進入課程」按下去之前問這個（app.jsx） */
+var santaPreview = isTeacher => !!isTeacher && /[?&]santa=1\b/.test(window.location.search);
+var santaLater = () => {
+  if (window.__santaMini) return true;
+  try {
+    return sessionStorage.getItem('alan-santa-mini') === '1';
+  } catch (e) {
+    return false;
+  }
+};
+function santaReady(user, treat, isTeacher) {
+  var X = window.XmasGift;
+  if (!X || !user || window.__santaDone || santaLater()) return false;
+  return santaPreview(isTeacher) || X.isOpen() && treat !== undefined && !X.claimedAt(treat);
+}
+/* 聖誕老人開口說話：用裝置內建的中文語音；沒有中文語音就只看對話框 */
+function santaSpeak(text) {
+  try {
+    var S = window.speechSynthesis;
+    if (!S || !window.SpeechSynthesisUtterance) return;
+    var vs = S.getVoices() || [],
+      v = vs.find(x => /zh[-_]TW/i.test(x.lang)) || vs.find(x => /^zh/i.test(x.lang));
+    if (vs.length && !v) return;
+    var u = new window.SpeechSynthesisUtterance(text);
+    u.lang = 'zh-TW';
+    if (v) u.voice = v;
+    u.pitch = 0.6;
+    u.rate = 1;
+    S.cancel();
+    S.speak(u);
+  } catch (e) {}
+}
 var XG_PHASE = {
+  talk: 'xg-talk',
   fly: 'xg-fly',
   ready: 'xg-ready',
   shake: 'xg-shake',
   reveal: 'xg-reveal'
 };
+/* cue＝從封面按「進入課程」叫出來的（收下之後呼叫 onDone 進教室）；沒有 cue＝已經在教室裡，自己出現 */
 function SantaGift({
   user,
   treat,
-  isTeacher
+  isTeacher,
+  cue,
+  onDone
 }) {
   var X = window.XmasGift;
-  var preview = !!isTeacher && /[?&]santa=1\b/.test(window.location.search);
+  var preview = santaPreview(isTeacher);
   var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var [, setTick] = React.useState(0);
-  var [phase, setPhase] = React.useState(calm ? 'ready' : 'fly'); // fly → ready → shake → reveal
+  var [phase, setPhase] = React.useState('talk'); // talk（右上角說話）→ fly → ready → shake → reveal
   var [closed, setClosed] = React.useState(false);
-  var [mini, setMini] = React.useState(() => {
-    try {
-      return sessionStorage.getItem('alan-santa-mini') === '1';
-    } catch (e) {
-      return false;
-    }
-  });
+  var [mini, setMini] = React.useState(santaLater);
+  var backRef = React.useRef(null);
   var [err, setErr] = React.useState('');
   var busyRef = React.useRef(false);
   var [demo] = React.useState(() => X ? X.pick(Math.random()) : 0);
@@ -3729,7 +3760,7 @@ function SantaGift({
   })), []);
   var prize = !X ? 0 : preview ? demo : X.prize(user && user.uid);
   var claimed = !!(X && X.claimedAt(treat));
-  var open = !!(X && user && !closed && (preview || X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal')));
+  var open = !!(X && user && !closed && !window.__santaDone && (preview || X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal')));
   var showing = open && !mini;
 
   /* 倒數歸零的那一秒要自己出現：只在活動結束前、還沒領的時候才走秒 */
@@ -3739,9 +3770,32 @@ function SantaGift({
     var id = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(id);
   }, [wait]);
+  /* 說完就飛下來：從右上角那一隻的位置接著飛，所以先量兩邊的位置 */
+  var takeOff = () => {
+    if (phase !== 'talk') return;
+    var b = backRef.current,
+      from = b && b.querySelector('.xg-peek-s'),
+      to = b && b.querySelector('.xg-rider');
+    if (from && to) {
+      var p = from.getBoundingClientRect(),
+        r = to.getBoundingClientRect();
+      b.style.setProperty('--fx', p.left + p.width / 2 - r.left - r.width / 2 + 'px');
+      b.style.setProperty('--fy', p.top + p.height / 2 - r.top - r.height / 2 + 'px');
+      b.style.setProperty('--fs', String(p.width / (r.width || 1)));
+    }
+    setPhase(calm ? 'ready' : 'fly');
+  };
+  var takeOffRef = React.useRef(takeOff);
+  takeOffRef.current = takeOff;
+  React.useEffect(() => {
+    if (!showing || phase !== 'talk') return;
+    santaSpeak('呵呵呵！不要急著做練習，我有禮物要給你！');
+    var id = setTimeout(() => takeOffRef.current(), 4600);
+    return () => clearTimeout(id);
+  }, [showing, phase]);
   React.useEffect(() => {
     if (!showing || phase !== 'fly') return;
-    var id = setTimeout(() => setPhase('ready'), 4600);
+    var id = setTimeout(() => setPhase('ready'), 4200);
     return () => clearTimeout(id);
   }, [showing, phase]);
   React.useEffect(() => {
@@ -3780,17 +3834,29 @@ function SantaGift({
   var later = () => {
     setMini(true);
     setPhase('ready');
-    try {
-      sessionStorage.setItem('alan-santa-mini', '1');
-    } catch (e) {}
+    window.__santaMini = true;
+    if (!preview) {
+      try {
+        sessionStorage.setItem('alan-santa-mini', '1');
+      } catch (e) {}
+    }
+    if (onDone) onDone();
   };
+  var finish = () => {
+    window.__santaDone = true;
+    setClosed(true);
+    if (onDone) onDone();
+  };
+  var x2 = X.doubleOn() || preview;
   var reopen = () => {
     setMini(false);
+    setPhase('ready');
+    window.__santaMini = false;
     try {
       sessionStorage.removeItem('alan-santa-mini');
     } catch (e) {}
   };
-  if (mini) return /*#__PURE__*/React.createElement("button", {
+  if (mini) return cue ? null : /*#__PURE__*/React.createElement("button", {
     className: "xg-fab",
     onClick: reopen,
     "aria-label": "\u8056\u8A95\u8001\u4EBA\u7684\u79AE\u76D2\u9084\u6C92\u6253\u958B\uFF0C\u9EDE\u6211\u6253\u958B"
@@ -3801,7 +3867,9 @@ function SantaGift({
     className: 'xg-back ' + XG_PHASE[phase],
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": "\u8056\u8A95\u8001\u4EBA\u7684\u79AE\u76D2"
+    "aria-label": "\u8056\u8A95\u8001\u4EBA\u7684\u79AE\u76D2",
+    ref: backRef,
+    onClick: phase === 'talk' ? takeOff : undefined
   }, /*#__PURE__*/React.createElement("div", {
     className: "xg-snow",
     "aria-hidden": "true"
@@ -3824,7 +3892,14 @@ function SantaGift({
       animationDelay: c.d + 's',
       animationDuration: c.t + 's'
     }
-  }, c.e))), /*#__PURE__*/React.createElement("div", {
+  }, c.e))), phase === 'talk' && /*#__PURE__*/React.createElement("div", {
+    className: "xg-peek"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "xg-peek-s"
+  }, /*#__PURE__*/React.createElement(SantaRider, null)), /*#__PURE__*/React.createElement("p", {
+    className: "xg-bubble",
+    role: "status"
+  }, /*#__PURE__*/React.createElement("small", null, "Ho ho ho!"), "\u4E0D\u8981\u6025\u8457\u505A\u7DF4\u7FD2\uFF0C", /*#__PURE__*/React.createElement("br", null), "\u6211\u6709\u79AE\u7269\u8981\u7D66\u4F60\uFF01")), /*#__PURE__*/React.createElement("div", {
     className: "xg-stage"
   }, /*#__PURE__*/React.createElement("div", {
     className: "xg-rider"
@@ -3836,14 +3911,15 @@ function SantaGift({
   }, /*#__PURE__*/React.createElement("span", {
     className: "xg-glow",
     "aria-hidden": "true"
-  }), /*#__PURE__*/React.createElement(SantaBox, null)), (phase === 'ready' || phase === 'shake') && /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement(SantaBox, null)), phase !== 'reveal' && /*#__PURE__*/React.createElement("div", {
     className: "xg-say"
   }, /*#__PURE__*/React.createElement("h2", null, "Merry Christmas!"), /*#__PURE__*/React.createElement("p", null, "\u8056\u8A95\u8001\u4EBA\u9001\u4F60\u4E00\u500B\u79AE\u76D2\uFF0C\u9EDE\u4E00\u4E0B\u6253\u958B\u5B83"), err && /*#__PURE__*/React.createElement("p", {
     className: "xg-err",
     role: "alert"
-  }, err), phase === 'ready' && /*#__PURE__*/React.createElement("button", {
+  }, err), /*#__PURE__*/React.createElement("button", {
     className: "xg-later",
-    onClick: later
+    onClick: later,
+    disabled: phase !== 'ready'
   }, "\u7B49\u4E00\u4E0B\u518D\u958B")), phase === 'reveal' && /*#__PURE__*/React.createElement("div", {
     className: "xg-win"
   }, /*#__PURE__*/React.createElement("p", {
@@ -3854,12 +3930,14 @@ function SantaGift({
     ref: numRef
   }, "0"), /*#__PURE__*/React.createElement("em", null, "\u2B50")), /*#__PURE__*/React.createElement("p", {
     className: "xg-line"
-  }, prize >= 1000 ? '哇！超級大獎！' : prize >= 600 ? '好棒！手氣很好喔！' : '星星已經放進你的口袋了！'), preview && /*#__PURE__*/React.createElement("p", {
+  }, prize >= 1000 ? '哇！超級大獎！' : prize >= 600 ? '好棒！手氣很好喔！' : '星星已經放進你的口袋了！'), x2 && /*#__PURE__*/React.createElement("p", {
+    className: "xg-x2"
+  }, "\u4ECA\u5929\u505A\u7DF4\u7FD2\uFF0C\u661F\u661F ", /*#__PURE__*/React.createElement("b", null, "\xD72")), preview && /*#__PURE__*/React.createElement("p", {
     className: "xg-err"
   }, "\uFF08\u8001\u5E2B\u8A66\u770B\uFF1A\u4E0D\u6703\u5B58\u3001\u4E5F\u4E0D\u6703\u7D66\u661F\u661F\uFF09"), /*#__PURE__*/React.createElement("button", {
     className: "xg-ok",
-    onClick: () => setClosed(true)
-  }, "\u6536\u4E0B \uD83C\uDF81"))));
+    onClick: finish
+  }, cue ? '收下，開始練習 →' : '收下 🎁'))));
 }
 
 /* ───────── v618 🗺️ 期中考總複習地圖（學生端）─────────
@@ -4057,6 +4135,7 @@ Object.assign(window, {
   Footer,
   TrickOrTreat,
   SantaGift,
+  santaReady,
   findUnitsIn,
   FullscreenBtn,
   FocusBtn,

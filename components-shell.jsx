@@ -2339,15 +2339,37 @@ function SantaBox() {
     </svg>
   );
 }
-const XG_PHASE = { fly: 'xg-fly', ready: 'xg-ready', shake: 'xg-shake', reveal: 'xg-reveal' };
-function SantaGift({ user, treat, isTeacher }) {
+/* 還有禮盒要送嗎？封面的「進入課程」按下去之前問這個（app.jsx） */
+const santaPreview = (isTeacher) => !!isTeacher && /[?&]santa=1\b/.test(window.location.search);
+const santaLater = () => { if (window.__santaMini) return true; try { return sessionStorage.getItem('alan-santa-mini') === '1'; } catch (e) { return false; } };
+function santaReady(user, treat, isTeacher) {
   const X = window.XmasGift;
-  const preview = !!isTeacher && /[?&]santa=1\b/.test(window.location.search);
+  if (!X || !user || window.__santaDone || santaLater()) return false;
+  return santaPreview(isTeacher) || (X.isOpen() && treat !== undefined && !X.claimedAt(treat));
+}
+/* 聖誕老人開口說話：用裝置內建的中文語音；沒有中文語音就只看對話框 */
+function santaSpeak(text) {
+  try {
+    const S = window.speechSynthesis;
+    if (!S || !window.SpeechSynthesisUtterance) return;
+    const vs = S.getVoices() || [], v = vs.find(x => /zh[-_]TW/i.test(x.lang)) || vs.find(x => /^zh/i.test(x.lang));
+    if (vs.length && !v) return;
+    const u = new window.SpeechSynthesisUtterance(text);
+    u.lang = 'zh-TW'; if (v) u.voice = v; u.pitch = 0.6; u.rate = 1;
+    S.cancel(); S.speak(u);
+  } catch (e) {}
+}
+const XG_PHASE = { talk: 'xg-talk', fly: 'xg-fly', ready: 'xg-ready', shake: 'xg-shake', reveal: 'xg-reveal' };
+/* cue＝從封面按「進入課程」叫出來的（收下之後呼叫 onDone 進教室）；沒有 cue＝已經在教室裡，自己出現 */
+function SantaGift({ user, treat, isTeacher, cue, onDone }) {
+  const X = window.XmasGift;
+  const preview = santaPreview(isTeacher);
   const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [, setTick] = React.useState(0);
-  const [phase, setPhase] = React.useState(calm ? 'ready' : 'fly');   // fly → ready → shake → reveal
+  const [phase, setPhase] = React.useState('talk');   // talk（右上角說話）→ fly → ready → shake → reveal
   const [closed, setClosed] = React.useState(false);
-  const [mini, setMini] = React.useState(() => { try { return sessionStorage.getItem('alan-santa-mini') === '1'; } catch (e) { return false; } });
+  const [mini, setMini] = React.useState(santaLater);
+  const backRef = React.useRef(null);
   const [err, setErr] = React.useState('');
   const busyRef = React.useRef(false);
   const [demo] = React.useState(() => (X ? X.pick(Math.random()) : 0));
@@ -2360,7 +2382,7 @@ function SantaGift({ user, treat, isTeacher }) {
   })), []);
   const prize = !X ? 0 : preview ? demo : X.prize(user && user.uid);
   const claimed = !!(X && X.claimedAt(treat));
-  const open = !!(X && user && !closed && (preview || (X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal'))));
+  const open = !!(X && user && !closed && !window.__santaDone && (preview || (X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal'))));
   const showing = open && !mini;
 
   /* 倒數歸零的那一秒要自己出現：只在活動結束前、還沒領的時候才走秒 */
@@ -2370,9 +2392,28 @@ function SantaGift({ user, treat, isTeacher }) {
     const id = setInterval(() => setTick(t => t + 1), 1000);
     return () => clearInterval(id);
   }, [wait]);
+  /* 說完就飛下來：從右上角那一隻的位置接著飛，所以先量兩邊的位置 */
+  const takeOff = () => {
+    if (phase !== 'talk') return;
+    const b = backRef.current, from = b && b.querySelector('.xg-peek-s'), to = b && b.querySelector('.xg-rider');
+    if (from && to) {
+      const p = from.getBoundingClientRect(), r = to.getBoundingClientRect();
+      b.style.setProperty('--fx', (p.left + p.width / 2 - r.left - r.width / 2) + 'px');
+      b.style.setProperty('--fy', (p.top + p.height / 2 - r.top - r.height / 2) + 'px');
+      b.style.setProperty('--fs', String(p.width / (r.width || 1)));
+    }
+    setPhase(calm ? 'ready' : 'fly');
+  };
+  const takeOffRef = React.useRef(takeOff); takeOffRef.current = takeOff;
+  React.useEffect(() => {
+    if (!showing || phase !== 'talk') return;
+    santaSpeak('呵呵呵！不要急著做練習，我有禮物要給你！');
+    const id = setTimeout(() => takeOffRef.current(), 4600);
+    return () => clearTimeout(id);
+  }, [showing, phase]);
   React.useEffect(() => {
     if (!showing || phase !== 'fly') return;
-    const id = setTimeout(() => setPhase('ready'), 4600);
+    const id = setTimeout(() => setPhase('ready'), 4200);
     return () => clearTimeout(id);
   }, [showing, phase]);
   React.useEffect(() => {
@@ -2401,25 +2442,33 @@ function SantaGift({ user, treat, isTeacher }) {
     Promise.all([save, pause]).then(() => setPhase('reveal'))
       .catch(() => { busyRef.current = false; setPhase('ready'); setErr('網路不太穩，禮盒沒打開，再點一次試試看'); });
   };
-  const later = () => { setMini(true); setPhase('ready'); try { sessionStorage.setItem('alan-santa-mini', '1'); } catch (e) {} };
-  const reopen = () => { setMini(false); try { sessionStorage.removeItem('alan-santa-mini'); } catch (e) {} };
+  const later = () => { setMini(true); setPhase('ready'); window.__santaMini = true; if (!preview) { try { sessionStorage.setItem('alan-santa-mini', '1'); } catch (e) {} } if (onDone) onDone(); };
+  const finish = () => { window.__santaDone = true; setClosed(true); if (onDone) onDone(); };
+  const x2 = X.doubleOn() || preview;
+  const reopen = () => { setMini(false); setPhase('ready'); window.__santaMini = false; try { sessionStorage.removeItem('alan-santa-mini'); } catch (e) {} };
 
-  if (mini) return <button className="xg-fab" onClick={reopen} aria-label="聖誕老人的禮盒還沒打開，點我打開"><b aria-hidden="true">🎁</b><span>聖誕禮盒</span></button>;
+  if (mini) return cue ? null : <button className="xg-fab" onClick={reopen} aria-label="聖誕老人的禮盒還沒打開，點我打開"><b aria-hidden="true">🎁</b><span>聖誕禮盒</span></button>;
   return (
-    <div className={'xg-back ' + XG_PHASE[phase]} role="dialog" aria-modal="true" aria-label="聖誕老人的禮盒">
+    <div className={'xg-back ' + XG_PHASE[phase]} role="dialog" aria-modal="true" aria-label="聖誕老人的禮盒" ref={backRef} onClick={phase === 'talk' ? takeOff : undefined}>
       <div className="xg-snow" aria-hidden="true">{snow.map((f, i) => <i key={i} style={{ left: f.l + '%', width: f.s + 'px', height: f.s + 'px', animationDelay: f.d + 's', animationDuration: f.t + 's' }}/>)}</div>
       {phase === 'reveal' && <div className="xg-rain" aria-hidden="true">
         {rain.map((c, i) => <i key={i} style={{ left: c.l + '%', animationDelay: c.d + 's', animationDuration: c.t + 's' }}>{c.e}</i>)}
       </div>}
+      {phase === 'talk' && (
+        <div className="xg-peek">
+          <div className="xg-peek-s"><SantaRider/></div>
+          <p className="xg-bubble" role="status"><small>Ho ho ho!</small>不要急著做練習，<br/>我有禮物要給你！</p>
+        </div>
+      )}
       <div className="xg-stage">
         <div className="xg-rider"><SantaRider/></div>
         {phase !== 'reveal' && <button className="xg-box" onClick={openBox} disabled={phase !== 'ready'} aria-label="打開禮盒"><span className="xg-glow" aria-hidden="true"/><SantaBox/></button>}
-        {(phase === 'ready' || phase === 'shake') && (
+        {phase !== 'reveal' && (
           <div className="xg-say">
             <h2>Merry Christmas!</h2>
             <p>聖誕老人送你一個禮盒，點一下打開它</p>
             {err && <p className="xg-err" role="alert">{err}</p>}
-            {phase === 'ready' && <button className="xg-later" onClick={later}>等一下再開</button>}
+            <button className="xg-later" onClick={later} disabled={phase !== 'ready'}>等一下再開</button>
           </div>
         )}
         {phase === 'reveal' && (
@@ -2427,8 +2476,9 @@ function SantaGift({ user, treat, isTeacher }) {
             <p className="xg-got">你得到了</p>
             <div className="xg-num"><span ref={numRef}>0</span><em>⭐</em></div>
             <p className="xg-line">{prize >= 1000 ? '哇！超級大獎！' : prize >= 600 ? '好棒！手氣很好喔！' : '星星已經放進你的口袋了！'}</p>
+            {x2 && <p className="xg-x2">今天做練習，星星 <b>×2</b></p>}
             {preview && <p className="xg-err">（老師試看：不會存、也不會給星星）</p>}
-            <button className="xg-ok" onClick={() => setClosed(true)}>收下 🎁</button>
+            <button className="xg-ok" onClick={finish}>{cue ? '收下，開始練習 →' : '收下 🎁'}</button>
           </div>
         )}
       </div>
@@ -2559,4 +2609,4 @@ function ReviewPathMap({ rp, isTeacher, just, onClose, onOpenItem, onEdit }) {
     </div>, document.body);
 }
 
-Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, SantaGift, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });
+Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, SantaGift, santaReady, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });

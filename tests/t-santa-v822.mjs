@@ -32,5 +32,18 @@ ok('雲端沒回來（undefined）不跳', /treat !== undefined/.test(sh));
 ok('老師試看不寫雲端、學生用不到', /!!isTeacher && \/\[\?&\]santa=1/.test(sh) && /preview \? Promise\.resolve\(\) : X\.claim/.test(sh));
 ok('載入順序：在 data-core 之後、畫面之前', html.indexOf('data-core.js') < html.indexOf('xmas-gift.js') && html.indexOf('xmas-gift.js') < html.indexOf('dist/components-shell.js'));
 ok('離線快取和 app 都有接上', /xmas-gift\.js/.test(R('sw.js')) && /window\.SantaGift/.test(R('app.jsx')));
+/* v823：說話、封面按鈕觸發、當天雙倍 */
+const app = R('app.jsx');
+ok('封面「進入課程」一按就觸發，收下後才進教室', /santaReady\(user, myTreat, isTeacher\)\) setSantaCue\(true\); else goCourse\(\)/.test(app) && /<window\.SantaGift cue [^>]*onDone=\{goCourse\}/.test(app));
+ok('右上角先說話再飛', /不要急著做練習/.test(sh) && /useState\('talk'\)/.test(sh));
+const D = { earnedAtOf: (p) => p.first || p.done || 0,
+  computeAutoStars: (w0, o0, items) => { const en = Object.keys(items || {}).filter(k => items[k].done).map(k => ({ id: k, amount: 10, note: k })); return { total: en.length * 10, entries: en }; } };
+X.install(D); X.install(D);
+const st = (items) => D.computeAutoStars({}, [], items).total;
+ok('12/25 當天 ×2（00:00 到 23:59）', st({ a: { done: T('2026-12-25T00:00:01') } }) === 20 && st({ a: { done: T('2026-12-25T23:59:00') } }) === 20);
+ok('12/24、12/26 不加倍', st({ a: { done: T('2026-12-24T23:59:00') } }) === 10 && st({ a: { done: T('2026-12-26T00:00:01') } }) === 10);
+ok('當天做的、之後重做：雙倍還在；以前做過、當天重做：不會變雙倍', st({ a: { done: T('2026-12-30T12:00:00'), first: at } }) === 20 && st({ a: { done: at, first: T('2026-12-01T12:00:00') } }) === 10);
+ok('只有當天那一個加倍；沒完成的沒有', st({ a: { done: at }, b: { done: T('2026-12-20T12:00:00') }, c: { done: null, first: 0 } }) === 30);
+ok('明細看得出哪幾顆是雙倍來的', D.computeAutoStars({}, [], { a: { done: at } }).entries.some(x => /聖誕節雙倍/.test(x.note)));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

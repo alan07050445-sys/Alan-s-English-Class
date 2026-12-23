@@ -3415,6 +3415,7 @@ function QuizResultScreen({ weakZh, finalScore, total, finalPct, title, wrongLis
           : `再 ${Math.max(1, 80 - finalPct)} 分就達成任務 ⭐`}
       </div>
 
+      {window.XmasGift && window.XmasGift.doubleOn() && <div className="xg-chip" role="note">🎅 聖誕節限定 · 今天的星星 <b>×2</b></div>}
       {window.hwDoubleOn && window.hwDoubleOn() && (
         <div className="hw-x2-chip" role="note">🎃 萬聖節限時 · 這次的星星 <b>×2</b></div>
       )}
