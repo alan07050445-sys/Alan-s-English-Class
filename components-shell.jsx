@@ -1374,7 +1374,8 @@ function SpotlightTour({ onClose, onEmpty }) {
   if (!stops.length) return null;
   const s = stops[i];
   const h = HDEFS[hi];
-  return (
+  /* v826：掛到 body——大廳在 iPad 會整頁縮成 0.8，留在裡面的話亮框座標會被多縮一次、圈不準 */
+  return ReactDOM.createPortal(
     <div className={`st-root${phase === 'handoff' ? ' st-mode-handoff' : ''}`} role="dialog" aria-modal="true" aria-label="新手導覽">
       <div className="st-overlay" onClick={phase === 'tour' ? next : undefined}/>
       <div className="st-hole" ref={holeRef} aria-hidden="true">
@@ -1402,7 +1403,8 @@ function SpotlightTour({ onClose, onEmpty }) {
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }
 

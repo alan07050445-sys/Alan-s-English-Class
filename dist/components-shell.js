@@ -1929,7 +1929,8 @@ function SpotlightTour({
   if (!stops.length) return null;
   var s = stops[i];
   var h = HDEFS[hi];
-  return /*#__PURE__*/React.createElement("div", {
+  /* v826：掛到 body——大廳在 iPad 會整頁縮成 0.8，留在裡面的話亮框座標會被多縮一次、圈不準 */
+  return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
     className: `st-root${phase === 'handoff' ? ' st-mode-handoff' : ''}`,
     role: "dialog",
     "aria-modal": "true",
@@ -1981,7 +1982,7 @@ function SpotlightTour({
   }, "\u4E0B\u4E00\u6B65 \u2192"), /*#__PURE__*/React.createElement("button", {
     className: "st-later",
     onClick: finish
-  }, "\u5148\u8DF3\u904E\uFF0C\u6211\u81EA\u5DF1\u4F86"))));
+  }, "\u5148\u8DF3\u904E\uFF0C\u6211\u81EA\u5DF1\u4F86")))), document.body);
 }
 
 // v296: 新首頁——單頁品牌封面＋登入（取代舊 8 段長頁）。登入後停在封面顯示「進入課程」。

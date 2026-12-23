@@ -1798,3 +1798,20 @@ html.fest-xmas .fc-test-choice.selected { border-color: #FFD27A; box-shadow: 0 0
 
 /* v792 今天做這個：跟今天的任務同一種卡片樣子 */
 html.fest-xmas .tp { border-color: rgba(28,53,102,.18); box-shadow: 0 16px 36px -30px rgba(18,32,68,.8); }
+
+/* v826：米白底的「我的成績」用的是深底的淡字，數字整個看不到 → 換回深字；深底上的單元路線小標則反過來 */
+html.fest-xmas .gf .wk-sum-title, html.fest-xmas .gf .wk-tile b:not(.accent), html.fest-xmas .gf .gi-big { color: #2B241B; }
+html.fest-xmas .gf .wk-tile b.accent { color: #A8641A; }
+html.fest-xmas .gf .wk-tile em, html.fest-xmas .gf .wk-tile i, html.fest-xmas .gf .gi-big em,
+html.fest-xmas .gf .gi-kicker, html.fest-xmas .gf .gi-more { color: #6B5F4C; }
+html.fest-xmas .gf .tt-past.closed .tt-past-headtext b { color: #8A2A20; }
+html.fest-xmas .gf .tt-past.closed .tt-past-headtext span { color: #6B5F4C; }
+html.fest-xmas .uz-sub { color: #E4ECFB; }
+html.fest-xmas .uz-where b { color: #F2F6FF; }
+html.fest-xmas .uz-where em { color: #C6D2EC; }
+/* 學習成長是深底視窗：深藍數字、白底白字的「完成」都看不到 */
+html.fest-xmas .growth-sheet .growth-kicker, html.fest-xmas .growth-sheet .growth-stat-num em { color: #C6D2EC; }
+html.fest-xmas .growth-sheet .growth-stat-num { color: #F2F6FF; }
+html.fest-xmas .growth-sheet .growth-stat:first-child .growth-stat-num { color: #FFD27A; }
+html.fest-xmas .growth-sheet .growth-stat-delta.up { color: #86E3AC; }
+html.fest-xmas .growth-sheet .growth-done { background: #C8322B; color: #fff; }
