@@ -3683,6 +3683,451 @@ function SantaBox() {
     fill: "#FFE08A"
   })));
 }
+/* v825（Alan：「再多加一些點綴，像是鼠標拖尾」）：雪村＋燈串＋會亮的星星。
+   ⚠ 自己畫，不借用 styles-holiday-xmas.css 的圖——那份 12/26 就不載入了，禮盒開到 12/27。 */
+var XG_BULB = ['#FF6B5E', '#FFD766', '#6FD59A', '#7CC4FF'];
+function SantaPine({
+  x,
+  y,
+  s
+}) {
+  return /*#__PURE__*/React.createElement("g", {
+    transform: `translate(${x} ${y}) scale(${s})`
+  }, /*#__PURE__*/React.createElement("rect", {
+    x: "-7",
+    y: "-14",
+    width: "14",
+    height: "20",
+    fill: "#4A2F22"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M0 -150 L34 -96 H18 L48 -52 H26 L60 -8 H-60 L-26 -52 H-48 L-18 -96 H-34Z",
+    fill: "#1E5A45"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M0 -150 L34 -96 Q18 -106 6 -97 Q-10 -108 -34 -96Z M18 -96 L48 -52 Q28 -64 8 -53 Q-14 -66 -48 -52 L-18 -96 Q0 -84 18 -96Z",
+    fill: "#F4F8FF",
+    opacity: ".92"
+  }), [[-14, -74], [16, -66], [-30, -26], [4, -32], [34, -22]].map((p, i) => /*#__PURE__*/React.createElement("circle", {
+    key: i,
+    className: "xg-lamp",
+    cx: p[0],
+    cy: p[1],
+    r: "5",
+    fill: XG_BULB[i % 4],
+    style: {
+      animationDelay: i * 0.37 + 's'
+    }
+  })), /*#__PURE__*/React.createElement("path", {
+    d: "M0 -172 l6 13 14 2 -10 10 2 14 -12 -7 -12 7 2 -14 -10 -10 14 -2Z",
+    fill: "#FFD766"
+  }));
+}
+function SantaHouse({
+  x,
+  y,
+  s
+}) {
+  return /*#__PURE__*/React.createElement("g", {
+    transform: `translate(${x} ${y}) scale(${s})`
+  }, /*#__PURE__*/React.createElement("rect", {
+    x: "-52",
+    y: "-62",
+    width: "104",
+    height: "66",
+    fill: "#7A3B32"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "26",
+    y: "-112",
+    width: "18",
+    height: "36",
+    fill: "#5C2B25"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "23",
+    y: "-116",
+    width: "24",
+    height: "9",
+    rx: "4",
+    fill: "#F4F8FF"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M-68 -58 L0 -112 L68 -58Z",
+    fill: "#F4F8FF"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M-52 -58 L0 -98 L52 -58Z",
+    fill: "#8E463B"
+  }), /*#__PURE__*/React.createElement("g", {
+    className: "xg-lamp",
+    style: {
+      animationDuration: '4s'
+    }
+  }, /*#__PURE__*/React.createElement("rect", {
+    x: "-40",
+    y: "-46",
+    width: "24",
+    height: "24",
+    rx: "3",
+    fill: "#FFD98A"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "18",
+    y: "-46",
+    width: "24",
+    height: "24",
+    rx: "3",
+    fill: "#FFD98A"
+  })), /*#__PURE__*/React.createElement("path", {
+    d: "M-28 -46 V-22 M-40 -34 H-16 M30 -46 V-22 M18 -34 H42",
+    stroke: "#7A3B32",
+    strokeWidth: "3"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "-9",
+    y: "-38",
+    width: "18",
+    height: "42",
+    rx: "3",
+    fill: "#2C6B4B"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "0",
+    cy: "-24",
+    r: "6",
+    fill: "none",
+    stroke: "#FFD766",
+    strokeWidth: "3"
+  }));
+}
+function SantaScene() {
+  var twinkle = React.useMemo(() => Array.from({
+    length: 30
+  }, () => ({
+    l: Math.random() * 100,
+    t: 8 + Math.random() * 52,
+    s: 2 + Math.random() * 3,
+    d: -Math.random() * 4
+  })), []);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "xg-scene",
+    "aria-hidden": "true"
+  }, twinkle.map((t, i) => /*#__PURE__*/React.createElement("i", {
+    key: i,
+    className: "xg-tw",
+    style: {
+      left: t.l + '%',
+      top: t.t + '%',
+      width: t.s + 'px',
+      height: t.s + 'px',
+      animationDelay: t.d + 's'
+    }
+  })), /*#__PURE__*/React.createElement("svg", {
+    className: "xg-lights",
+    viewBox: "0 0 1440 80",
+    preserveAspectRatio: "xMidYMin slice"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: 'M0 8' + Array.from({
+      length: 6
+    }, (_, i) => ` Q${i * 240 + 120} 66 ${i * 240 + 240} 8`).join(''),
+    fill: "none",
+    stroke: "#2C4A3C",
+    strokeWidth: "4"
+  }), Array.from({
+    length: 30
+  }, (_, i) => {
+    var k = (i % 5 + 0.5) / 5,
+      x = (Math.floor(i / 5) + k) * 240,
+      y = 8 + 116 * k * (1 - k);
+    return /*#__PURE__*/React.createElement("ellipse", {
+      key: i,
+      className: "xg-lamp",
+      cx: x,
+      cy: y + 12,
+      rx: "6.5",
+      ry: "9.5",
+      fill: XG_BULB[i % 4],
+      style: {
+        animationDelay: i % 4 * 0.4 + 's'
+      }
+    });
+  })), /*#__PURE__*/React.createElement("svg", {
+    className: "xg-hills",
+    viewBox: "0 0 1440 330",
+    preserveAspectRatio: "xMidYMax slice"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M0 190 Q200 90 430 170 T860 150 T1440 130 V330 H0Z",
+    fill: "#6E8FC4"
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 90,
+    y: 190,
+    s: 0.62
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 400,
+    y: 186,
+    s: 0.55
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 1010,
+    y: 176,
+    s: 0.58
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 1370,
+    y: 160,
+    s: 0.62
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M0 236 Q260 150 560 226 T1100 212 T1440 210 V330 H0Z",
+    fill: "#A9C2E8"
+  }), /*#__PURE__*/React.createElement(SantaHouse, {
+    x: 300,
+    y: 212,
+    s: 0.95
+  }), /*#__PURE__*/React.createElement(SantaHouse, {
+    x: 1150,
+    y: 222,
+    s: 1.05
+  }), /*#__PURE__*/React.createElement(SantaHouse, {
+    x: 840,
+    y: 244,
+    s: 0.7
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 190,
+    y: 246,
+    s: 1
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 470,
+    y: 240,
+    s: 0.8
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 980,
+    y: 250,
+    s: 0.85
+  }), /*#__PURE__*/React.createElement(SantaPine, {
+    x: 1290,
+    y: 246,
+    s: 1.1
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M0 286 Q330 222 720 276 T1440 256 V330 H0Z",
+    fill: "#F1F6FF"
+  }), /*#__PURE__*/React.createElement("g", {
+    transform: "translate(600 288)"
+  }, /*#__PURE__*/React.createElement("circle", {
+    r: "26",
+    cy: "-20",
+    fill: "#fff"
+  }), /*#__PURE__*/React.createElement("circle", {
+    r: "18",
+    cy: "-56",
+    fill: "#fff"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M-20 -46 Q0 -34 20 -46 L18 -38 Q0 -28 -18 -38Z",
+    fill: "#C5302B"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M-13 -70 H13 V-88 H-13Z M-20 -70 H20",
+    fill: "#243150",
+    stroke: "#243150",
+    strokeWidth: "4"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "-6",
+    cy: "-60",
+    r: "2.4",
+    fill: "#243150"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cx: "6",
+    cy: "-60",
+    r: "2.4",
+    fill: "#243150"
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M0 -55 L-14 -51 L0 -50Z",
+    fill: "#F08A3C"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cy: "-26",
+    r: "2.6",
+    fill: "#243150"
+  }), /*#__PURE__*/React.createElement("circle", {
+    cy: "-14",
+    r: "2.6",
+    fill: "#243150"
+  })), [[540, '#C5302B', '#FFD766'], [668, '#1F6B45', '#FFE9B0'], [708, '#3A6FC4', '#FFFFFF']].map((g, i) => /*#__PURE__*/React.createElement("g", {
+    key: i,
+    transform: `translate(${g[0]} 296)`
+  }, /*#__PURE__*/React.createElement("rect", {
+    x: "-17",
+    y: "-28",
+    width: "34",
+    height: "28",
+    rx: "3",
+    fill: g[1]
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M-3 -28 H3 V0 H-3Z M-20 -34 H20 V-26 H-20Z",
+    fill: g[2]
+  }), /*#__PURE__*/React.createElement("path", {
+    d: "M0 -34 Q-16 -50 -12 -38 Z M0 -34 Q16 -50 12 -38Z",
+    fill: g[2],
+    stroke: g[2],
+    strokeWidth: "3"
+  })))));
+}
+/* 滑鼠／手指拖尾＋點哪裡哪裡放星星＋聖誕老人飛過灑金粉。一張畫布畫完，沒有東西在動就停下來不耗電 */
+function SantaSparkle({
+  phase
+}) {
+  var ref = React.useRef(null),
+    api = React.useRef(null);
+  React.useEffect(() => {
+    var cv = ref.current,
+      box = cv.parentElement,
+      g = cv.getContext('2d');
+    var COLOR = ['#FFD766', '#FFF3C4', '#FFFFFF', '#FF8A7A', '#8FE0B0', '#9CD2FF'];
+    var P = [],
+      raf = 0,
+      last = 0,
+      px = null,
+      py = null,
+      W = 0,
+      H = 0;
+    var size = () => {
+      var d = Math.min(2, window.devicePixelRatio || 1);
+      W = box.clientWidth;
+      H = box.clientHeight;
+      cv.width = W * d;
+      cv.height = H * d;
+      g.setTransform(d, 0, 0, d, 0, 0);
+    };
+    var add = (x, y, vx, vy, r, life) => {
+      if (P.length > 320) P.shift();
+      P.push({
+        x,
+        y,
+        vx,
+        vy,
+        r,
+        life,
+        t: 0,
+        a: Math.random() * 6,
+        w: (Math.random() - .5) * 6,
+        k: Math.random() < .55 ? 0 : Math.random() < .6 ? 1 : 2,
+        c: COLOR[Math.floor(Math.random() * COLOR.length)]
+      });
+      if (!raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    var burst = (x, y, n, sp) => {
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * 6.283,
+          v = sp * (.35 + Math.random() * .65);
+        add(x, y, Math.cos(a) * v, Math.sin(a) * v - sp * .25, 5 + Math.random() * 8, .8 + Math.random() * .7);
+      }
+    };
+    var draw = p => {
+      var o = 1 - p.t / p.life,
+        r = p.r * (.5 + o * .5);
+      g.save();
+      g.globalAlpha = Math.min(1, o * 1.6);
+      g.translate(p.x, p.y);
+      g.rotate(p.a);
+      g.fillStyle = g.strokeStyle = p.c;
+      g.beginPath();
+      if (p.k === 0) {
+        for (var i = 0; i < 10; i++) {
+          var q = i % 2 ? r * .45 : r,
+            a = i * Math.PI / 5 - Math.PI / 2;
+          g.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+        }
+        g.closePath();
+        g.fill();
+      } else if (p.k === 1) {
+        g.lineWidth = Math.max(1.4, r * .2);
+        g.lineCap = 'round';
+        for (var _i = 0; _i < 3; _i++) {
+          var _a = _i * Math.PI / 3;
+          g.moveTo(Math.cos(_a) * r, Math.sin(_a) * r);
+          g.lineTo(-Math.cos(_a) * r, -Math.sin(_a) * r);
+        }
+        g.stroke();
+      } else {
+        g.arc(0, 0, r * .38, 0, 6.283);
+        g.fill();
+      }
+      g.restore();
+    };
+    var tick = now => {
+      var dt = Math.min(.05, (now - last) / 1000);
+      last = now;
+      g.clearRect(0, 0, W, H);
+      P = P.filter(p => (p.t += dt) < p.life);
+      P.forEach(p => {
+        p.vy += 190 * dt;
+        p.vx *= .985;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.a += p.w * dt;
+        draw(p);
+      });
+      raf = P.length ? requestAnimationFrame(tick) : 0;
+    };
+    var move = e => {
+      var x = e.clientX,
+        y = e.clientY;
+      if (px != null) {
+        var d = Math.hypot(x - px, y - py),
+          n = Math.min(8, Math.floor(d / 9));
+        if (!n) return;
+        for (var i = 1; i <= n; i++) add(px + (x - px) * i / n, py + (y - py) * i / n, (Math.random() - .5) * 60, (Math.random() - .5) * 50 - 10, 4 + Math.random() * 7, .55 + Math.random() * .5);
+      }
+      px = x;
+      py = y;
+    };
+    var down = e => {
+      px = e.clientX;
+      py = e.clientY;
+      burst(px, py, 16, 230);
+    };
+    var up = e => {
+      if (e.pointerType !== 'mouse') px = null;
+    }; // 手指離開再碰別處，不要拉出一條線
+    /* 聖誕老人尾巴的金粉：看得到的那一隻後面灑 */
+    var dust = setInterval(() => {
+      if (document.hidden) return;
+      var s = box.querySelector('.xg-tour') || box.querySelector('.xg-fly .xg-rider, .xg-fly.xg-back .xg-rider');
+      var r = s && s.getBoundingClientRect();
+      if (r && r.right > 0 && r.left < W) for (var i = 0; i < 2; i++) add(r.left + r.width * .9, r.top + r.height * (.45 + Math.random() * .35), 30 + Math.random() * 60, Math.random() * 30, 3 + Math.random() * 5, .8 + Math.random() * .7);
+    }, 70);
+    size();
+    window.addEventListener('resize', size);
+    window.addEventListener('pointermove', move, {
+      passive: true
+    });
+    window.addEventListener('pointerdown', down, {
+      passive: true
+    });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    api.current = {
+      burst,
+      w: () => W,
+      h: () => H,
+      box
+    };
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(dust);
+      window.removeEventListener('resize', size);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, []);
+  React.useEffect(() => {
+    // 開獎：禮盒先噴一次，數字跑完兩邊再放煙火
+    if (phase !== 'reveal' || !api.current) return;
+    var A = api.current,
+      b = A.box.querySelector('.xg-open'),
+      r = b && b.getBoundingClientRect();
+    if (r) A.burst(r.left + r.width / 2, r.top + r.height * .35, 60, 420);
+    var ids = [[1800, .2, .3], [2050, .8, .28], [2500, .12, .5], [2750, .88, .48]].map(f => setTimeout(() => A.burst(A.w() * f[1], A.h() * f[2], 42, 330), f[0]));
+    return () => ids.forEach(clearTimeout);
+  }, [phase]);
+  return /*#__PURE__*/React.createElement("canvas", {
+    className: "xg-spark",
+    ref: ref,
+    "aria-hidden": "true"
+  });
+}
 /* 還有禮盒要送嗎？封面的「進入課程」按下去之前問這個（app.jsx） */
 var santaPreview = isTeacher => !!isTeacher && /[?&]santa=1\b/.test(window.location.search);
 var santaLater = () => {
@@ -3880,7 +4325,12 @@ function SantaGift({
     "aria-label": "\u8056\u8A95\u8001\u4EBA\u7684\u79AE\u76D2",
     ref: backRef,
     onClick: phase === 'talk' ? takeOff : undefined
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(SantaScene, null), !calm && /*#__PURE__*/React.createElement(SantaSparkle, {
+    phase: phase
+  }), phase === 'reveal' && !calm && /*#__PURE__*/React.createElement("div", {
+    className: "xg-tour",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement(SantaRider, null)), /*#__PURE__*/React.createElement("div", {
     className: "xg-snow",
     "aria-hidden": "true"
   }, snow.map((f, i) => /*#__PURE__*/React.createElement("i", {
@@ -3931,8 +4381,16 @@ function SantaGift({
     onClick: later,
     disabled: phase !== 'ready'
   }, "\u7B49\u4E00\u4E0B\u518D\u958B")), phase === 'reveal' && /*#__PURE__*/React.createElement("div", {
+    className: "xg-open",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "xg-glow"
+  }), /*#__PURE__*/React.createElement(SantaBox, null)), phase === 'reveal' && /*#__PURE__*/React.createElement("div", {
     className: "xg-win"
-  }, /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "xg-rays",
+    "aria-hidden": "true"
+  }), /*#__PURE__*/React.createElement("p", {
     className: "xg-got"
   }, "\u4F60\u5F97\u5230\u4E86"), /*#__PURE__*/React.createElement("div", {
     className: "xg-num"

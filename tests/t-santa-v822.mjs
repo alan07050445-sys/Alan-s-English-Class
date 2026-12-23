@@ -36,6 +36,7 @@ ok('離線快取和 app 都有接上', /xmas-gift\.js/.test(R('sw.js')) && /wind
 const app = R('app.jsx');
 ok('封面「進入課程」一按就觸發，收下後才進教室', /santaReady\(user, myTreat, isTeacher\)\) \{ window\.santaVoice\(\); setSantaCue\(true\); \} else goCourse\(\)/.test(app) && /<window\.SantaGift cue [^>]*onDone=\{goCourse\}/.test(app));
 ok('真人錄音：檔案在、按下去就播、快取不攔音檔', fs.statSync(new URL('../santa-hoho.m4a', import.meta.url)).size > 20000 && /if \(!cue\) santaVoice\(\)/.test(sh) && /\\\.m4a\$/.test(R('sw.js')));
+ok('點綴：拖尾用畫布、離開會收乾淨、減少動態時不出現；雪村不借用 12/26 就收掉的主題圖', /!calm && <SantaSparkle/.test(sh) && /removeEventListener\('pointermove', move\)/.test(sh) && /clearInterval\(dust\)/.test(sh) && !/xg-[^}]*var\(--x-/.test(R('styles-fx.css')));
 ok('右上角先說話再飛', /不要急著做練習/.test(sh) && /useState\('talk'\)/.test(sh));
 const D = { earnedAtOf: (p) => p.first || p.done || 0,
   computeAutoStars: (w0, o0, items) => { const en = Object.keys(items || {}).filter(k => items[k].done).map(k => ({ id: k, amount: 10, note: k })); return { total: en.length * 10, entries: en }; } };

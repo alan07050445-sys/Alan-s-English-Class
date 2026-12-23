@@ -1229,7 +1229,7 @@
 .xg-shake .xg-later { opacity: 0; }
 .xg-later { min-height: 44px; border: 1px solid rgba(255,255,255,.45); background: transparent; color: #EAF1FC; border-radius: 999px; padding: 9px 20px; font-size: 16px; cursor: pointer; }
 .xg-back .xg-err { margin: 0 0 12px; color: #FFD0C4; font-size: 16px; font-weight: 700; }
-.xg-reveal .xg-rider { width: min(250px, 50vw, 30vh); animation: xgAway 3.4s .5s cubic-bezier(.5,0,.8,.5) forwards; }
+.xg-reveal .xg-rider { width: min(250px, 50vw, 30vh); animation: xgAway 1.5s cubic-bezier(.4,0,.7,.6) forwards; }
 @keyframes xgAway { 0% { transform: none; } 20% { transform: translate(14px, 8px) rotate(4deg); } 100% { transform: translate(-90vw, -80vh) scale(.4) rotate(16deg); } }
 .xg-win { position: relative; z-index: 2; animation: xgPop .7s cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes xgPop { from { opacity: 0; transform: scale(.5); } }
@@ -1248,15 +1248,47 @@
 @keyframes xgRain { from { transform: none; } to { transform: translateY(112vh) rotate(420deg); } }
 .xg-fab { position: fixed; left: 16px; bottom: 20px; z-index: 950; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; border: 0; border-radius: 999px; padding: 8px 18px 8px 12px; cursor: pointer; background: #C5302B; color: #FFFFFF; box-shadow: 0 12px 26px -10px rgba(0,0,0,.6); }
 .xg-fab b { font-size: 26px; line-height: 1; } .xg-fab span { font-size: 16px; font-weight: 800; }
+/* v825 點綴：雪村、燈串、星空、光芒、拖尾 */
+.xg-back { touch-action: none; }
+.xg-back .xg-stage { margin-bottom: 9vh; }
+.xg-say h2, .xg-say p, .xg-win p { text-shadow: 0 1px 8px rgba(8,18,42,.9); }
+.xg-back .xg-later { background: rgba(10,18,48,.86); }
+.xg-scene { position: absolute; inset: 0; pointer-events: none; transition: opacity 1s ease; }
+.xg-talk .xg-scene { opacity: 0; }
+.xg-hills { overflow: visible; position: absolute; left: 0; bottom: 0; width: 100%; height: clamp(90px, 26vh, 320px); }
+.xg-lights { position: absolute; left: 0; top: 0; width: 100%; height: clamp(54px, 9vh, 84px); }
+.xg-lamp { animation: xgLamp 1.7s ease-in-out infinite; }
+.xg-talk .xg-lamp, .xg-fly .xg-lamp { animation: none; }   /* 飛的時候先不閃，舊 iPad 才不會頓 */
+@keyframes xgLamp { 0%, 100% { opacity: 1; } 50% { opacity: .38; } }
+.xg-tw { position: absolute; border-radius: 50%; background: #FFF3C4; animation: xgLamp 2.8s ease-in-out infinite; }
+.xg-spark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+.xg-tour { position: absolute; z-index: 1; top: 9vh; left: 0; width: min(170px, 26vw); pointer-events: none; animation: xgTour 15s 4.5s linear infinite both; }
+@keyframes xgTour { 0% { transform: translate(110vw, 5vh); } 18% { transform: translate(77vw, -2vh); } 36% { transform: translate(44vw, 4vh); } 52% { transform: translate(14vw, -1vh); } 64%, 100% { transform: translate(-300px, 3vh); } }
+.xg-reveal .xg-rider { position: absolute; top: 0; }
+.xg-open { position: relative; z-index: 2; width: min(170px, 36vw, 21vh); margin-top: 26px; }
+.xg-open .xg-lid { transform: translate(34px, -34px) rotate(24deg); }
+.xg-open .xg-boxsvg { animation: xgFloat 3.4s ease-in-out infinite; }
+.xg-rays { position: absolute; z-index: -1; left: 50%; top: 34%; width: min(720px, 150vw); aspect-ratio: 1; margin: calc(min(720px, 150vw) / -2) 0 0 calc(min(720px, 150vw) / -2); border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(rgba(255,215,102,.2) 0 9deg, transparent 9deg 22.5deg); -webkit-mask-image: radial-gradient(circle, #000 12%, transparent 66%); mask-image: radial-gradient(circle, #000 12%, transparent 66%); animation: xgSpin 40s linear infinite; }
+@keyframes xgSpin { to { transform: rotate(360deg); } }
+.xg-num { animation: xgPrize .6s 1.8s cubic-bezier(.3,1.8,.5,1) both; }
+@keyframes xgPrize { 0%, 100% { transform: none; } 45% { transform: scale(1.16); } }
+.xg-num em { animation: xgStar 2.4s 2.4s ease-in-out infinite; }
+@keyframes xgStar { 0%, 60%, 100% { transform: none; } 70% { transform: rotate(-16deg) scale(1.15); } 82% { transform: rotate(14deg) scale(1.15); } }
+@media (hover: hover) and (pointer: fine) {   /* 用滑鼠的：游標變成一根星星魔法棒 */
+  .xg-back, .xg-back button { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M15 15 35 35' stroke='%23fff' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M15 15 35 35' stroke='%23C5302B' stroke-width='5' stroke-linecap='round' stroke-dasharray='5 6'/%3E%3Cpath d='M12 1 15 8.5 23 9 17 14 19 22 12 17.500 5 22 7 14 1 9 9 8.500Z' fill='%23FFD766' stroke='%237A4A00' stroke-width='1.500' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, pointer; }
+}
 @media (max-height: 520px) and (orientation: landscape) {   /* 手機橫放：聖誕老人和禮盒並排 */
   .xg-stage { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 0 20px; }
   .xg-rider { grid-row: 1 / 3; width: min(320px, 44vw); }
   .xg-box { justify-self: center; width: min(130px, 34vh); } .xg-say p { margin-bottom: 8px; font-size: 16px; }
   .xg-reveal .xg-rider { width: min(240px, 34vw); grid-row: 1; }
+  .xg-back .xg-stage { margin-bottom: 0; } .xg-hills { height: 60px; } .xg-ready .xg-hills, .xg-shake .xg-hills, .xg-reveal .xg-hills { opacity: .4; } .xg-open { justify-self: center; width: min(170px, 44vh); } .xg-rays { width: 380px; margin: -190px 0 0 -190px; }
   .xg-num span { font-size: 60px; } .xg-got, .xg-line { font-size: 16px; margin-bottom: 4px; } .xg-back .xg-x2 { margin-bottom: 8px; font-size: 16px; padding: 5px 16px; }
   .xg-peek { flex-direction: row-reverse; align-items: center; } .xg-bubble { margin: 0 18px 0 0; font-size: 22px; } .xg-bubble::before { top: 44%; right: -9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .xg-back, .xg-santa, .xg-leg, .xg-nose, .xg-glow, .xg-back .xg-rider, .xg-back .xg-boxsvg, .xg-back .xg-say, .xg-win, .xg-peek-s, .xg-bubble { animation: none; }
+  .xg-lamp, .xg-tw, .xg-rays, .xg-num, .xg-num em, .xg-back .xg-open .xg-boxsvg { animation: none; } .xg-reveal .xg-rider { display: none; }
   .xg-snow i { animation: none; display: none; } .xg-rain { display: none; }
 }
