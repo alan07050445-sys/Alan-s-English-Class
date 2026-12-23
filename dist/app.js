@@ -1070,12 +1070,20 @@ function App() {
       var waitMs = Math.max(0, minShow - elapsed);
       // 開始淡出的同時 bump pageKey → 讓門口頁／首頁在載入畫面底下先掛載的
       // 進場動畫重新播放（否則動畫早在 loader 蓋住時就跑完了，使用者看不到）
-      var t1 = setTimeout(() => {
+      /* v827（Alan：「iPad 封面重新整理都會抖一下」）：字型和封面照片到了才收掉載入畫面，
+         不然會先看到替代字、再換字。最多多等 0.9 秒，網路慢也不會卡住。 */
+      var off = false,
+        t1 = 0,
+        t2 = 0;
+      var settle = () => Promise.race([Promise.all([document.fonts && document.fonts.ready].concat([...document.querySelectorAll('.lc-card img')].map(im => im.decode ? im.decode().catch(() => {}) : null))), new Promise(r => setTimeout(r, 900))]).catch(() => {});
+      t1 = setTimeout(() => settle().then(() => {
+        if (off) return;
         setLoaderFading(true);
-        setPageKey(k => k + 1);
-      }, waitMs); // fade-out
-      var t2 = setTimeout(() => setShowLoader(false), waitMs + 400); // unmount
+        setPageKey(k => k + 1); // fade-out
+        t2 = setTimeout(() => setShowLoader(false), 400); // unmount
+      }), waitMs);
       return () => {
+        off = true;
         clearTimeout(t1);
         clearTimeout(t2);
       };

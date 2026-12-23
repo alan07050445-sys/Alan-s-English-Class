@@ -9651,6 +9651,8 @@ function wgSay({
   nextF,
   when
 } = {}) {
+  /* v827（Alan：「會不會太亂？小朋友有點眼花撩亂」）：信只講「要準備什麼、要考什麼」。
+     「老師還在準備」「用 Week 15 的練習」小朋友看了也不能做什麼，下一頁本來就看得到 → 只有整週都沒東西時才講一句。 */
   var lines = [],
     wk = when || '這週';
   ['外師', '中師', ''].forEach(side => {
@@ -9666,14 +9668,15 @@ function wgSay({
     var f = side && nextF && nextF[side === '外師' ? 'it' : 'lt'],
       fn = f ? String(f.name || '').replace(/\s*\(.*\)\s*$/, '') : '';
     var exam = !fn ? '' : f.in === 0 ? `${wk}要考 ${fn}` : f.in === 1 ? `下週要考 ${fn}` : '';
-    var name = side ? lines.length ? side : wk + side : lines.length ? '另外' : wk;
+    var soon = exam.startsWith('下週'); // 「這週外師下週要考…」不通順 → 「外師下週要考…，這週要準備…」
+    var name = side ? lines.length || soon ? side : wk + side : lines.length ? '另外' : wk;
     var examTxt = exam ? (name.startsWith(wk) ? exam.replace(wk, '') : exam) + '，' : '';
-    if (parts.length) lines.push(`${name}${examTxt}要準備 ${parts.join('，還有 ')}。`);
-    var w = wgUniq(wait.filter(x => side && x.side === side).map(x => x.subj));
-    if (w.length) lines.push(`${parts.length || !examTxt ? side + '的 ' : name + examTxt}${w.join('、')} 老師還在準備，好了就會出現在這裡。`);
-    var p = others.find(o => side && o.side === side && o.pastNo && o.unit.next);
-    if (p) lines.push(`${side}的 ${p.subj} 用 Week ${p.pastNo} 的練習，按「開始準備」就找得到。`);
+    if (parts.length) lines.push(`${name}${examTxt}${soon && !lines.length ? wk : ''}要準備 ${parts.join('，還有 ')}。`);else if (exam) lines.push(`${name}${examTxt.slice(0, -1)}。`);
   });
+  if (!steps.length) {
+    var p = others.find(o => o.pastNo && o.unit.next);
+    if (p) lines.push(`${wk}先練 Week ${p.pastNo} 的 ${p.subj}。`);else if (wait.length) lines.push(`${wk}的練習老師還在準備，好了就會出現在這裡。`);
+  }
   return lines;
 }
 function wgNow({

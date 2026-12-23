@@ -34,7 +34,8 @@ ok('⭐ 沒指定作業的 part 2 收進其他練習', p0.others.length === 1 &&
 ok('四個小單元合成一個步驟', p0.steps[1].total === 4 && p0.steps[1].unitWord === '組');
 const say = G.wgSay(p0, { nextF: { it: { in: 0, name: 'Formative 2 (x)' } } });
 ok('⭐ 老師的話：科目用英文', say[0] === '這週外師要考 Formative 2，要準備 Minn of the Mississippi 的 Vocabulary，還有 Word Study 的 Bio、Phon、Scope 等 4 組。' && say.some(l => l === '中師要準備 Grammar 的 Complex Sentences。'));
-ok('還沒出題的也講', say.some(l => /^中師的 Vocabulary 老師還在準備/.test(l)));
+ok('v827 還沒出題的不寫進信（小朋友看了也不能做什麼）', !say.some(l => /還在準備|用 Week/.test(l)) && say.length === 2);
+ok('v827 只有考試、沒東西準備 → 短短一句', G.wgSay({ steps: [], others: [], wait: [{ side: '中師', subj: 'Grammar' }] }, { nextF: { lt: { in: 1, name: 'Formative 2' } } }).join('|') === '中師下週要考 Formative 2。|這週的練習老師還在準備，好了就會出現在這裡。');
 ok('先從哪裡開始', G.wgNow(p0) === '我們先從外師的 Vocabulary 開始！');
 const D = { done: 1 }, p1 = plan({ W16_cf: D, W16_cm: D });
 ok('做完一個 → 換下一個', p1.cur === 1 && G.wgNow(p1) === '外師的 Vocabulary 完成了，做得很好！接下來練外師的 Word Study。');

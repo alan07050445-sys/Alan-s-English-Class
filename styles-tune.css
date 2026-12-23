@@ -6395,3 +6395,14 @@ html .gf .tp-tile { border-radius: 6px; border: 1px solid var(--gf-line); backgr
 @media (pointer: coarse) and (min-width: 901px) and (max-width: 1279px) and (orientation: landscape) and (max-height: 710px) {
   .lc-cover > .lc-title { zoom: 1.15; }   /* iPad mini／有網址列時標題本來就另外縮過，不用再縮 */
 }
+
+/* ══ v827（Alan：「iPad 封面、第二頁重新整理都會抖一下」）══
+   進場動畫（標題砸下來、卡片射出、一個一個浮上來）在載入畫面還沒收掉時就開跑，收掉時只看到後半段＝抖一下。
+   平板改成：一出現就在定位、不再動。電腦維持原本的進場動畫。 */
+@media (pointer: coarse) and (min-width: 641px) and (max-width: 1400px) {
+  html .lc-cover .lc-title, html .lc-cover .lc-subtitle, html .lc-cover .lc-cta-wrap { animation: none; opacity: 1; transform: none; filter: none; }
+  html .lc-cover .fest-greet, html .lc-cover .fest-day-wrap, html .grade-selector .grade-selector-inner, html .grade-selector .grade-sel-card { animation: none; }
+  html .grade-selector .grade-selector-inner > *:nth-child(n) { animation: none; opacity: 1; }
+  html .lc-cover .lc-under2 { animation: none; width: 150px; }
+  html .lc-cover .lc-card { animation: none; opacity: 1; transform: translateX(var(--x)) translateY(var(--y)) rotate(var(--r)); }
+}

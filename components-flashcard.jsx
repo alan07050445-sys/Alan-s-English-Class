@@ -1014,19 +1014,35 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
        ② 圖片本身加 key（見下面的 <img key=…>）＝ 換卡就是一個新節點，
           舊的畫面不會留著；配上快取＝新的幾乎是立刻出現。
      圖片是 Firebase Storage 上的固定網址（上傳時就設了一年快取），抓過就不會再下載。 */
-  const preloadedRef = React.useRef(new Set());
-  const preloadFrom = (i, ahead = 3) => {
-    const list = pool();
-    for (let k = 0; k <= ahead; k++) {
-      const c = list[i + k];
-      const u = c && c.imageUrl;
-      if (!u || preloadedRef.current.has(u)) continue;
-      preloadedRef.current.add(u);
-      const im = new Image();
-      im.decoding = 'async';
-      im.src = u;
-    }
+  /* v827（Alan：「iPad 到下一張都要先載入圖片一下，不會一開始就看到圖片」）：
+     ① 測驗模式以前完全沒有先抓；② 只抓檔案、輪到那張才解碼，iPad 會空一下。
+     現在一打開單字卡就照順序把整份的圖抓好「並解碼」，一次最多 3 張；快要輪到的排前面。
+     Image 物件要留著（Map），不留的話 Safari 會把解碼好的圖丟掉。 */
+  const preloadedRef = React.useRef(new Map());
+  const preQ = React.useRef({ wait: [], busy: 0 });
+  const preloadUrls = (urls) => {
+    const Q = preQ.current, got = preloadedRef.current;
+    const next = [...new Set(urls)].filter(u => u && !got.has(u));
+    Q.wait = next.concat(Q.wait.filter(u => next.indexOf(u) < 0));
+    const pump = () => {
+      while (Q.busy < 3 && Q.wait.length) {
+        const u = Q.wait.shift();
+        if (got.has(u)) continue;
+        const im = new Image();
+        got.set(u, im); Q.busy++;
+        let over = false;
+        const fin = () => { if (over) return; over = true; Q.busy--; pump(); };
+        im.onerror = () => { got.delete(u); fin(); };
+        im.onload = () => { (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(fin); };
+        im.src = u;
+      }
+    };
+    pump();
   };
+  const imgKey = cards.map(c => (c && c.imageUrl) || '').join('|');
+  React.useEffect(() => { preloadUrls(cards.map(c => c && c.imageUrl)); }, [imgKey]);
+  React.useEffect(() => () => { preQ.current.wait = []; }, []);
+  const preloadFrom = (i, ahead = 3) => preloadUrls(pool().slice(i, i + ahead + 1).map(c => c && c.imageUrl));
   const [learnQueue, setLearnQueue] = useFC([]); // [{card, isRetry}]
   /* v376: 「作答中」才量高度——按「再練一次」會重新掛一個 .fc-player，
      只看 mode 的話 enabled 沒變、效果不會重跑，新的那個就會沒有高度。 */
@@ -1157,6 +1173,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
       if (testType !== "both") qt[card.id] = testType;
     });
     setTestCards(src);
+    preloadUrls(src.map(c => c && c.imageUrl));   // v827：測驗照題目順序先抓
     setTestChoices(tc);
     setQuestionTypes(qt);
     setTestPage(0);       // v758：不歸零的話，「再試一次」會從上一輪停的那一題（通常是最後一題）開始
@@ -1334,12 +1351,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
   /* 學習模式是排隊的，抓「現在這張＋接下來兩張」 */
   useFC_E(() => {
     if (mode !== 'learn') return;
-    (learnQueue || []).slice(0, 3).forEach(q => {
-      const u = q && q.card && q.card.imageUrl;
-      if (!u || preloadedRef.current.has(u)) return;
-      preloadedRef.current.add(u);
-      const im = new Image(); im.decoding = 'async'; im.src = u;
-    });
+    preloadUrls((learnQueue || []).slice(0, 4).map(q => q && q.card && q.card.imageUrl));
   }, [mode, learnQueue]);
   useFC_E(() => {
     if (mode === "fill" && fillDone && onModeDone) onModeDone("fill");
@@ -1476,7 +1488,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
                     ⚠ 一定要 stopPropagation：不然點圖會被外層當成「翻卡」。 */}
                 {card.imageUrl && (
                   <div className="fc-back-img-wrap">
-                    <img key={card.imageUrl} src={card.imageUrl} alt={card.zh} decoding="async" fetchpriority="high"
+                    <img key={card.imageUrl} src={card.imageUrl} alt={card.zh} decoding="sync" fetchpriority="high"
                       className="fc-img-zoomable"
                       role="button" tabIndex={flipped ? 0 : -1}
                       aria-label={"放大圖片：" + card.zh}
@@ -1596,7 +1608,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
               title="不熟的字打 ★"
             >★</button>
             {isRetry && <div className="fc-retry-badge mono">再試一次吧 · Try again</div>}
-            {card.imageUrl && <img key={card.imageUrl} src={card.imageUrl} alt={card.zh} className="fc-learn-img" decoding="async" fetchpriority="high"/>}
+            {card.imageUrl && <img key={card.imageUrl} src={card.imageUrl} alt={card.zh} className="fc-learn-img" decoding="sync" fetchpriority="high"/>}
             <div className="fc-learn-zh">{card.zh}</div>
             <div className="mono" style={{fontSize: 10, color: "var(--ink-muted)", marginTop: 10}}>
               Choose the English word · 選出正確英文單字
@@ -1822,7 +1834,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
                         包起來會多一個 flex 子元素、版面與圖片尺寸都可能跑掉；
                         直接讓這張 <img> 變成可用鍵盤操作的按鈕，DOM 結構與尺寸完全不變。 */}
                     {card.imageUrl && (
-                      <img key={card.imageUrl} src={card.imageUrl} alt={card.zh} className="fc-test-img fc-img-zoomable" decoding="async" fetchpriority="high"
+                      <img key={card.imageUrl} src={card.imageUrl} alt={card.zh} className="fc-test-img fc-img-zoomable" decoding="sync" fetchpriority="high"
                         role="button" tabIndex={0}
                         aria-label={"放大圖片：" + card.zh}
                         title="點一下看大圖"

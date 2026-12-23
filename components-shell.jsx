@@ -1695,26 +1695,22 @@ function LoginScreen({ onLogin, onSkip, onBack, loggedIn, userName, onLogout }) 
           <span className="hw-x2-main">🎃 萬聖節 <b>星星 ×2</b> 🎃</span>
         </div>
       )}
-      {/* v392: 扇形封面四張卡——只有第一張（單字）維持 loading="eager"，其餘三張改 lazy。
-          原因：這四張在扇形排列裡本來就有大半被旁邊的卡片蓋住，而且實測時間軸顯示它們要到
-          t=3113ms 才開始下載，等於一起搶頻寬卻沒有一起被看到。改 lazy 之後瀏覽器會把它們
-          降到較低優先度、排在首屏該先拿的資源後面（在視窗內的 lazy 圖仍然會載入，只是不搶跑），
-          第一張照舊第一時間抓，扇形展開的第一眼不會開天窗。 */}
+      {/* v827: 四張都 eager（一張約 33KB）——載入畫面會等這四張解碼完才收掉，照片不會一張一張跳出來。 */}
       <div className="lc-fan" aria-hidden="true">
         <div className="lc-card" style={{ '--x': '-243px', '--y': '30px', '--r': '-15deg', '--d': '.62s' }}>
           <img src="cards/vocab.jpg" alt="" loading="eager"/><div className="lc-ov"/>
           <div className="lc-lab"><div className="lc-k">VOCABULARY</div><div className="lc-zh">單字</div></div>
         </div>
         <div className="lc-card" style={{ '--x': '-82px', '--y': '-8px', '--r': '-5deg', '--d': '.71s' }}>
-          <img src="cards/grammar.jpg" alt="" loading="lazy"/><div className="lc-ov"/>
+          <img src="cards/grammar.jpg" alt="" loading="eager"/><div className="lc-ov"/>
           <div className="lc-lab"><div className="lc-k">GRAMMAR</div><div className="lc-zh">文法</div></div>
         </div>
         <div className="lc-card" style={{ '--x': '82px', '--y': '-8px', '--r': '5deg', '--d': '.8s' }}>
-          <img src="cards/word.jpg" alt="" loading="lazy"/><div className="lc-ov"/>
+          <img src="cards/word.jpg" alt="" loading="eager"/><div className="lc-ov"/>
           <div className="lc-lab"><div className="lc-k">WORD STUDY</div><div className="lc-zh">字根字首</div></div>
         </div>
         <div className="lc-card" style={{ '--x': '243px', '--y': '30px', '--r': '15deg', '--d': '.89s' }}>
-          <img src="cards/reading.jpg" alt="" loading="lazy"/><div className="lc-ov"/>
+          <img src="cards/reading.jpg" alt="" loading="eager"/><div className="lc-ov"/>
           <div className="lc-lab"><div className="lc-k">READING</div><div className="lc-zh">閱讀寫作</div></div>
         </div>
       </div>

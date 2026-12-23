@@ -20,10 +20,16 @@ log.push('\n【1】換卡就換一個新的 <img>（舊畫面不會留著）');
 log.push('\n【2】預先抓圖（換頁時通常已經在本機）');
 {
   ok('⭐ 有預抓的函式，而且會往後多抓幾張', /const preloadFrom = \(i, ahead = 3\)/.test(fc) && /new Image\(\)/.test(fc));
-  ok('抓過的記起來，不會每次重繪都重抓', /preloadedRef\.current\.has\(u\)/.test(fc) && /preloadedRef\.current\.add\(u\)/.test(fc));
+  ok('抓過的記起來，不會每次重繪都重抓', /!got\.has\(u\)/.test(fc) && /got\.set\(u, im\)/.test(fc));
   ok('⭐ 卡片模式：進場與換卡都會預抓', /if \(mode === 'card'\) preloadFrom\(cardIdx\)/.test(fc));
-  ok('學習模式：抓「現在這張＋接下來兩張」', /if \(mode !== 'learn'\) return;[\s\S]{0,260}learnQueue \|\| \[\]\)\.slice\(0, 3\)/.test(fc));
-  ok('用 decoding:async，不卡住畫面', /im\.decoding = 'async'/.test(fc));
+  ok('學習模式：現在這張＋接下來三張排最前面', /if \(mode !== 'learn'\) return;[\s\S]{0,260}learnQueue \|\| \[\]\)\.slice\(0, 4\)/.test(fc));
+  ok('v827 先解碼好再輪到它（iPad 不會空一下）', /im\.decode \? im\.decode\(\)/.test(fc) && (fc.match(/decoding="sync" fetchpriority/g) || []).length === 3);
+  ok('v827 測驗模式也先抓', /setTestCards\(src\);\s*preloadUrls\(src/.test(fc));
+  const body = fc.slice(fc.indexOf('const preloadUrls = '), fc.indexOf('const imgKey = '));
+  const order = []; class Image { set src(u) { order.push(u); this.u = u; } }
+  const run = new Function('preQ', 'preloadedRef', 'Image', body + 'return preloadUrls;')({ current: { wait: [], busy: 0 } }, { current: new Map() }, Image);
+  run(['a', 'b', 'c', 'd', 'e', '', undefined]); run(['e', 'a']);
+  ok('v827 一次最多 3 張、不重複', order.join('') === 'abc');
 }
 
 log.push('\n【3】不要動到已經很敏感的東西');

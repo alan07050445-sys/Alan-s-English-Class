@@ -2393,7 +2393,7 @@ function LoginScreen({
   }, /*#__PURE__*/React.createElement("img", {
     src: "cards/grammar.jpg",
     alt: "",
-    loading: "lazy"
+    loading: "eager"
   }), /*#__PURE__*/React.createElement("div", {
     className: "lc-ov"
   }), /*#__PURE__*/React.createElement("div", {
@@ -2413,7 +2413,7 @@ function LoginScreen({
   }, /*#__PURE__*/React.createElement("img", {
     src: "cards/word.jpg",
     alt: "",
-    loading: "lazy"
+    loading: "eager"
   }), /*#__PURE__*/React.createElement("div", {
     className: "lc-ov"
   }), /*#__PURE__*/React.createElement("div", {
@@ -2433,7 +2433,7 @@ function LoginScreen({
   }, /*#__PURE__*/React.createElement("img", {
     src: "cards/reading.jpg",
     alt: "",
-    loading: "lazy"
+    loading: "eager"
   }), /*#__PURE__*/React.createElement("div", {
     className: "lc-ov"
   }), /*#__PURE__*/React.createElement("div", {
