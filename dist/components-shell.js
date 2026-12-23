@@ -3698,23 +3698,33 @@ function santaReady(user, treat, isTeacher) {
   if (!X || !user || window.__santaDone || santaLater()) return false;
   return santaPreview(isTeacher) || X.isOpen() && treat !== undefined && !X.claimedAt(treat);
 }
-/* 聖誕老人開口說話：用裝置內建的中文語音；沒有中文語音就只看對話框 */
-function santaSpeak(text) {
+/* v824（Alan：「直接說 ho ho ho merry christmas 比較好聽」）：真人錄音。
+   santa-hoho.m4a＝Freesound #536245「Ho Ho Ho, Merry Christmas!」by Cloud-10，CC0（可自由使用、不必標註）。
+   ⚠ iPad 只准「手指點下去的當下」開始播，所以封面那顆按鈕按下去就直接叫 santaVoice()，不能等畫面出來再播。
+   播不出來（靜音、擋自動播放）就只看對話框。 */
+var santaAudio = null;
+function santaLoad() {
+  if (!santaAudio && window.Audio) {
+    santaAudio = new window.Audio('santa-hoho.m4a');
+    santaAudio.preload = 'auto';
+  }
+  return santaAudio;
+}
+function santaVoice() {
   try {
-    var S = window.speechSynthesis;
-    if (!S || !window.SpeechSynthesisUtterance) return;
-    var vs = S.getVoices() || [],
-      v = vs.find(x => /zh[-_]TW/i.test(x.lang)) || vs.find(x => /^zh/i.test(x.lang));
-    if (vs.length && !v) return;
-    var u = new window.SpeechSynthesisUtterance(text);
-    u.lang = 'zh-TW';
-    if (v) u.voice = v;
-    u.pitch = 0.6;
-    u.rate = 1;
-    S.cancel();
-    S.speak(u);
+    var a = santaLoad();
+    if (!a) return;
+    a.currentTime = 0;
+    var p = a.play();
+    if (p && p.catch) p.catch(() => {});
   } catch (e) {}
 }
+/* 前一天就先抓好，按下去才不會慢半拍 */
+try {
+  var X = window.XmasGift,
+    n = Date.now();
+  if (X && (n > X.OPEN - 864e5 && n < X.END || /[?&]santa=1\b/.test(window.location.search))) santaLoad();
+} catch (e) {}
 var XG_PHASE = {
   talk: 'xg-talk',
   fly: 'xg-fly',
@@ -3789,8 +3799,8 @@ function SantaGift({
   takeOffRef.current = takeOff;
   React.useEffect(() => {
     if (!showing || phase !== 'talk') return;
-    santaSpeak('呵呵呵！不要急著做練習，我有禮物要給你！');
-    var id = setTimeout(() => takeOffRef.current(), 4600);
+    if (!cue) santaVoice(); // 從封面來的，按下去那一刻就已經開始播了
+    var id = setTimeout(() => takeOffRef.current(), 4900);
     return () => clearTimeout(id);
   }, [showing, phase]);
   React.useEffect(() => {
@@ -3899,7 +3909,7 @@ function SantaGift({
   }, /*#__PURE__*/React.createElement(SantaRider, null)), /*#__PURE__*/React.createElement("p", {
     className: "xg-bubble",
     role: "status"
-  }, /*#__PURE__*/React.createElement("small", null, "Ho ho ho!"), "\u4E0D\u8981\u6025\u8457\u505A\u7DF4\u7FD2\uFF0C", /*#__PURE__*/React.createElement("br", null), "\u6211\u6709\u79AE\u7269\u8981\u7D66\u4F60\uFF01")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("small", null, "Ho ho ho! Merry Christmas!"), "\u4E0D\u8981\u6025\u8457\u505A\u7DF4\u7FD2\uFF0C", /*#__PURE__*/React.createElement("br", null), "\u6211\u6709\u79AE\u7269\u8981\u7D66\u4F60\uFF01")), /*#__PURE__*/React.createElement("div", {
     className: "xg-stage"
   }, /*#__PURE__*/React.createElement("div", {
     className: "xg-rider"
@@ -4136,6 +4146,7 @@ Object.assign(window, {
   TrickOrTreat,
   SantaGift,
   santaReady,
+  santaVoice,
   findUnitsIn,
   FullscreenBtn,
   FocusBtn,

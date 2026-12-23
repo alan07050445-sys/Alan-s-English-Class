@@ -34,7 +34,8 @@ ok('載入順序：在 data-core 之後、畫面之前', html.indexOf('data-core
 ok('離線快取和 app 都有接上', /xmas-gift\.js/.test(R('sw.js')) && /window\.SantaGift/.test(R('app.jsx')));
 /* v823：說話、封面按鈕觸發、當天雙倍 */
 const app = R('app.jsx');
-ok('封面「進入課程」一按就觸發，收下後才進教室', /santaReady\(user, myTreat, isTeacher\)\) setSantaCue\(true\); else goCourse\(\)/.test(app) && /<window\.SantaGift cue [^>]*onDone=\{goCourse\}/.test(app));
+ok('封面「進入課程」一按就觸發，收下後才進教室', /santaReady\(user, myTreat, isTeacher\)\) \{ window\.santaVoice\(\); setSantaCue\(true\); \} else goCourse\(\)/.test(app) && /<window\.SantaGift cue [^>]*onDone=\{goCourse\}/.test(app));
+ok('真人錄音：檔案在、按下去就播、快取不攔音檔', fs.statSync(new URL('../santa-hoho.m4a', import.meta.url)).size > 20000 && /if \(!cue\) santaVoice\(\)/.test(sh) && /\\\.m4a\$/.test(R('sw.js')));
 ok('右上角先說話再飛', /不要急著做練習/.test(sh) && /useState\('talk'\)/.test(sh));
 const D = { earnedAtOf: (p) => p.first || p.done || 0,
   computeAutoStars: (w0, o0, items) => { const en = Object.keys(items || {}).filter(k => items[k].done).map(k => ({ id: k, amount: 10, note: k })); return { total: en.length * 10, entries: en }; } };

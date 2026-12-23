@@ -5134,7 +5134,10 @@ function App() {
           setViewLanding(false);
         },
         onBack: grade || skippedLogin || user ? () => {
-          if (window.santaReady && window.santaReady(user, myTreat, isTeacher)) setSantaCue(true);else goCourse();
+          if (window.santaReady && window.santaReady(user, myTreat, isTeacher)) {
+            window.santaVoice();
+            setSantaCue(true);
+          } else goCourse();
         } : null,
         loggedIn: !!user,
         userName: user ? _englishName(user.displayName) || user.displayName || null : null,

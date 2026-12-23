@@ -2347,18 +2347,25 @@ function santaReady(user, treat, isTeacher) {
   if (!X || !user || window.__santaDone || santaLater()) return false;
   return santaPreview(isTeacher) || (X.isOpen() && treat !== undefined && !X.claimedAt(treat));
 }
-/* 聖誕老人開口說話：用裝置內建的中文語音；沒有中文語音就只看對話框 */
-function santaSpeak(text) {
+/* v824（Alan：「直接說 ho ho ho merry christmas 比較好聽」）：真人錄音。
+   santa-hoho.m4a＝Freesound #536245「Ho Ho Ho, Merry Christmas!」by Cloud-10，CC0（可自由使用、不必標註）。
+   ⚠ iPad 只准「手指點下去的當下」開始播，所以封面那顆按鈕按下去就直接叫 santaVoice()，不能等畫面出來再播。
+   播不出來（靜音、擋自動播放）就只看對話框。 */
+let santaAudio = null;
+function santaLoad() {
+  if (!santaAudio && window.Audio) { santaAudio = new window.Audio('santa-hoho.m4a'); santaAudio.preload = 'auto'; }
+  return santaAudio;
+}
+function santaVoice() {
   try {
-    const S = window.speechSynthesis;
-    if (!S || !window.SpeechSynthesisUtterance) return;
-    const vs = S.getVoices() || [], v = vs.find(x => /zh[-_]TW/i.test(x.lang)) || vs.find(x => /^zh/i.test(x.lang));
-    if (vs.length && !v) return;
-    const u = new window.SpeechSynthesisUtterance(text);
-    u.lang = 'zh-TW'; if (v) u.voice = v; u.pitch = 0.6; u.rate = 1;
-    S.cancel(); S.speak(u);
+    const a = santaLoad();
+    if (!a) return;
+    a.currentTime = 0;
+    const p = a.play(); if (p && p.catch) p.catch(() => {});
   } catch (e) {}
 }
+/* 前一天就先抓好，按下去才不會慢半拍 */
+try { const X = window.XmasGift, n = Date.now(); if (X && ((n > X.OPEN - 864e5 && n < X.END) || /[?&]santa=1\b/.test(window.location.search))) santaLoad(); } catch (e) {}
 const XG_PHASE = { talk: 'xg-talk', fly: 'xg-fly', ready: 'xg-ready', shake: 'xg-shake', reveal: 'xg-reveal' };
 /* cue＝從封面按「進入課程」叫出來的（收下之後呼叫 onDone 進教室）；沒有 cue＝已經在教室裡，自己出現 */
 function SantaGift({ user, treat, isTeacher, cue, onDone }) {
@@ -2407,8 +2414,8 @@ function SantaGift({ user, treat, isTeacher, cue, onDone }) {
   const takeOffRef = React.useRef(takeOff); takeOffRef.current = takeOff;
   React.useEffect(() => {
     if (!showing || phase !== 'talk') return;
-    santaSpeak('呵呵呵！不要急著做練習，我有禮物要給你！');
-    const id = setTimeout(() => takeOffRef.current(), 4600);
+    if (!cue) santaVoice();   // 從封面來的，按下去那一刻就已經開始播了
+    const id = setTimeout(() => takeOffRef.current(), 4900);
     return () => clearTimeout(id);
   }, [showing, phase]);
   React.useEffect(() => {
@@ -2457,7 +2464,7 @@ function SantaGift({ user, treat, isTeacher, cue, onDone }) {
       {phase === 'talk' && (
         <div className="xg-peek">
           <div className="xg-peek-s"><SantaRider/></div>
-          <p className="xg-bubble" role="status"><small>Ho ho ho!</small>不要急著做練習，<br/>我有禮物要給你！</p>
+          <p className="xg-bubble" role="status"><small>Ho ho ho! Merry Christmas!</small>不要急著做練習，<br/>我有禮物要給你！</p>
         </div>
       )}
       <div className="xg-stage">
@@ -2609,4 +2616,4 @@ function ReviewPathMap({ rp, isTeacher, just, onClose, onOpenItem, onEdit }) {
     </div>, document.body);
 }
 
-Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, SantaGift, santaReady, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });
+Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, SantaGift, santaReady, santaVoice, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });
