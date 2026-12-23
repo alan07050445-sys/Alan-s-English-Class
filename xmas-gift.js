@@ -37,6 +37,11 @@
   const isOpen = (at) => { const t = at === undefined ? Date.now() : at; return typeof t === 'number' && t >= OPEN && t < END; };
   const claimedAt = (treat) => { const t = treat && treat[KEY]; return isOpen(t === undefined ? null : t) ? t : 0; };
 
+  /* v829（Alan：「星星魔法棒當作禮物的附贈，延續整個 Christmas」）：打開過禮盒的人，魔法棒用到 12/31 晚上。
+     不另外存東西——有領取時間就是有魔法棒。開關存在各自的裝置。 */
+  const WAND_END = Date.parse('2027-01-01T00:00:00+08:00');
+  const wandOn = (treat, at) => !!claimedAt(treat) && (at === undefined ? Date.now() : at) < WAND_END;
+
   function stars(treat, uid) {
     const at = claimedAt(treat);
     if (!at || !uid) return { total: 0, entries: [] };
@@ -88,5 +93,5 @@
     both._xmas = true;
     w.computeTreatStars = both;
   }
-  return { KEY, OPEN, END, TABLE, prize, pick, isOpen, doubleAt, doubleOn, doubled, claimedAt, stars, claim, install };
+  return { KEY, OPEN, END, TABLE, prize, pick, isOpen, doubleAt, doubleOn, doubled, claimedAt, WAND_END, wandOn, stars, claim, install };
 });

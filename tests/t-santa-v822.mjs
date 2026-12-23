@@ -36,7 +36,7 @@ ok('離線快取和 app 都有接上', /xmas-gift\.js/.test(R('sw.js')) && /wind
 const app = R('app.jsx');
 ok('封面「進入課程」一按就觸發，收下後才進教室', /santaReady\(user, myTreat, isTeacher\)\) \{ window\.santaVoice\(\); setSantaCue\(true\); \} else goCourse\(\)/.test(app) && /<window\.SantaGift cue [^>]*onDone=\{goCourse\}/.test(app));
 ok('真人錄音：檔案在、按下去就播、快取不攔音檔', fs.statSync(new URL('../santa-hoho.m4a', import.meta.url)).size > 20000 && /if \(!cue\) santaVoice\(\)/.test(sh) && /\\\.m4a\$/.test(R('sw.js')));
-ok('點綴：拖尾用畫布、離開會收乾淨、減少動態時不出現；雪村不借用 12/26 就收掉的主題圖', /!calm && <SantaSparkle/.test(sh) && /removeEventListener\('pointermove', move\)/.test(sh) && /clearInterval\(dust\)/.test(sh) && !/xg-[^}]*var\(--x-/.test(R('styles-fx.css')));
+ok('點綴：拖尾用畫布、離開會收乾淨、減少動態時不出現；雪村不借用 12/26 就收掉的主題圖', /!calm && <SantaSparkle/.test(sh) && /L\.forEach\(x => window\.removeEventListener/.test(sh) && /clearInterval\(dust\)/.test(sh) && !/xg-[^}]*var\(--x-/.test(R('styles-fx.css')));
 ok('右上角先說話再飛', /不要急著做練習/.test(sh) && /useState\('talk'\)/.test(sh));
 const D = { earnedAtOf: (p) => p.first || p.done || 0,
   computeAutoStars: (w0, o0, items) => { const en = Object.keys(items || {}).filter(k => items[k].done).map(k => ({ id: k, amount: 10, note: k })); return { total: en.length * 10, entries: en }; } };
@@ -47,5 +47,14 @@ ok('12/24、12/26 不加倍', st({ a: { done: T('2026-12-24T23:59:00') } }) === 
 ok('當天做的、之後重做：雙倍還在；以前做過、當天重做：不會變雙倍', st({ a: { done: T('2026-12-30T12:00:00'), first: at } }) === 20 && st({ a: { done: at, first: T('2026-12-01T12:00:00') } }) === 10);
 ok('只有當天那一個加倍；沒完成的沒有', st({ a: { done: at }, b: { done: T('2026-12-20T12:00:00') }, c: { done: null, first: 0 } }) === 30);
 ok('明細看得出哪幾顆是雙倍來的', D.computeAutoStars({}, [], { a: { done: at } }).entries.some(x => /聖誕節雙倍/.test(x.note)));
+/* v829 魔法棒 */
+ok('魔法棒：打開過禮盒才有，用到 12/31 晚上', X.wandOn({ xmas2026: at }, T('2026-12-31T23:59:00')) && !X.wandOn({ xmas2026: at }, T('2027-01-01T00:00:00')) && !X.wandOn(null, at) && !X.wandOn({}, at) && !X.wandOn(undefined, at));
+ok('拿到之前禮盒畫面沒有拖尾（才是驚喜）', /ph\.current === 'wand' \? E\.trail/.test(sh));
+ok('iPad 捲動時拖尾不會斷（用 touchmove、不擋捲動）', /\['touchmove', tm\]/.test(sh) && /passive: true/.test(sh));
+{ const q = new Function('document', sh.slice(sh.indexOf('const WAND_WORK'), sh.indexOf('function WandLayer')) + 'return wandQuiet;');
+  const doc = (f) => ({ documentElement: { classList: { contains: () => f } } });
+  const page = (uz) => ({ classList: { contains: (c) => c === 'page-mission' }, querySelector: () => uz });
+  const el = (p, fc) => ({ closest: (s) => (s === '.fc-player' ? fc : p) });
+  ok('做題時安靜；大廳、單元路線照常', q(doc(false))(el(page(null))) === true && q(doc(false))(el(page({}))) === false && q(doc(false))(el(null)) === false && q(doc(true))(el(null)) === true); }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

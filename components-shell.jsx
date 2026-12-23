@@ -1583,7 +1583,7 @@ function installFestCursor() {
     const timers = new Set();
     const onMove = (e) => {
       const t = e.target;
-      if (!(t && t.closest && t.closest(FEST_CURSOR_ON))) { last = null; return; }
+      if (document.documentElement.classList.contains('xmas-wand') || !(t && t.closest && t.closest(FEST_CURSOR_ON))) { last = null; return; }   // v829：拿到魔法棒就只用魔法棒的
       const x = e.clientX, y = e.clientY;
       if (last && Math.hypot(x - last[0], y - last[1]) < 30) return;
       last = [x, y];
@@ -1978,6 +1978,7 @@ function StarsPanel({ user, onClose, weeks, weekOrder, progItems, checkin, fixed
 
         {tab === 'me' ? (
           <div className="sp-body">
+            <WandRow treat={treat}/>
             {redeems.length > 0 && (
               <div className="sp-req">
                 <div className="sp-shop-head">📬 我的兌換申請</div>
@@ -2385,54 +2386,84 @@ function SantaScene() {
     </div>
   );
 }
-/* 滑鼠／手指拖尾＋點哪裡哪裡放星星＋聖誕老人飛過灑金粉。一張畫布畫完，沒有東西在動就停下來不耗電 */
+/* 星星粒子：一張畫布畫完，沒有東西在動就停下來不耗電。禮盒畫面和全站的魔法棒共用 */
+function sparkEngine(cv, dims, max) {
+  const g = cv.getContext('2d');
+  const COLOR = ['#FFD766', '#FFF3C4', '#FFFFFF', '#FF8A7A', '#8FE0B0', '#9CD2FF'];
+  let P = [], raf = 0, last = 0, W = 0, H = 0;
+  const size = () => { const d = Math.min(2, window.devicePixelRatio || 1); [W, H] = dims(); cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); };
+  const add = (x, y, vx, vy, r, life) => { if (P.length > max) P.shift(); P.push({ x, y, vx, vy, r, life, t: 0, a: Math.random() * 6, w: (Math.random() - .5) * 6, k: Math.random() < .55 ? 0 : Math.random() < .6 ? 1 : 2, c: COLOR[Math.floor(Math.random() * COLOR.length)] }); if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  const burst = (x, y, n, sp) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = sp * (.35 + Math.random() * .65); add(x, y, Math.cos(a) * v, Math.sin(a) * v - sp * .25, 5 + Math.random() * 8, .8 + Math.random() * .7); } };
+  const draw = (p) => {
+    const o = 1 - p.t / p.life, r = p.r * (.5 + o * .5);
+    g.save(); g.globalAlpha = Math.min(1, o * 1.6); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = g.strokeStyle = p.c;
+    g.beginPath();
+    if (p.k === 0) { for (let i = 0; i < 10; i++) { const q = i % 2 ? r * .45 : r, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fill(); }
+    else if (p.k === 1) { g.lineWidth = Math.max(1.4, r * .2); g.lineCap = 'round'; for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(-Math.cos(a) * r, -Math.sin(a) * r); } g.stroke(); }
+    else { g.arc(0, 0, r * .38, 0, 6.283); g.fill(); }
+    g.restore();
+  };
+  const tick = (now) => {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    g.clearRect(0, 0, W, H);
+    P = P.filter(p => (p.t += dt) < p.life);
+    P.forEach(p => { p.vy += 190 * dt; p.vx *= .985; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.w * dt; draw(p); });
+    raf = P.length ? requestAnimationFrame(tick) : 0;
+  };
+  /* 從上一點拉一串星星到這一點；gap＝多遠放一顆 */
+  const trail = (a, x, y, gap) => {
+    if (!a) return true;
+    const d = Math.hypot(x - a[0], y - a[1]), n = Math.min(8, Math.floor(d / gap));
+    for (let i = 1; i <= n; i++) add(a[0] + (x - a[0]) * i / n, a[1] + (y - a[1]) * i / n, (Math.random() - .5) * 60, (Math.random() - .5) * 50 - 10, 4 + Math.random() * 7, .55 + Math.random() * .5);
+    return n > 0;
+  };
+  size();
+  window.addEventListener('resize', size);
+  return { add, burst, trail, w: () => W, h: () => H, stop: () => { cancelAnimationFrame(raf); raf = 0; P = []; window.removeEventListener('resize', size); } };
+}
+/* 手指或滑鼠 → 回報位置。
+   ⚠ 手指一定要用 touchmove：iPad 開始捲動之後 pointermove 就不來了，拖尾會斷。 */
+function sparkInput(on) {
+  let last = null;
+  const go = (t, x, y) => { if (on.move(t, last, x, y)) last = [x, y]; };
+  const mm = (e) => { if (e.pointerType !== 'touch') go(e.target, e.clientX, e.clientY); };
+  const md = (e) => { if (e.pointerType !== 'touch') { last = [e.clientX, e.clientY]; on.down(e.target, e.clientX, e.clientY); } };
+  const ts = (e) => { const p = e.touches[0]; if (p) { last = [p.clientX, p.clientY]; on.down(e.target, p.clientX, p.clientY); } };
+  const tm = (e) => { const p = e.touches[0]; if (p) go(e.target, p.clientX, p.clientY); };
+  const te = () => { last = null; };   // 手指離開再碰別處，不要拉出一條線
+  const L = [['pointermove', mm], ['pointerdown', md], ['touchstart', ts], ['touchmove', tm], ['touchend', te], ['touchcancel', te]];
+  L.forEach(x => window.addEventListener(x[0], x[1], { passive: true }));
+  return () => L.forEach(x => window.removeEventListener(x[0], x[1]));
+}
+/* 禮盒畫面：聖誕老人飛過灑金粉、開獎煙火。v829：拖尾要等拿到魔法棒才有，才像真的收到禮物 */
 function SantaSparkle({ phase }) {
-  const ref = React.useRef(null), api = React.useRef(null);
+  const ref = React.useRef(null), api = React.useRef(null), ph = React.useRef(phase);
+  ph.current = phase;
   React.useEffect(() => {
-    const cv = ref.current, box = cv.parentElement, g = cv.getContext('2d');
-    const COLOR = ['#FFD766', '#FFF3C4', '#FFFFFF', '#FF8A7A', '#8FE0B0', '#9CD2FF'];
-    let P = [], raf = 0, last = 0, px = null, py = null, W = 0, H = 0;
-    const size = () => { const d = Math.min(2, window.devicePixelRatio || 1); W = box.clientWidth; H = box.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); };
-    const add = (x, y, vx, vy, r, life) => { if (P.length > 320) P.shift(); P.push({ x, y, vx, vy, r, life, t: 0, a: Math.random() * 6, w: (Math.random() - .5) * 6, k: Math.random() < .55 ? 0 : Math.random() < .6 ? 1 : 2, c: COLOR[Math.floor(Math.random() * COLOR.length)] }); if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
-    const burst = (x, y, n, sp) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = sp * (.35 + Math.random() * .65); add(x, y, Math.cos(a) * v, Math.sin(a) * v - sp * .25, 5 + Math.random() * 8, .8 + Math.random() * .7); } };
-    const draw = (p) => {
-      const o = 1 - p.t / p.life, r = p.r * (.5 + o * .5);
-      g.save(); g.globalAlpha = Math.min(1, o * 1.6); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = g.strokeStyle = p.c;
-      g.beginPath();
-      if (p.k === 0) { for (let i = 0; i < 10; i++) { const q = i % 2 ? r * .45 : r, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fill(); }
-      else if (p.k === 1) { g.lineWidth = Math.max(1.4, r * .2); g.lineCap = 'round'; for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(-Math.cos(a) * r, -Math.sin(a) * r); } g.stroke(); }
-      else { g.arc(0, 0, r * .38, 0, 6.283); g.fill(); }
-      g.restore();
-    };
-    const tick = (now) => {
-      const dt = Math.min(.05, (now - last) / 1000); last = now;
-      g.clearRect(0, 0, W, H);
-      P = P.filter(p => (p.t += dt) < p.life);
-      P.forEach(p => { p.vy += 190 * dt; p.vx *= .985; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.w * dt; draw(p); });
-      raf = P.length ? requestAnimationFrame(tick) : 0;
-    };
-    const move = (e) => {
-      const x = e.clientX, y = e.clientY;
-      if (px != null) { const d = Math.hypot(x - px, y - py), n = Math.min(8, Math.floor(d / 9)); if (!n) return;
-        for (let i = 1; i <= n; i++) add(px + (x - px) * i / n, py + (y - py) * i / n, (Math.random() - .5) * 60, (Math.random() - .5) * 50 - 10, 4 + Math.random() * 7, .55 + Math.random() * .5); }
-      px = x; py = y;
-    };
-    const down = (e) => { px = e.clientX; py = e.clientY; burst(px, py, 16, 230); };
-    const up = (e) => { if (e.pointerType !== 'mouse') px = null; };   // 手指離開再碰別處，不要拉出一條線
-    /* 聖誕老人尾巴的金粉：看得到的那一隻後面灑 */
+    const cv = ref.current, box = cv.parentElement;
+    const E = sparkEngine(cv, () => [box.clientWidth, box.clientHeight], 320);
+    const off = sparkInput({
+      move: (t, a, x, y) => (ph.current === 'wand' ? E.trail(a, x, y, 9) : true),
+      down: (t, x, y) => { if (ph.current === 'wand') E.burst(x, y, 16, 230); },
+    });
+    /* 聖誕老人尾巴、魔法棒頂端的金粉 */
     const dust = setInterval(() => {
       if (document.hidden) return;
+      const wd = box.querySelector('.xg-wand-tip'), w = wd && wd.getBoundingClientRect();
+      if (w) { E.add(w.left + w.width / 2, w.top + w.height / 2, (Math.random() - .5) * 160, -40 - Math.random() * 90, 4 + Math.random() * 6, .7 + Math.random() * .6); return; }
       const s = box.querySelector('.xg-tour') || box.querySelector('.xg-fly .xg-rider, .xg-fly.xg-back .xg-rider');
       const r = s && s.getBoundingClientRect();
-      if (r && r.right > 0 && r.left < W) for (let i = 0; i < 2; i++) add(r.left + r.width * .9, r.top + r.height * (.45 + Math.random() * .35), 30 + Math.random() * 60, Math.random() * 30, 3 + Math.random() * 5, .8 + Math.random() * .7);
+      if (r && r.right > 0 && r.left < E.w()) for (let i = 0; i < 2; i++) E.add(r.left + r.width * .9, r.top + r.height * (.45 + Math.random() * .35), 30 + Math.random() * 60, Math.random() * 30, 3 + Math.random() * 5, .8 + Math.random() * .7);
     }, 70);
-    size();
-    window.addEventListener('resize', size); window.addEventListener('pointermove', move, { passive: true }); window.addEventListener('pointerdown', down, { passive: true });
-    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-    api.current = { burst, w: () => W, h: () => H, box };
-    return () => { cancelAnimationFrame(raf); clearInterval(dust); window.removeEventListener('resize', size); window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', down); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    api.current = { burst: E.burst, w: E.w, h: E.h, box };
+    return () => { clearInterval(dust); off(); E.stop(); };
   }, []);
   React.useEffect(() => {   // 開獎：禮盒先噴一次，數字跑完兩邊再放煙火
+    if (phase === 'wand' && api.current) {
+      const A = api.current, b = A.box.querySelector('.xg-open'), r = b && b.getBoundingClientRect();
+      if (r) A.burst(r.left + r.width / 2, r.top + r.height * .3, 70, 460);
+      return;
+    }
     if (phase !== 'reveal' || !api.current) return;
     const A = api.current, b = A.box.querySelector('.xg-open'), r = b && b.getBoundingClientRect();
     if (r) A.burst(r.left + r.width / 2, r.top + r.height * .35, 60, 420);
@@ -2440,6 +2471,63 @@ function SantaSparkle({ phase }) {
     return () => ids.forEach(clearTimeout);
   }, [phase]);
   return <canvas className="xg-spark" ref={ref} aria-hidden="true"/>;
+}
+/* v829 🪄 星星魔法棒：禮盒裡的第二個禮物。拿到之後全站都能用，用到 12/31。
+   做題的時候只在點下去的地方冒幾顆小星星，不拉尾巴、不換游標，題目和答案才不會被蓋住。 */
+const WAND_OFF = 'alan-wand-off';
+const wandHas = (treat) => !!(window.__wandDemo || (window.XmasGift && window.XmasGift.wandOn(treat)));
+const wandMuted = () => { try { return localStorage.getItem(WAND_OFF) === '1'; } catch (e) { return false; } };
+const wandPing = () => window.dispatchEvent(new Event('alan-wand'));
+const isCalm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+function useWand(treat) {
+  const [, set] = React.useState(0);
+  React.useEffect(() => { const f = () => set(n => n + 1); window.addEventListener('alan-wand', f); return () => window.removeEventListener('alan-wand', f); }, []);
+  const has = wandHas(treat) && !isCalm();
+  return { has, on: has && !wandMuted() };
+}
+function SantaWand({ tip }) {
+  return (
+    <svg className="xg-wandsvg" viewBox="0 0 120 120" aria-hidden="true">
+      <path d="M46 46 L106 106" stroke="#fff" strokeWidth="13" strokeLinecap="round"/><path d="M46 46 L106 106" stroke="#C5302B" strokeWidth="13" strokeLinecap="round" strokeDasharray="9 13"/>
+      <path d="M38 4 47 27 72 29 53 45 59 69 38 56 17 69 23 45 4 29 29 27Z" fill="#FFD766" stroke="#7A4A00" strokeWidth="3" strokeLinejoin="round"/><path d="M38 16 43 31 38 34 31 32Z" fill="#fff" opacity=".7"/>
+      {tip && <circle className="xg-wand-tip" cx="38" cy="38" r="4" fill="none"/>}
+    </svg>
+  );
+}
+const WAND_WORK = '.page-mission, .fc-player, .mk-overlay, .dl-ov';
+function wandQuiet(t) {   // 正在做題？
+  if (document.documentElement.classList.contains('focus-on')) return true;
+  const p = t.closest(WAND_WORK);
+  return !!p && !(p.classList.contains('page-mission') && p.querySelector('.uz') && !t.closest('.fc-player'));
+}
+function WandLayer({ treat }) {
+  const { on } = useWand(treat), ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!on || !ref.current) return;
+    const root = document.documentElement;
+    root.classList.add('xmas-wand');
+    const E = sparkEngine(ref.current, () => [window.innerWidth, window.innerHeight], 160);
+    const alive = (t) => t && t.closest && !t.closest('.xg-back, input, textarea, select, [contenteditable="true"]') && (window.__wandDemo || Date.now() < window.XmasGift.WAND_END);
+    const off = sparkInput({
+      move: (t, a, x, y) => { if (!alive(t)) return true; const q = wandQuiet(t); root.classList.toggle('xmas-wand-quiet', q); return q ? true : E.trail(a, x, y, 14); },
+      down: (t, x, y) => { if (!alive(t)) return; if (wandQuiet(t)) { for (let i = 0; i < 4; i++) E.add(x, y, (Math.random() - .5) * 150, -30 - Math.random() * 70, 3 + Math.random() * 3, .4 + Math.random() * .2); } else E.burst(x, y, 12, 210); },
+    });
+    return () => { off(); E.stop(); root.classList.remove('xmas-wand', 'xmas-wand-quiet'); };
+  }, [on]);
+  return on ? ReactDOM.createPortal(<canvas className="xg-site-spark" ref={ref} aria-hidden="true"/>, document.body) : null;
+}
+/* 「我的星星」裡看得到自己的魔法棒，也可以先收起來 */
+function WandRow({ treat }) {
+  const { has, on } = useWand(treat);
+  if (!has) return null;
+  const flip = () => { try { if (on) localStorage.setItem(WAND_OFF, '1'); else localStorage.removeItem(WAND_OFF); } catch (e) {} wandPing(); };
+  return (
+    <div className="wand-row">
+      <SantaWand/>
+      <div><b>星星魔法棒</b><span>聖誕老人送的禮物，可以用到 12/31</span></div>
+      <button onClick={flip} aria-pressed={on}>{on ? '先收起來' : '拿出來用'}</button>
+    </div>
+  );
 }
 /* 還有禮盒要送嗎？封面的「進入課程」按下去之前問這個（app.jsx） */
 const santaPreview = (isTeacher) => !!isTeacher && /[?&]santa=1\b/.test(window.location.search);
@@ -2468,14 +2556,14 @@ function santaVoice() {
 }
 /* 前一天就先抓好，按下去才不會慢半拍 */
 try { const X = window.XmasGift, n = Date.now(); if (X && ((n > X.OPEN - 864e5 && n < X.END) || /[?&]santa=1\b/.test(window.location.search))) santaLoad(); } catch (e) {}
-const XG_PHASE = { talk: 'xg-talk', fly: 'xg-fly', ready: 'xg-ready', shake: 'xg-shake', reveal: 'xg-reveal' };
+const XG_PHASE = { talk: 'xg-talk', fly: 'xg-fly', ready: 'xg-ready', shake: 'xg-shake', reveal: 'xg-reveal', wand: 'xg-reveal xg-wandin' };
 /* cue＝從封面按「進入課程」叫出來的（收下之後呼叫 onDone 進教室）；沒有 cue＝已經在教室裡，自己出現 */
 function SantaGift({ user, treat, isTeacher, cue, onDone }) {
   const X = window.XmasGift;
   const preview = santaPreview(isTeacher);
   const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [, setTick] = React.useState(0);
-  const [phase, setPhase] = React.useState('talk');   // talk（右上角說話）→ fly → ready → shake → reveal
+  const [phase, setPhase] = React.useState('talk');   // talk（右上角說話）→ fly → ready → shake → reveal → wand（v829 第二個禮物）
   const [closed, setClosed] = React.useState(false);
   const [mini, setMini] = React.useState(santaLater);
   const backRef = React.useRef(null);
@@ -2491,7 +2579,7 @@ function SantaGift({ user, treat, isTeacher, cue, onDone }) {
   })), []);
   const prize = !X ? 0 : preview ? demo : X.prize(user && user.uid);
   const claimed = !!(X && X.claimedAt(treat));
-  const open = !!(X && user && !closed && !window.__santaDone && (preview || (X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal'))));
+  const open = !!(X && user && !closed && !window.__santaDone && (preview || (X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal' || phase === 'wand'))));
   const showing = open && !mini;
 
   /* 倒數歸零的那一秒要自己出現：只在活動結束前、還沒領的時候才走秒 */
@@ -2552,7 +2640,8 @@ function SantaGift({ user, treat, isTeacher, cue, onDone }) {
       .catch(() => { busyRef.current = false; setPhase('ready'); setErr('網路不太穩，禮盒沒打開，再點一次試試看'); });
   };
   const later = () => { setMini(true); setPhase('ready'); window.__santaMini = true; if (!preview) { try { sessionStorage.setItem('alan-santa-mini', '1'); } catch (e) {} } if (onDone) onDone(); };
-  const finish = () => { window.__santaDone = true; setClosed(true); if (onDone) onDone(); };
+  const finish = () => { window.__santaDone = true; if (preview) window.__wandDemo = true; try { localStorage.removeItem(WAND_OFF); } catch (e) {} wandPing(); setClosed(true); if (onDone) onDone(); };
+  const more = () => { if (calm) finish(); else { if (window.playSound) window.playSound('complete'); setPhase('wand'); } };   // 減少動態的人看不到拖尾，就不送
   const x2 = X.doubleOn() || preview;
   const reopen = () => { setMini(false); setPhase('ready'); window.__santaMini = false; try { sessionStorage.removeItem('alan-santa-mini'); } catch (e) {} };
 
@@ -2574,8 +2663,8 @@ function SantaGift({ user, treat, isTeacher, cue, onDone }) {
       )}
       <div className="xg-stage">
         <div className="xg-rider"><SantaRider/></div>
-        {phase !== 'reveal' && <button className="xg-box" onClick={openBox} disabled={phase !== 'ready'} aria-label="打開禮盒"><span className="xg-glow" aria-hidden="true"/><SantaBox/></button>}
-        {phase !== 'reveal' && (
+        {phase !== 'reveal' && phase !== 'wand' && <button className="xg-box" onClick={openBox} disabled={phase !== 'ready'} aria-label="打開禮盒"><span className="xg-glow" aria-hidden="true"/><SantaBox/></button>}
+        {phase !== 'reveal' && phase !== 'wand' && (
           <div className="xg-say">
             <h2>Merry Christmas!</h2>
             <p>聖誕老人送你一個禮盒，點一下打開它</p>
@@ -2583,7 +2672,7 @@ function SantaGift({ user, treat, isTeacher, cue, onDone }) {
             <button className="xg-later" onClick={later} disabled={phase !== 'ready'}>等一下再開</button>
           </div>
         )}
-        {phase === 'reveal' && <div className="xg-open" aria-hidden="true"><span className="xg-glow"/><SantaBox/></div>}
+        {(phase === 'reveal' || phase === 'wand') && <div className="xg-open" aria-hidden="true"><span className="xg-glow"/><SantaBox/></div>}
         {phase === 'reveal' && (
           <div className="xg-win">
             <span className="xg-rays" aria-hidden="true"/>
@@ -2592,7 +2681,17 @@ function SantaGift({ user, treat, isTeacher, cue, onDone }) {
             <p className="xg-line">{prize >= 1000 ? '哇！超級大獎！' : prize >= 600 ? '好棒！手氣很好喔！' : '星星已經放進你的口袋了！'}</p>
             {x2 && <p className="xg-x2">今天做練習，星星 <b>×2</b></p>}
             {preview && <p className="xg-err">（老師試看：不會存、也不會給星星）</p>}
-            <button className="xg-ok" onClick={finish}>{cue ? '收下，開始練習 →' : '收下 🎁'}</button>
+            <button className="xg-ok" onClick={more}>收下星星 ⭐</button>
+          </div>
+        )}
+        {phase === 'wand' && (
+          <div className="xg-win xg-win2" key="wand">
+            <span className="xg-rays" aria-hidden="true"/>
+            <div className="xg-wandfly"><SantaWand tip/></div>
+            <p className="xg-got">等一下，禮盒裡還有一個禮物！</p>
+            <h2 className="xg-wandname">星星魔法棒</h2>
+            <p className="xg-line">{window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? '用手指在螢幕上滑滑看' : '動動滑鼠看看'}，星星會跟著你走！<br/>整個網站都可以用，用到 12/31</p>
+            <button className="xg-ok" onClick={finish}>{cue ? '帶著魔法棒進教室 →' : '收下魔法棒'}</button>
           </div>
         )}
       </div>
@@ -2723,4 +2822,4 @@ function ReviewPathMap({ rp, isTeacher, just, onClose, onOpenItem, onEdit }) {
     </div>, document.body);
 }
 
-Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, SantaGift, santaReady, santaVoice, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });
+Object.assign(window, { doomOn, doomParts, fcTabletLandscape, ReviewPathCard, ReviewPathMap, Boom, Footer, TrickOrTreat, SantaGift, WandLayer, santaReady, santaVoice, findUnitsIn, FullscreenBtn, FocusBtn, Icon, Header, Hero, LoginScreen, LockScreen, EditableText, GradeSelector, StarBurst, MobileNav, LoadingScreen, WelcomeGuide, SpotlightTour, spawnPageWave, StarsPanel, CheckinPanel, SHOP_ITEMS, FestSnow });

@@ -6408,7 +6408,9 @@ function App() {
     weeks: weeks,
     weekOrder: weekOrder,
     grade: grade
-  }), starBurst && /*#__PURE__*/React.createElement(window.StarBurst, {
+  }), user && window.WandLayer && /*#__PURE__*/React.createElement(window.WandLayer, {
+    treat: myTreat
+  }), "   ", starBurst && /*#__PURE__*/React.createElement(window.StarBurst, {
     onDone: () => setStarBurst(false)
   }), showLoader && /*#__PURE__*/React.createElement(window.LoadingScreen, {
     fading: loaderFading

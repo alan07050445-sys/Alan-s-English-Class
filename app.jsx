@@ -4622,6 +4622,7 @@ function App() {
 
       {/* v375(#7): ⭐ 慶祝動畫——本來 starBurst 這個 state 從來沒被畫出來，
           所以全站的 triggerStarBurst() 其實什麼都沒發生。補上。 */}
+      {user && window.WandLayer && <window.WandLayer treat={myTreat}/>}   {/* v829 🪄 星星魔法棒（打開過聖誕禮盒的人） */}
       {starBurst && <window.StarBurst onDone={() => setStarBurst(false)}/>}
 
       {/* LoadingScreen is always the LAST child of this Fragment.

@@ -9644,15 +9644,13 @@ function wgPlan(props) {
 }
 /* 老師講的話：照課表和作業組出來，不用每週打字 */
 function wgSay({
-  steps,
-  others,
-  wait
+  steps
 }, {
   nextF,
   when
 } = {}) {
   /* v827（Alan：「會不會太亂？小朋友有點眼花撩亂」）：信只講「要準備什麼、要考什麼」。
-     「老師還在準備」「用 Week 15 的練習」小朋友看了也不能做什麼，下一頁本來就看得到 → 只有整週都沒東西時才講一句。 */
+     「老師還在準備」「用 Week 15 的練習」小朋友看了也不能做什麼，下一頁本來就看得到 → 不寫。整週都沒東西時由 wgNow 講一句。 */
   var lines = [],
     wk = when || '這週';
   ['外師', '中師', ''].forEach(side => {
@@ -9673,18 +9671,19 @@ function wgSay({
     var examTxt = exam ? (name.startsWith(wk) ? exam.replace(wk, '') : exam) + '，' : '';
     if (parts.length) lines.push(`${name}${examTxt}${soon && !lines.length ? wk : ''}要準備 ${parts.join('，還有 ')}。`);else if (exam) lines.push(`${name}${examTxt.slice(0, -1)}。`);
   });
-  if (!steps.length) {
-    var p = others.find(o => o.pastNo && o.unit.next);
-    if (p) lines.push(`${wk}先練 Week ${p.pastNo} 的 ${p.subj}。`);else if (wait.length) lines.push(`${wk}的練習老師還在準備，好了就會出現在這裡。`);
-  }
   return lines;
 }
 function wgNow({
   steps,
-  cur
-}) {
+  cur,
+  others
+}, when) {
   var lab = x => (x.side ? x.side + '的 ' : ' ') + x.subj;
-  if (!steps.length) return '';
+  if (!steps.length) {
+    // v828：這週沒有練習 → 有前幾週的就先練那個（不再接「練習還沒放上來」，兩句會打架）
+    var p = (others || []).find(o => o.pastNo && o.unit.next);
+    return p ? `${when || '這週'}先練 Week ${p.pastNo} 的 ${p.subj}。` : '';
+  }
   if (cur < 0) return '太棒了！這週要準備的都完成了。';
   var s = steps[cur],
     did = steps.filter(x => x.done);
@@ -9853,10 +9852,11 @@ function GuideFlow({
   var say = () => {
     var own = String(week && week.guideSay || '').trim(),
       note = String(week && week.parentNote || '').trim(),
-      now = wgNow(plan);
+      wk0 = isCurrent ? '這週' : `第 ${no} 週`,
+      now = wgNow(plan, wk0);
     var lines = own ? own.split(/\n+/) : wgSay(plan, {
       nextF,
-      when: isCurrent ? '這週' : `第 ${no} 週`
+      when: wk0
     });
     return /*#__PURE__*/React.createElement("div", {
       className: "gf-spread"

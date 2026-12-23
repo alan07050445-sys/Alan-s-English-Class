@@ -7353,9 +7353,9 @@ function wgPlan(props) {
   return { steps, others, wait, cur: steps.findIndex(s => !s.done) };
 }
 /* 老師講的話：照課表和作業組出來，不用每週打字 */
-function wgSay({ steps, others, wait }, { nextF, when } = {}) {
+function wgSay({ steps }, { nextF, when } = {}) {
   /* v827（Alan：「會不會太亂？小朋友有點眼花撩亂」）：信只講「要準備什麼、要考什麼」。
-     「老師還在準備」「用 Week 15 的練習」小朋友看了也不能做什麼，下一頁本來就看得到 → 只有整週都沒東西時才講一句。 */
+     「老師還在準備」「用 Week 15 的練習」小朋友看了也不能做什麼，下一頁本來就看得到 → 不寫。整週都沒東西時由 wgNow 講一句。 */
   const lines = [], wk = when || '這週';
   ['外師', '中師', ''].forEach(side => {
     const mine = steps.filter(s => s.side === side), bySubj = {};
@@ -7372,16 +7372,14 @@ function wgSay({ steps, others, wait }, { nextF, when } = {}) {
     if (parts.length) lines.push(`${name}${examTxt}${soon && !lines.length ? wk : ''}要準備 ${parts.join('，還有 ')}。`);
     else if (exam) lines.push(`${name}${examTxt.slice(0, -1)}。`);
   });
-  if (!steps.length) {
-    const p = others.find(o => o.pastNo && o.unit.next);
-    if (p) lines.push(`${wk}先練 Week ${p.pastNo} 的 ${p.subj}。`);
-    else if (wait.length) lines.push(`${wk}的練習老師還在準備，好了就會出現在這裡。`);
-  }
   return lines;
 }
-function wgNow({ steps, cur }) {
+function wgNow({ steps, cur, others }, when) {
   const lab = (x) => (x.side ? x.side + '的 ' : ' ') + x.subj;
-  if (!steps.length) return '';
+  if (!steps.length) {                                         // v828：這週沒有練習 → 有前幾週的就先練那個（不再接「練習還沒放上來」，兩句會打架）
+    const p = (others || []).find(o => o.pastNo && o.unit.next);
+    return p ? `${when || '這週'}先練 Week ${p.pastNo} 的 ${p.subj}。` : '';
+  }
   if (cur < 0) return '太棒了！這週要準備的都完成了。';
   const s = steps[cur], did = steps.filter(x => x.done);
   if (did.length) return `${wgUniq(did.map(x => lab(x).trim())).join('、')} 完成了，做得很好！接下來練${lab(s)}。`;
@@ -7437,8 +7435,8 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
   const sideZh = (s) => (s ? <span className="gf-side">{s}</span> : null);
 
   const say = () => {
-    const own = String((week && week.guideSay) || '').trim(), note = String((week && week.parentNote) || '').trim(), now = wgNow(plan);
-    const lines = own ? own.split(/\n+/) : wgSay(plan, { nextF, when: isCurrent ? '這週' : `第 ${no} 週` });
+    const own = String((week && week.guideSay) || '').trim(), note = String((week && week.parentNote) || '').trim(), wk0 = isCurrent ? '這週' : `第 ${no} 週`, now = wgNow(plan, wk0);
+    const lines = own ? own.split(/\n+/) : wgSay(plan, { nextF, when: wk0 });
     return (
       <div className="gf-spread">
         <figure className="gf-photo"><img src={gfImg(plan.steps[Math.max(0, plan.cur)] && plan.steps[Math.max(0, plan.cur)].cat)} alt=""/></figure>
