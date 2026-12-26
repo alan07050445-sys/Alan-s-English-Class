@@ -2120,14 +2120,16 @@ function App() {
       const kinds = plan.kinds.length ? plan.kinds : ['flashcard', 'quiz', 'def-match', 'fillblank', 'spelling'];
       say('出題中…（單字練習）');
       const pastImgs = window.wordImages ? window.wordImages.load() : null;   // v756: 同時去找以前的圖
-      const ai = await window.aiMakeVocabExercises(words, { hint: title, grade: g, teacherNote: note });
+      const VC = window.VocabClear, vcNote = VC.note(note);   // v831：每一格只能有一個合理答案
+      const ai = await VC.rows(window.aiMakeVocabExercises(words, { hint: title, grade: g, teacherNote: vcNote }),
+        { words, grade: g, ask: kinds.indexOf('fillblank') >= 0 && window._aiAsk, onStage: () => say('出題中…（檢查填空的選項）') });
       /* 短文填空與字義選擇比較慢，而且**失敗不可以拖垮其他已經出好的**（v473 的教訓）。 */
       let story = null, sense = null;
       /* v542：合併很多字的時候短文要出好幾篇（幾篇由程式算） */
       let stories = [];
       if (kinds.indexOf('story') >= 0 && window.aiMakeVocabStories) {
         say('出題中…（短文填空）');
-        stories = await window.aiMakeVocabStories(words, { hint: title, grade: g, teacherNote: note })
+        stories = await VC.stories(window.aiMakeVocabStories(words, { hint: title, grade: g, teacherNote: vcNote }), { words, ask: window._aiAsk })
           .catch(() => []);
         stories = (stories || []).filter(x => x && !x.error);
       }

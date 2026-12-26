@@ -1651,8 +1651,11 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
          不是兩個相加。短文失敗不影響單字題目——它只是少一個練習。
          v407：短文的第三層保底要用到「填空題」的例句，所以把同一個 promise
          當 rescue 傳進去——它只在真的漏字時才會 await，並行完全沒被打斷。 */
-      const exP = window.aiMakeVocabExercises(words, { hint: title.trim(), grade, teacherNote: aiNote, onProgress: (done) => setBusy(done) });
       const drop = (n2) => setSlow(xs => xs.filter(x => x !== n2));
+      /* v831：每一格只能有一個合理答案——出完再叫另一個 AI 逐格檢查，不清楚的重寫（vocab-clear.js） */
+      const VC = window.VocabClear, vcNote = VC.note(aiNote);
+      const exP = VC.rows(window.aiMakeVocabExercises(words, { hint: title.trim(), grade, teacherNote: vcNote, onProgress: (done) => setBusy(done) }),
+        { words, grade, ask: picked.fillblank && window._aiAsk, onStage: () => setSlow(xs => xs.concat('填空的選項檢查')) });
       const seP = (picked.sense && canDo.sense && window.aiMakeVocabSense)
         ? window.aiMakeVocabSense(words, { hint: title.trim(), grade, teacherNote: aiNote })
             .catch(e => e).then(x => { drop('字義選擇'); return x; })
@@ -1660,9 +1663,9 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
       /* v542：一次出好幾篇（幾篇由程式照單字數算，不是叫 AI 自己拆——
          Alan 試過在「特別要求」裡叫 AI 拆三篇，做不到）。 */
       const stP = (picked.story && canDo.story && window.aiMakeVocabStories)
-        ? window.aiMakeVocabStories(words, { hint: title.trim(), grade, teacherNote: aiNote,
+        ? VC.stories(window.aiMakeVocabStories(words, { hint: title.trim(), grade, teacherNote: vcNote,
             per: Math.min(maxQ, (window.QS_SPLIT && window.QS_SPLIT.story.per) || 6),
-            rescue: () => exP })
+            rescue: () => exP }), { words, ask: window._aiAsk })
             .catch(e => e).then(x => { drop('短文填空'); return x; })
         : Promise.resolve(null);
       exP.then(() => setSlow([
@@ -1679,10 +1682,12 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
       /* ⚠ 一篇失敗不可以拖垮其他篇，但失敗的那幾篇要講出來（v473 的教訓） */
       const bad = st.filter(x => x && x.error).length;
       if (bad) soft.push(`短文填空有 ${bad} 篇`);
+      const unsure = (r._clear && r._clear.failed) || st.some(x => x && x.clearFailed);
       setRows(r);
       setStories(st.filter(x => x && !x.error));
       setSense(se || []);
       if (soft.length) setAiErr(`其他都出好了，只有${soft.join('、')}這次沒出來（AI 回得不乾淨）。想要的話再按一次。`);
+      else if (unsure) setAiErr('題目都出好了，但「選項會不會有兩個都對」這次沒檢查完（AI 忙線）。建立前請自己看一下填空題。');
     } catch (e) { setAiErr((e && e.message) || 'AI 出題失敗，請再試一次。'); }
     setSlow([]); setBusy(0);   // v476：失敗也要歸零，不然按鈕永遠卡在「還在出…」
   };
@@ -1830,6 +1835,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
                     if ((c.extra || []).length)   bad.push(`挖到不是這一課的字：${c.extra.join('、')}`);
                     if ((c.leaked || []).length)  bad.push(`答案出現在括號外面：${c.leaked.join('、')}`);
                     if ((c.dupes || []).length)   bad.push(`同一個字用了兩次以上（一個字只能用一次）：${c.dupes.join('、')}`);   // v603
+                    if ((story.unclear || []).length) bad.push(`第 ${story.unclear.join('、')} 格可能有兩個字都說得通，請看一下`);   // v831
                     if (c.short)                  bad.push(`文章偏短（${c.wordCount} 字，建議 150 字以上，結構才完整）`);   // v604
                     return (
                       <div className="qs-story-one" key={si}>
@@ -1843,11 +1849,11 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
                             onClick={async () => {
                               setReStoryAt(si);
                               try {
-                                const st2 = await window.aiMakeVocabStory(mine, {
-                                  hint: title.trim(), grade, teacherNote: aiNote,
+                                const st2 = await window.VocabClear.story(await window.aiMakeVocabStory(mine, {
+                                  hint: title.trim(), grade, teacherNote: window.VocabClear.note(aiNote),
                                   blanks: Math.min(maxQ, (window.QS_SPLIT && window.QS_SPLIT.story.per) || 6),
                                   avoid: stories.filter((_, j) => j !== si).map(x => String(x.full || x.passage || '')),
-                                  rescue: () => rows });
+                                  rescue: () => rows }), { words, ask: window._aiAsk });
                                 if (st2) upd(si, { ...st2, words: mine });
                               } catch (e) { /* 失敗就維持原本那一篇，不要把老師手上的東西弄不見 */ }
                               setReStoryAt(-1);
@@ -2166,12 +2172,14 @@ function ReviewGroupModal({ open, groupName, catId, items, weekChoices, curWeekI
       }
       const wantStory = kinds.indexOf('story') >= 0;
       const wantSense = kinds.indexOf('sense') >= 0;
-      const exP = window.aiMakeVocabExercises(w, { hint: groupName, grade, teacherNote: note, avoid: seen,
-                                                   onProgress: (d) => setBusy(d) });
+      const VC = window.VocabClear, vcNote = VC.note(note);   // v831
+      const exP = VC.rows(window.aiMakeVocabExercises(w, { hint: groupName, grade, teacherNote: vcNote, avoid: seen,
+                                                   onProgress: (d) => setBusy(d) }),
+        { words: w, grade, ask: kinds.indexOf('fillblank') >= 0 && window._aiAsk, onStage: () => setSlow(xs => xs.concat('填空的選項檢查')) });
       const drop = (n2) => setSlow(xs => xs.filter(x => x !== n2));
       /* v542：複習一整組（可能是合併來的好幾十個字）也要拆成好幾篇 */
       const stP = wantStory && window.aiMakeVocabStories
-        ? window.aiMakeVocabStories(w, { hint: groupName, grade, teacherNote: note, avoid: seen, rescue: () => exP })
+        ? VC.stories(window.aiMakeVocabStories(w, { hint: groupName, grade, teacherNote: vcNote, avoid: seen, rescue: () => exP }), { words: w, ask: window._aiAsk })
             .catch(e => e).then(r => { drop('短文填空'); return r; })
         : Promise.resolve(null);
       // v473：字義選擇也要能複習（avoid 一樣送進去，短文不會跟上次一樣）
@@ -3007,7 +3015,9 @@ function qsBuildItems({ words, title, kinds, ai, story, stories, sense, maxQ }) 
       if (!sentence) return null;
       const answer  = (a && a.answer) || w.term;
       const explain = (a && a.explain) || (w.zh ? `${w.term} = ${w.zh}` : '');
-      return { id: 'q' + stamp + i + rnd(), sentence, answer, explain };
+      /* v831：檢查後還是分不開的字（意思本來就很像）→ 這一題的選項不要放它 */
+      const near = ((a && a.sentence === sentence && a.near) || []).reduce((o, t) => o.concat(t, (aiOf(t) || {}).answer || []), []);
+      return { id: 'q' + stamp + i + rnd(), sentence, answer, explain, ...(near.length ? { near } : {}) };
     }).filter(Boolean);
     const fbParts = chunk(qs.length >= 2 ? qs : []);
     fbParts.forEach((g, k) => { if (g.length >= 2) out.push({ ...base,
@@ -3077,7 +3087,7 @@ function qsBuildItems({ words, title, kinds, ai, story, stories, sense, maxQ }) 
          一篇挖 6 格卻給 24 個選項，小朋友根本挑不動。 */
     const ansWords = ((story.passage || '').match(/\[([^\]]+)\]/g) || [])
       .map(x => x.slice(1, -1));
-    const allTerms = words.map(w => String(w.term || '').trim()).filter(Boolean);
+    const allTerms = words.map(w => String(w.term || '').trim()).filter(t => t && (story.near || []).indexOf(t) < 0);   // v831：會搞混的字不當誘答
     out.push({ ...base, id: 'qs' + stamp + 'st' + k, type: 'cloze',
       title: partTitle(`${title} · 短文填空`, k, storyList.length),
       zh: `${nBlank} 個空格 · 讀短文把單字填回去`,
@@ -3099,7 +3109,8 @@ function qsBuildItems({ words, title, kinds, ai, story, stories, sense, maxQ }) 
      ⚠ 題目寫進 writingPrompts，**不要**設 linkedFlashcardId——播放器會把整份單字卡
        再接在自訂題前面，每個字就變成造兩次，而且切份（一份最多幾題）也失效。 */
   if (kinds.indexOf('writing') >= 0) {
-    const wp = words.map((w, i) => ({ id: 'wp' + stamp + i + rnd(), word: w.term,
+    /* v831（Alan：「AI 造句要打斷順序」）：先打散再切份 */
+    const wp = (window.VocabClear ? window.VocabClear.mix(words) : words).map((w, i) => ({ id: 'wp' + stamp + i + rnd(), word: w.term,
       zh: w.zh || ((aiOf(w.term) || {}).zh || ''), instruction: 'Use the word in a sentence' }));
     /* v746（Alan：「造句固定一份 5 題」）：不受 maxQ 影響；一樣用平均分（12 個字 → 4/4/4）。 */
     const wrParts = chunk(wp, (window.QS_SPLIT && window.QS_SPLIT.writing && window.QS_SPLIT.writing.per) || 5);

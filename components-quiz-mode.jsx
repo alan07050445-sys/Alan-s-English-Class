@@ -150,7 +150,10 @@ function getItemQuestions(item) {
     const allAnswers = qs.map(q => q.answer);
     const mapped = qs.map(q => {
       // Pick up to 3 wrong answers from sibling items
-      const wrongPool = shuffleArr(allAnswers.filter(a => a !== q.answer));
+      /* v831：出題時檢查出來「也說得通」的字，不放進這一題的選項 */
+      const rest = allAnswers.filter(a => a !== q.answer), near = (q.near || []).map(x => String(x).toLowerCase());
+      const safe = rest.filter(a => near.indexOf(String(a).toLowerCase()) < 0);
+      const wrongPool = shuffleArr(safe.length ? safe : rest);
       const wrongAnswers = wrongPool.slice(0, 3);
       if (wrongAnswers.length < 1) return null;
       const options = shuffleArr([q.answer, ...wrongAnswers]);
@@ -3797,7 +3800,14 @@ function WritingPracticeIntro({ item, catItems, onStart }) {
    WRITING PRACTICE PLAYER
 ══════════════════════════════════════════════════════ */
 function WritingPracticePlayer({ item, catItems, progressKey, onBack, onBackToTasks, onNextTask }) {
-  const words = useQMM(() => getWritingPracticePrompts(item, catItems), [item, catItems]);
+  /* v831（Alan：「AI 造句要打斷順序，不然都是按照順序」）：每次進來重新打散；寫到一半資料更新不會跳題 */
+  const orderRef = React.useRef(null);
+  const words = useQMM(() => {
+    const list = getWritingPracticePrompts(item, catItems), k = (w) => w.word + '|' + w.instruction;
+    if (!orderRef.current || orderRef.current.id !== item.id) orderRef.current = { id: item.id, keys: (window.VocabClear ? window.VocabClear.mix(list) : list).map(k) };
+    const at = (w) => { const i = orderRef.current.keys.indexOf(k(w)); return i < 0 ? 1e6 : i; };
+    return list.map((w, i) => [at(w), i, w]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  }, [item, catItems]);
 
   const [idx, setIdx]           = useQM(0);
   const [sentence, setSentence] = useQM('');

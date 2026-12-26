@@ -2359,7 +2359,15 @@ function LoginScreen({
     className: "hw-x2-tag"
   }, "LIMITED EVENT \xB7 \u9650\u6642\u6D3B\u52D5"), /*#__PURE__*/React.createElement("span", {
     className: "hw-x2-main"
-  }, "\uD83C\uDF83 \u842C\u8056\u7BC0 ", /*#__PURE__*/React.createElement("b", null, "\u661F\u661F \xD72"), " \uD83C\uDF83")), /*#__PURE__*/React.createElement("div", {
+  }, "\uD83C\uDF83 \u842C\u8056\u7BC0 ", /*#__PURE__*/React.createElement("b", null, "\u661F\u661F \xD72"), " \uD83C\uDF83")), window.XmasGift && window.XmasGift.doubleOn() && /*#__PURE__*/React.createElement("div", {
+    className: "xg-x2-banner",
+    role: "note"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "xg-x2-big",
+    "aria-hidden": "true"
+  }, "\xD72"), /*#__PURE__*/React.createElement("span", {
+    className: "xg-x2-say"
+  }, /*#__PURE__*/React.createElement("b", null, "\u8056\u8A95\u7BC0\u9650\u5B9A\uFF0C\u4ECA\u5929\u661F\u661F\u96D9\u500D"), /*#__PURE__*/React.createElement("em", null, "\u4ECA\u5929\u7B2C\u4E00\u6B21\u5B8C\u6210\u7684\u7DF4\u7FD2\u90FD\u7B97\uFF0C\u53EA\u5230\u4ECA\u665A 12 \u9EDE"))), /*#__PURE__*/React.createElement("div", {
     className: "lc-fan",
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("div", {

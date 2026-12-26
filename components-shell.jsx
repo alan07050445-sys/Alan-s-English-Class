@@ -1695,6 +1695,13 @@ function LoginScreen({ onLogin, onSkip, onBack, loggedIn, userName, onLogout }) 
           <span className="hw-x2-main">🎃 萬聖節 <b>星星 ×2</b> 🎃</span>
         </div>
       )}
+      {/* v831（Alan：「聖誕節 double 怎麼沒有做在封面頁，特別醒目？」）：只在 12/25 當天出現，跟星星加倍用同一個 doubleOn */}
+      {window.XmasGift && window.XmasGift.doubleOn() && (
+        <div className="xg-x2-banner" role="note">
+          <span className="xg-x2-big" aria-hidden="true">×2</span>
+          <span className="xg-x2-say"><b>聖誕節限定，今天星星雙倍</b><em>今天第一次完成的練習都算，只到今晚 12 點</em></span>
+        </div>
+      )}
       {/* v827: 四張都 eager（一張約 33KB）——載入畫面會等這四張解碼完才收掉，照片不會一張一張跳出來。 */}
       <div className="lc-fan" aria-hidden="true">
         <div className="lc-card" style={{ '--x': '-243px', '--y': '30px', '--r': '-15deg', '--d': '.62s' }}>

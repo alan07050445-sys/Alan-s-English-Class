@@ -3042,10 +3042,17 @@ function App() {
       var kinds = plan.kinds.length ? plan.kinds : ['flashcard', 'quiz', 'def-match', 'fillblank', 'spelling'];
       say('出題中…（單字練習）');
       var pastImgs = window.wordImages ? window.wordImages.load() : null; // v756: 同時去找以前的圖
-      var ai = await window.aiMakeVocabExercises(words, {
+      var VC = window.VocabClear,
+        vcNote = VC.note(note); // v831：每一格只能有一個合理答案
+      var ai = await VC.rows(window.aiMakeVocabExercises(words, {
         hint: title,
         grade: g,
-        teacherNote: note
+        teacherNote: vcNote
+      }), {
+        words,
+        grade: g,
+        ask: kinds.indexOf('fillblank') >= 0 && window._aiAsk,
+        onStage: () => say('出題中…（檢查填空的選項）')
       });
       /* 短文填空與字義選擇比較慢，而且**失敗不可以拖垮其他已經出好的**（v473 的教訓）。 */
       var story = null,
@@ -3054,10 +3061,13 @@ function App() {
       var stories = [];
       if (kinds.indexOf('story') >= 0 && window.aiMakeVocabStories) {
         say('出題中…（短文填空）');
-        stories = await window.aiMakeVocabStories(words, {
+        stories = await VC.stories(window.aiMakeVocabStories(words, {
           hint: title,
           grade: g,
-          teacherNote: note
+          teacherNote: vcNote
+        }), {
+          words,
+          ask: window._aiAsk
         }).catch(() => []);
         stories = (stories || []).filter(x => x && !x.error);
       }

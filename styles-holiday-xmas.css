@@ -1842,3 +1842,14 @@ html.fest-xmas .gf .tt-past .tt-past-wkhead b, html.fest-xmas .gf .tt-past .tt-p
 html.fest-xmas .gf .tt-past .tt-past-go { color: #7D2A1C; }
 html.fest-xmas .gf .gi-delta.up { color: #2F6B45; }
 html.fest-xmas .uz-step:not(.cur):not(.done) .uz-n { color: #5F4329; }
+
+/* ══ v831（Alan 截圖：配對做完的詳解看不到字）══
+   夜色把 --ink 翻成淺色，但這些框本來就是白底、沒有跟著變深 → 白底淺字。框裡面把字色還原成平常的深色。 */
+html.fest-xmas .dm-review, html.fest-xmas .uh-instruction, html.fest-xmas .uh-comment, html.fest-xmas .gres-head, html.fest-xmas .gres-file, html.fest-xmas .sd-listen {
+  --ink: #15130E; --ink-soft: #3A372E; --ink-muted: #6E6858; --ink-faint: #857D6C; --ink-2: #5c554a; --ink-3: #6b6455;
+}
+html.fest-xmas .dm-review-row, html.fest-xmas .dm-review-row b, html.fest-xmas .dm-review-row span { color: #15130E; }
+html.fest-xmas .dm-review-row .dm-review-eq { color: #A8331F; }
+html.fest-xmas .qm-btn.secondary.uh-pick { color: #8B3120; }
+html.fest-xmas .gres-head, html.fest-xmas .gres-head b { color: #15130E; }
+html.fest-xmas .qm-result-weak { color: #DCE5F7; } html.fest-xmas .qm-result-weak b { color: #FFB4A8; }

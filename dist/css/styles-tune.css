@@ -5337,7 +5337,7 @@ html .gf .tp-tile { border-radius: 6px; border: 1px solid var(--gf-line); backgr
 @media (pointer: coarse) and (min-width: 641px) and (max-width: 1400px) {
   /* 封面：只縮內容，不縮背景（雪村、雪花、星空） */
   .lc-cover > .fest-greet, .lc-cover > .lc-title, .lc-cover > .lc-under2, .lc-cover > .lc-subtitle,
-  .lc-cover > .fest-day-wrap, .lc-cover > .hw-x2-banner, .lc-cover > .lc-fan, .lc-cover > .lc-cta-wrap { zoom: 0.8; }
+  .lc-cover > .fest-day-wrap, .lc-cover > .hw-x2-banner, .lc-cover > .xg-x2-banner, .lc-cover > .lc-fan, .lc-cover > .lc-cta-wrap { zoom: 0.8; }
   .lc-cta { min-height: 55px; }
   .lc-logout { position: relative; }
   .lc-logout::after { content: ''; position: absolute; inset: -10px -14px; }   /* 看起來小，點的範圍夠大 */
@@ -5377,7 +5377,7 @@ html .gf .tp-tile { border-radius: 6px; border: 1px solid var(--gf-line); backgr
 }
 @media (pointer: coarse) and (min-width: 1280px) and (max-width: 1400px) {   /* 大 iPad 本來就接近電腦比例 */
   .lc-cover > .fest-greet, .lc-cover > .lc-title, .lc-cover > .lc-under2, .lc-cover > .lc-subtitle,
-  .lc-cover > .fest-day-wrap, .lc-cover > .hw-x2-banner, .lc-cover > .lc-fan, .lc-cover > .lc-cta-wrap, .grade-selector-inner { zoom: 0.92; }
+  .lc-cover > .fest-day-wrap, .lc-cover > .hw-x2-banner, .lc-cover > .xg-x2-banner, .lc-cover > .lc-fan, .lc-cover > .lc-cta-wrap, .grade-selector-inner { zoom: 0.92; }
 }
 @media (pointer: coarse) and (min-width: 901px) and (max-width: 1279px) and (orientation: landscape) and (max-height: 710px) {
   .lc-cover > .lc-title { zoom: 1.15; }   /* iPad mini／有網址列時標題本來就另外縮過，不用再縮 */
