@@ -9705,7 +9705,14 @@ function wgNow({
   if (cur < 0) return '太棒了！這週要準備的都完成了。';
   var s = steps[cur],
     did = steps.filter(x => x.done);
-  if (did.length) return `${wgUniq(did.map(x => lab(x).trim())).join('、')} 完成了，做得很好！接下來練${lab(s)}。`;
+  if (did.length) {
+    /* v832：同一科分成好幾組時，不能說「Vocabulary 完成了，接下來練 Vocabulary」→ 講做完幾組、下一組叫什麼 */
+    var same = did.filter(x => lab(x) === lab(s)),
+      nm = wgList(s.names || [], 2);
+    if (same.length) return `${lab(s).trim()} 做完 ${same.length} 組了，做得很好！接下來練${nm && !same.some(x => wgList(x.names || [], 2) === nm) ? ' ' + nm : '下一組'}。`;
+    var full = wgUniq(did.map(lab)).filter(l => !steps.some(x => !x.done && lab(x) === l)).map(l => l.trim()); // 整科都做完的才說「完成了」
+    return `${full.length ? full.join('、') + ' 完成了，' : ''}做得很好！接下來練${lab(s)}。`;
+  }
   return s.did ? `上次做到一半，我們繼續練${lab(s)}。` : `我們先從${lab(s)} 開始！`;
 }
 /* 選練習那一頁的卡片：同一位老師的同一科＝一張。units＝這週要準備的、extra＝沒指定的或前幾週的（想多練才做） */
@@ -9777,7 +9784,7 @@ function wgFin(plan, itemId) {
    page 存在 app（練習時這個元件會被卸載），{ p, wk, k, id }；wk 不是現在這一週就不算數。 */
 var GF_IMG = {
   vocab: 'vocab',
-  ltvocab: 'vocab',
+  ltvocab: 'ltvocab',
   word: 'word',
   grammar: 'grammar',
   reading: 'reading',
@@ -9864,6 +9871,7 @@ function GuideFlow({
   var fin = pg.p === 'fin' ? wgFin(plan, pg.id) : null;
   var p = pg.p === 'sub' && !card || pg.p === 'fin' && !fin ? 'map' : pg.p;
   var back = p === 'say' ? onExit : p === 'map' ? () => go('say') : () => go('map');
+  /* v832 外師／中師要一眼分得出來：單字兩張照片不同（cards/ltvocab.jpg），左上角都有大牌子 */
   var sideZh = s => s ? /*#__PURE__*/React.createElement("span", {
     className: "gf-side"
   }, s) : null;
@@ -9912,16 +9920,16 @@ function GuideFlow({
   }, cards.map(c => /*#__PURE__*/React.createElement("button", {
     type: "button",
     key: c.key,
-    className: 'gf-card' + (c.cur ? ' cur' : '') + (c.done ? ' done' : ''),
+    className: 'gf-card' + (c.side ? ' gf-sided' : '') + (c.cur ? ' cur' : '') + (c.done ? ' done' : ''),
     onClick: () => pick(c)
   }, /*#__PURE__*/React.createElement("img", {
     src: gfImg(c.cat),
     alt: ""
-  }), /*#__PURE__*/React.createElement("span", {
+  }), sideZh(c.side), /*#__PURE__*/React.createElement("span", {
     className: "gf-c"
   }, /*#__PURE__*/React.createElement("span", {
     className: "gf-tag"
-  }, c.cur ? '從這裡開始' : c.done ? '完成' : ''), sideZh(c.side), /*#__PURE__*/React.createElement("b", null, c.subj), /*#__PURE__*/React.createElement("em", null, wgList(c.names, 2).replace(' 組', ' 個')), /*#__PURE__*/React.createElement("span", {
+  }, c.cur ? '從這裡開始' : c.done ? '完成' : ''), /*#__PURE__*/React.createElement("b", null, c.subj), /*#__PURE__*/React.createElement("em", null, wgList(c.names, 2).replace(' 組', ' 個')), /*#__PURE__*/React.createElement("span", {
     className: "gf-foot"
   }, /*#__PURE__*/React.createElement("span", {
     className: "gf-bar"

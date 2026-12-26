@@ -6,7 +6,7 @@
 // 為什麼要分：Alan 一個月內從 v375 跳到 v391（16 次 deploy），舊版 activate 會刪掉所有
 // key !== CACHE 的快取，等於每次 deploy 都把每個學生的圖片也一起清空重新冷啟動。
 // 圖片其實一整年都沒變，沒有理由跟著版本號陪葬。
-const CACHE = 'alans-english-v831';
+const CACHE = 'alans-english-v832';
 const STATIC = 'alans-static-v1';
 const SW_PATH = new URL(self.location.href).pathname;
 const BASE = SW_PATH.includes('/Alan-s-English-Class/') ? '/Alan-s-English-Class' : '';
@@ -43,7 +43,7 @@ const PRECACHE = [
 // cache-control: max-age=600 ＝ 每 10 分鐘就要重抓一次，門口頁與大廳每次都在等圖。
 // ⚠ 這些路徑一律不加 ?v=，因為 HTML/JSX 裡就是裸路徑引用，帶了查詢字串會對不上。
 const STATIC_PRECACHE = [
-  asset('/cards/vocab.jpg'), asset('/cards/grammar.jpg'),
+  asset('/cards/vocab.jpg'), asset('/cards/ltvocab.jpg'), asset('/cards/grammar.jpg'),
   asset('/cards/word.jpg'), asset('/cards/reading.jpg'),
   asset('/feat-mark.png'), asset('/feat-week.png'), asset('/feat-record.png'),
   asset('/demo-apple.png'),

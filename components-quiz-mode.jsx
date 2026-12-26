@@ -7392,7 +7392,13 @@ function wgNow({ steps, cur, others }, when) {
   }
   if (cur < 0) return '太棒了！這週要準備的都完成了。';
   const s = steps[cur], did = steps.filter(x => x.done);
-  if (did.length) return `${wgUniq(did.map(x => lab(x).trim())).join('、')} 完成了，做得很好！接下來練${lab(s)}。`;
+  if (did.length) {
+    /* v832：同一科分成好幾組時，不能說「Vocabulary 完成了，接下來練 Vocabulary」→ 講做完幾組、下一組叫什麼 */
+    const same = did.filter(x => lab(x) === lab(s)), nm = wgList(s.names || [], 2);
+    if (same.length) return `${lab(s).trim()} 做完 ${same.length} 組了，做得很好！接下來練${nm && !same.some(x => wgList(x.names || [], 2) === nm) ? ' ' + nm : '下一組'}。`;
+    const full = wgUniq(did.map(lab)).filter(l => !steps.some(x => !x.done && lab(x) === l)).map(l => l.trim());   // 整科都做完的才說「完成了」
+    return `${full.length ? full.join('、') + ' 完成了，' : ''}做得很好！接下來練${lab(s)}。`;
+  }
   return s.did ? `上次做到一半，我們繼續練${lab(s)}。` : `我們先從${lab(s)} 開始！`;
 }
 /* 選練習那一頁的卡片：同一位老師的同一科＝一張。units＝這週要準備的、extra＝沒指定的或前幾週的（想多練才做） */
@@ -7423,7 +7429,7 @@ function wgFin(plan, itemId) {
 /* ══ v809 學生的四頁（Alan：「變成遊戲那一種下一頁下一頁的感覺…但還是要有質感」）══
    老師說 → 選科目 → 選單元（只有一個就跳過）→ 練習 → 完成。不做成卡通：沿用登入頁的書桌照片、襯線字、米色紙。
    page 存在 app（練習時這個元件會被卸載），{ p, wk, k, id }；wk 不是現在這一週就不算數。 */
-const GF_IMG = { vocab: 'vocab', ltvocab: 'vocab', word: 'word', grammar: 'grammar', reading: 'reading', mock: 'reading' };
+const GF_IMG = { vocab: 'vocab', ltvocab: 'ltvocab', word: 'word', grammar: 'grammar', reading: 'reading', mock: 'reading' };
 const gfImg = (c) => `cards/${(c && GF_IMG[c.id]) || 'vocab'}.jpg`;
 function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, past, plan: planEl, review, me, ...props }) {
   const { week, weekId, pace, categories, qmProg, weeks, weekOrder } = props;
@@ -7442,6 +7448,7 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
   const fin = pg.p === 'fin' ? wgFin(plan, pg.id) : null;
   const p = (pg.p === 'sub' && !card) || (pg.p === 'fin' && !fin) ? 'map' : pg.p;
   const back = p === 'say' ? onExit : p === 'map' ? () => go('say') : () => go('map');
+  /* v832 外師／中師要一眼分得出來：單字兩張照片不同（cards/ltvocab.jpg），左上角都有大牌子 */
   const sideZh = (s) => (s ? <span className="gf-side">{s}</span> : null);
 
   const say = () => {
@@ -7471,11 +7478,11 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
     </header>
     <div className={cards.length > 3 ? 'gf-cards gf-four' : cards.length === 3 ? 'gf-cards gf-three' : 'gf-cards'}>
       {cards.map(c => (
-        <button type="button" key={c.key} className={'gf-card' + (c.cur ? ' cur' : '') + (c.done ? ' done' : '')} onClick={() => pick(c)}>
+        <button type="button" key={c.key} className={'gf-card' + (c.side ? ' gf-sided' : '') + (c.cur ? ' cur' : '') + (c.done ? ' done' : '')} onClick={() => pick(c)}>
           <img src={gfImg(c.cat)} alt=""/>
+          {sideZh(c.side)}
           <span className="gf-c">
             <span className="gf-tag">{c.cur ? '從這裡開始' : c.done ? '完成' : ''}</span>
-            {sideZh(c.side)}
             <b>{c.subj}</b>
             <em>{wgList(c.names, 2).replace(' 組', ' 個')}</em>
             <span className="gf-foot"><span className="gf-bar"><i style={{ width: Math.round(c.did / c.total * 100) + '%' }}/></span><span>{c.did} / {c.total}</span></span>

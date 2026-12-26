@@ -40,6 +40,11 @@ ok('v828 這週沒有練習：只講先練哪一週，不會又說「還沒放�
 ok('先從哪裡開始', G.wgNow(p0) === '我們先從外師的 Vocabulary 開始！');
 const D = { done: 1 }, p1 = plan({ W16_cf: D, W16_cm: D });
 ok('做完一個 → 換下一個', p1.cur === 1 && G.wgNow(p1) === '外師的 Vocabulary 完成了，做得很好！接下來練外師的 Word Study。');
+const pv = plan({ W16_bf: D, W16_bm: D }, { items: week.items }), sv = G.wgNow(pv);
+ok('⭐ v832 同一科還有下一組 → 說做完幾組、下一組的名字，不說整科完成', /^外師的 Vocabulary 做完 1 組了，做得很好！接下來練 Minn of the Mississippi - part 1/.test(sv) && !/完成了/.test(sv));
+const ST = (subj, done, names) => ({ side: '外師', subj, done, names });
+ok('v832 兩組同名 → 說「下一組」', G.wgNow({ steps: [ST('Vocabulary', true, ['A']), ST('Vocabulary', false, ['A'])], cur: 1 }) === '外師的 Vocabulary 做完 1 組了，做得很好！接下來練下一組。');
+ok('v832 後面那科只做了一部分 → 不說它完成了', G.wgNow({ steps: [ST('Vocabulary', false, ['A']), ST('Grammar', true, ['B']), ST('Grammar', false, ['C'])], cur: 0 }) === '做得很好！接下來練外師的 Vocabulary。');
 ok('⭐ 完成頁：同一科還有就接下一個，沒有就回去選（進度還沒更新也不會接回自己）', G.wgFin(p0, 'cm').next === null && G.wgFin(p0, 'cm').all === false && G.wgFin(p1, 'r0').next.u.items[0].id === 'r1');
 ok('想多練的做完 → 接這科還沒做的作業', G.wgFin(p0, 'bf').next.u.items[0].id === 'cf' && G.wgFin(p0, 'zzz') === null);
 const cs = G.wgCards(p0);
