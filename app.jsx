@@ -1946,28 +1946,39 @@ function App() {
 
   // ── Item CRUD ──────────────────────────────────────────
 
+  /* v834 四個出題視窗共用：可以放到哪幾週、那一週已經有哪些組 */
+  const genDest = () => ({
+    weekId,
+    weekChoices: viewOrder.filter(id => weeks[id] && !weeks[id].archived).map(id => {
+      const r = weekRangeOf(weeks[id], id, new Date()), e = r && r.end;
+      return { id, label: weeks[id].label || id, sub: weeks[id].dateRange || '', end: e ? `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}` : '' };
+    }),
+    groupNamesOf: (wid, cid) => Array.from(new Set((((weeks[wid] || {}).items || {})[cid] || []).map(it => String(it.group || '').trim()).filter(Boolean))),
+  });
+
   /* v377③: 貼一次單字 → 一次建立整套練習（單字卡／配對連線／聽寫／選擇題／填空）
      全部掛同一個 group，並綁到那份單字卡上，學生端會自動排成一組。 */
   /* v482 📘 一鍵出 Word Study：視窗已經把單元組好、也驗過了，這裡只負責放進週次。
      ⚠ 刻意跟 handleQuickSet 走同一套「寫進去＋指派」的流程（學期＝設作業、暑假＝派給學生），
        不要另寫一份——那兩段邏輯一分家就會有一邊忘了更新。 */
-  const handleWordStudy = ({ items, cat, assign }) => {
+  const handleWordStudy = ({ items, cat, assign, toWeek }) => {
+    const wid = toWeek || weekId;   // v834
     if (!items || !items.length) { showToast('沒有產生任何單元'); return false; }
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('請先選一個週次'); return false; }
-    if (!w[weekId].items) w[weekId].items = {};
-    if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
-    w[weekId].items[cat] = w[weekId].items[cat].concat(items);
+    if (!w[wid]) { showToast('找不到要放的那一週，請重新選一次'); return false; }
+    if (!w[wid].items) w[wid].items = {};
+    if (!Array.isArray(w[wid].items[cat])) w[wid].items[cat] = [];
+    w[wid].items[cat] = w[wid].items[cat].concat(items);
     let note = '';
     if (assign && assign.dueDate) {
-      if (!w[weekId].homework) w[weekId].homework = {};
-      items.forEach(it => { w[weekId].homework[it.id] = { dueDate: assign.dueDate }; });
+      if (!w[wid].homework) w[wid].homework = {};
+      items.forEach(it => { w[wid].homework[it.id] = { dueDate: assign.dueDate }; });
       note = ` · 已設為作業（${assign.dueDate} 到期）`;
     }
     setWeeks(w);
     saveWeeksSafe(w);
     if (assign && assign.students && assign.students.length && window.saveSummerStudent) {
-      const suffix = String(weekId).split('-').pop();
+      const suffix = String(wid).split('-').pop();
       const metaNow = (summerMetaRef.current && summerMetaRef.current.students) || {};
       Promise.all(assign.students.map(email => {
         const key = String(email).toLowerCase();
@@ -1981,7 +1992,7 @@ function App() {
       note = ' · 指派中…';
     }
     setWsGenOpen(false);
-    showToast(`📘 Word Study：建立了 ${items.length} 個單元${note}`);
+    showToast(`📘 Word Study：建立了 ${items.length} 個單元${wid === weekId ? '' : ` · 放到「${w[wid].label || wid}」`}${note}`);
   };
 
   /* 🔴 v487（Alan：「我新增字義選擇，結果按完確認沒有顯示」）：
@@ -2823,7 +2834,8 @@ function App() {
   /* v386: 閱讀理解出題完成 → 建立 1~4 個單元（選擇題 / 閱讀技巧題 / 閱讀技巧活動 / 閱讀簡答），
      全部掛同一個 group（＝文章標題），順序交給 QM_TYPE_ORDER 排。
      指派的兩條路跟 handleQuickSet 一樣：學期年級用 week.homework，暑假用 summer_meta。 */
-  const handleReadingCreate = ({ title, cat, passage, mcq, sa, blocks, skillQs, background, assign, prebuilt }) => {
+  const handleReadingCreate = ({ title, cat, passage, mcq, sa, blocks, skillQs, background, assign, prebuilt, toWeek }) => {
+    const wid = toWeek || weekId;   // v834
     // v415: skillQs ＝ 閱讀技巧題（多一個 quiz 單元）
     // v428: ✏️ 出文法也走這裡（prebuilt＝已經建好的單元）——存檔、作業期限、指派的邏輯一模一樣
     // v436：background＝讀之前的互動式背景知識（會變成一個 lesson 單元，其他單元要學完才解鎖）
@@ -2833,22 +2845,22 @@ function App() {
     const me = (user && user.email || '').toLowerCase();
     if (me) items.forEach(it => { it.owner = me; });
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('請先選一個週次'); return false; }
-    if (!w[weekId].items) w[weekId].items = {};
-    if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
-    w[weekId].items[cat] = w[weekId].items[cat].concat(items);
+    if (!w[wid]) { showToast('找不到要放的那一週，請重新選一次'); return false; }
+    if (!w[wid].items) w[wid].items = {};
+    if (!Array.isArray(w[wid].items[cat])) w[wid].items[cat] = [];
+    w[wid].items[cat] = w[wid].items[cat].concat(items);
 
     let note = '';
     if (assign && assign.dueDate) {
-      if (!w[weekId].homework) w[weekId].homework = {};
-      items.forEach(it => { w[weekId].homework[it.id] = { dueDate: assign.dueDate }; });
+      if (!w[wid].homework) w[wid].homework = {};
+      items.forEach(it => { w[wid].homework[it.id] = { dueDate: assign.dueDate }; });
       note = ` · 已設為作業（${assign.dueDate} 到期）`;
     }
     setWeeks(w);
     saveWeeksSafe(w);
 
     if (assign && assign.students && assign.students.length && window.saveSummerStudent) {
-      const suffix = String(weekId).split('-').pop();
+      const suffix = String(wid).split('-').pop();
       const metaNow = (summerMetaRef.current && summerMetaRef.current.students) || {};
       Promise.all(assign.students.map(email => {
         const key = String(email).toLowerCase();
@@ -2864,16 +2876,16 @@ function App() {
 
     setRcGenOpen(false);
     setGnGenOpen(false);
-    setOpenCat(cat);
+    if (wid === weekId) setOpenCat(cat);
     const names = items.map(it => it.type === 'type-answer' ? (it.variant === 'translate' ? '中翻英' : '填空')
       : ({ quiz: '選擇題', 'reading-skill': '閱讀技巧', 'short-answer': '閱讀簡答', lesson: '互動教學' })[it.type] || it.type).join('、');
-    showToast(`建立了 ${items.length} 個單元 · ${names}${note}`);
+    showToast(`建立了 ${items.length} 個單元 · ${names}${wid === weekId ? '' : ` · 放到「${w[wid].label || wid}」`}${note}`);
   };
 
   // v428: ✏️ 出文法
   const handleGrammarNotesCreate = (payload) => {
     const items = window.gnBuildItems(payload);
-    return handleReadingCreate({ cat: payload.cat, assign: payload.assign, prebuilt: items });
+    return handleReadingCreate({ cat: payload.cat, assign: payload.assign, toWeek: payload.toWeek, prebuilt: items });
   };
 
   const handleGrammarCreate = (payload) => {
@@ -4277,6 +4289,7 @@ function App() {
                Alan 本來要自己開 Excel 查再手打，打錯週次就白生一次。 */
             defaultTopic={askTopic || (paceWeek && paceWeek.it.wordStudy) || ''}   /* v517：💬 講的主題最優先 */
             onClose={() => { setWsGenOpen(false); setAskTopic(''); }}
+            {...genDest()}
             onCreate={handleWordStudy}
           />}
           {window.GrammarNotesModal && <window.GrammarNotesModal
@@ -4292,6 +4305,7 @@ function App() {
                  要練的是沿用過來的那個文法主題（Alan 親自講解的規則）。 */
             defaultText={(askText && askText.text) || (regenFor && regenFor.text) || (paceWeek && paceWeek.lt.grammarHw) || ''}   /* v517：💬 貼的最優先 */
             onClose={() => { setGnGenOpen(false); setRegenFor(null); setAskText(null); }}
+            {...genDest()}
             onCreate={handleGrammarNotesCreate}
           />}
           <Lazy n="ReadingGenModal"
@@ -4304,6 +4318,7 @@ function App() {
             /* v517：💬 直接貼一篇文章進來就能出閱讀理解（本來只能在視窗裡貼） */
             defaultText={(askText && askText.text) || ''}
             onClose={() => { setRcGenOpen(false); setRegenFor(null); setAskText(null); }}
+            {...genDest()}
             onCreate={handleReadingCreate}
           />
           {/* 💬 v517：用講的就好——聽懂之後打開現成的那個視窗並填好 */}
@@ -4391,10 +4406,7 @@ function App() {
             defaultText={(regenFor && regenFor.text) || ''}      /* v474：現成的單字先填好，不用再貼一次 */
             defaultImages={(regenFor && regenFor.images) || null}  /* v475：圖片照抄 */
             alreadyHave={(regenFor && regenFor.have) || null}      /* v475：已經有的題型先取消勾選 */
-            weekId={weekId}                                        /* v833：可以選放這一組／另開一組／別週 */
-            weekChoices={viewOrder.filter(id => weeks[id] && !weeks[id].archived).map(id => { const r = weekRangeOf(weeks[id], id, new Date()), e = r && r.end;
-              return { id, label: weeks[id].label || id, sub: weeks[id].dateRange || '', end: e ? `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}` : '' }; })}
-            groupNamesOf={(wid, cid) => Array.from(new Set((((weeks[wid] || {}).items || {})[cid] || []).map(it => String(it.group || '').trim()).filter(Boolean)))}
+            {...genDest()}                                         /* v833：可以選放這一組／另開一組／別週 */
             onClose={() => { setQuickSetOpen(false); setRegenFor(null); }}
             onCreate={handleQuickSet}
           />

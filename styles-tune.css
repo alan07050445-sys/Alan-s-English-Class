@@ -4159,7 +4159,7 @@ body:has(.modal-backdrop) .save-fail-bar { z-index: 90; }
 .qs-dest-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .qs-dest-btns button { flex: 1 1 auto; min-height: 44px; padding: 8px 12px; border: 1.5px solid #e2d8c0; border-radius: 10px; background: #fff; color: #3a2f22; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .qs-dest-btns button.on { border-color: #8f2d1a; background: #fff5f2; color: #8f2d1a; }
-.qs-dest .qs-sel { margin-top: 10px; } .qs-dest-warn { color: #9b2c17; font-weight: 600; }
+.qs-dest .qs-sel { margin-top: 10px; } .qs-destwk { margin-top: 14px; } .qs-destwk .qs-sel { margin-top: 0; } .qs-dest-warn { color: #9b2c17; font-weight: 600; }
 .qs-have { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: #FFF6E0; line-height: 1.7; }
 .qs-kind-has { display: inline-block; margin-left: 6px; font-style: normal; font-size: 11px; font-weight: 700;
   color: #8A6D1E; background: #FFF3CF; border-radius: 999px; padding: 1px 7px; vertical-align: middle; }

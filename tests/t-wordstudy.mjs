@@ -324,7 +324,7 @@ ok('⭐ 編輯列有第四顆按鈕', /一鍵出 Word Study/.test(shell) && /onW
 ok('⭐ app.jsx 有接上', /const handleWordStudy = /.test(app) && /onWordStudy=\{/.test(app) && /window\.WordStudyModal/.test(app));
 ok('⭐ 指派走跟一鍵出單字同一套（學期設作業／暑假派給學生）',
    /不要另寫一份——那兩段邏輯一分家就會有一邊忘了更新/.test(app)
-   && /items\.forEach\(it => \{ w\[weekId\]\.homework\[it\.id\] = \{ dueDate: assign\.dueDate \}; \}\);/.test(app.slice(app.indexOf('const handleWordStudy'))));
+   && /items\.forEach\(it => \{ w\[wid\]\.homework\[it\.id\] = \{ dueDate: assign\.dueDate \}; \}\);/.test(app.slice(app.indexOf('const handleWordStudy'))));
 ok('⭐ 指派那一段用函式不是元件（v380 踩過：用元件會每次重掛，勾第二個學生時第一個點不到）',
    /const assignBox = \(\) => \(/.test(ed.slice(ed.indexOf('function WordStudyModal'))));
 ok('被擋掉會告訴 AI 原因（v480 的教訓）', /Your previous answer was REJECTED by a checker/.test(data.slice(data.indexOf('async function aiMakeWordStudy'))));

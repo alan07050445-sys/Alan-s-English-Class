@@ -2135,6 +2135,55 @@ function grBuildItems({
   return out;
 }
 
+/* v834 文法／Word Study／閱讀的出題視窗共用「放在哪一週」（Alan：這三種也要能選週次）。
+   每次打開都回到現在這一週；換週次時截止日跟著換成那一週的最後一天。
+   ⚠ box() 是回傳 JSX 的普通函式，不要改成 <Box/>（v380 踩過：每次重繪會整段重掛）。 */
+function useDestWeek({
+  open,
+  weekId,
+  weekChoices,
+  groupNamesOf,
+  setDue
+}) {
+  var [wid, setWid] = useS('');
+  useE(() => {
+    if (open) setWid('');
+  }, [open, weekId]);
+  var list = weekChoices || [],
+    other = list.find(x => x.id === wid && x.id !== weekId) || null;
+  var target = other ? other.id : weekId;
+  var pick = id => {
+    var to = list.find(x => x.id === id);
+    setWid(id === weekId ? '' : id);
+    setDue(id !== weekId && to && to.end && to.end >= qsNextSunday(0) ? to.end : qsNextSunday());
+  };
+  return {
+    target,
+    saved: other ? other.id : '',
+    restore: id => setWid(list.some(x => x.id === id) ? id : ''),
+    tag: other ? ` · 放到 ${other.label}` : '',
+    box(cat, name) {
+      if (list.length < 2) return null;
+      var nm = String(name || '').trim().toLowerCase();
+      var same = !!nm && (groupNamesOf && groupNamesOf(target, cat) || []).some(n => n.trim().toLowerCase() === nm);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "field qs-dest qs-destwk"
+      }, /*#__PURE__*/React.createElement("label", {
+        className: "field-label"
+      }, "\u653E\u5728\u54EA\u4E00\u9031"), /*#__PURE__*/React.createElement("select", {
+        className: "qs-sel",
+        "aria-label": "\u653E\u5728\u54EA\u4E00\u9031",
+        value: target,
+        onChange: e => pick(e.target.value)
+      }, list.map(x => /*#__PURE__*/React.createElement("option", {
+        key: x.id,
+        value: x.id
+      }, x.label, x.id === weekId ? '（現在這一週）' : '', x.sub ? ` · ${x.sub}` : ''))), same && /*#__PURE__*/React.createElement("div", {
+        className: "field-help qs-dest-warn"
+      }, "\u90A3\u4E00\u9031\u5DF2\u7D93\u6709\u540C\u540D\u7684\u4E00\u7D44\uFF0C\u6703\u52A0\u9032\u53BB\u3002\u60F3\u53E6\u958B\u4E00\u7D44\uFF0C\u628A\u540D\u5B57\u6539\u6389\u5C31\u597D\u3002"));
+    }
+  };
+}
 /* v833 出題視窗「要放在哪裡」用的小工具（純函式，測試直接跑） */
 function qsNextSunday(min) {
   // 沒給 min＝至少明天之後的那個週日（跟以前一樣）；給 0＝今天
@@ -2260,8 +2309,9 @@ function QuickSetModal({
       setWho(d.who || []);
       setKeptImgs(d.images || null);
       setImgPick(d.imgPick || {});
-      setDest(d.dest || (fromGroup ? 'same' : 'new'));
-      setToWeek(d.toWeek || '');
+      var okWk = !!d.toWeek && (weekChoices || []).some(x => x.id === d.toWeek && x.id !== weekId);
+      setDest(d.dest === 'week' && !okWk ? 'new' : d.dest || (fromGroup ? 'same' : 'new'));
+      setToWeek(okWk ? d.toWeek : '');
       setStories(d.stories || []);
       setSense(d.sense || []);
       setRows(d.rows);
@@ -3535,6 +3585,9 @@ function WordStudyModal({
   roster,
   defaultTitle,
   defaultTopic,
+  weekId,
+  weekChoices,
+  groupNamesOf,
   onClose,
   onCreate
 }) {
@@ -3586,6 +3639,13 @@ function WordStudyModal({
     d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  var dest = useDestWeek({
+    open,
+    weekId,
+    weekChoices,
+    groupNamesOf,
+    setDue
+  }); // v834
   var keep = useGenKeep('wordstudy', {
     open,
     has: !!res,
@@ -3607,7 +3667,8 @@ function WordStudyModal({
       res,
       assign,
       due,
-      who
+      who,
+      toWeek: dest.saved
     },
     apply: d => {
       setTopic(d.topic);
@@ -3628,6 +3689,7 @@ function WordStudyModal({
       setAssign(d.assign);
       gkDue(d.due, setDue);
       setWho(d.who || []);
+      dest.restore(d.toWeek);
       setRes(d.res);
       setErr('');
     }
@@ -3766,7 +3828,7 @@ function WordStudyModal({
 
   /* ⚠ 不要寫成 `const AssignBox = () => …` 再用 <AssignBox/>（v380 踩過）：
      每次重繪都是新的元件型別，React 會整段拆掉重掛，勾第二個學生時第一個就點不到。 */
-  var assignBox = () => /*#__PURE__*/React.createElement("div", {
+  var assignBox = () => /*#__PURE__*/React.createElement(React.Fragment, null, dest.box(cat, title.trim() || topic.trim()), /*#__PURE__*/React.createElement("div", {
     className: 'qs-assign' + (assign ? ' on' : '')
   }, /*#__PURE__*/React.createElement("label", {
     className: "qs-assign-head"
@@ -3803,7 +3865,7 @@ function WordStudyModal({
     onChange: e => setDue(e.target.value)
   }), /*#__PURE__*/React.createElement("span", {
     className: "qs-due-n"
-  }, "\u6574\u7D44\u6703\u51FA\u73FE\u5728\u5B78\u751F\u7684\u300C\u4ECA\u5929\u7684\u4EFB\u52D9\u300D"))));
+  }, "\u6574\u7D44\u6703\u51FA\u73FE\u5728\u5B78\u751F\u7684\u300C\u4ECA\u5929\u7684\u4EFB\u52D9\u300D")))));
   return /*#__PURE__*/React.createElement("div", {
     className: "modal-backdrop",
     onClick: nudge
@@ -4167,6 +4229,7 @@ function WordStudyModal({
       if (onCreate({
         items: built,
         cat,
+        toWeek: dest.target,
         assign: assign ? perStudent ? {
           students: who
         } : {
@@ -4177,7 +4240,7 @@ function WordStudyModal({
         onClose();
       }
     }
-  }, "\u5EFA\u7ACB ", built.length, " \u500B\u55AE\u5143 \u2192")))));
+  }, "\u5EFA\u7ACB ", built.length, " \u500B\u55AE\u5143", dest.tag, " \u2192")))));
 }
 
 /* ══ v482 📘 Word Study：把驗過的產出組成單元 ══════════════════════════════
@@ -12305,6 +12368,9 @@ function GrammarNotesModal({
   roster,
   defaultTitle,
   defaultText,
+  weekId,
+  weekChoices,
+  groupNamesOf,
   onClose,
   onCreate
 }) {
@@ -12407,6 +12473,13 @@ function GrammarNotesModal({
      React 直接整頁白掉（Minified error #310），出好的內容全沒。hook 一定要在任何 return 之前。 */
   var [ciIx, setCiIx] = useS(0);
   var [soIx, setSoIx] = useS(0);
+  var dest = useDestWeek({
+    open,
+    weekId,
+    weekChoices,
+    groupNamesOf,
+    setDue
+  }); // v834
   var keep = useGenKeep('grnotes', {
     open,
     has: !!res,
@@ -12423,6 +12496,7 @@ function GrammarNotesModal({
       assign,
       due,
       who,
+      toWeek: dest.saved,
       gnMaxQ
     },
     apply: d => {
@@ -12436,6 +12510,7 @@ function GrammarNotesModal({
       setAssign(d.assign);
       gkDue(d.due, setDue);
       setWho(d.who || []);
+      dest.restore(d.toWeek);
       setGnMaxQ(d.gnMaxQ);
       setBusy(null);
       setErr('');
@@ -12641,7 +12716,7 @@ function GrammarNotesModal({
   }));
   var csv = a => (a || []).join(' / ');
   var uncsv = t => String(t || '').split('/').map(x => x.trim()).filter(Boolean);
-  var assignBox = () => /*#__PURE__*/React.createElement("div", {
+  var assignBox = () => /*#__PURE__*/React.createElement(React.Fragment, null, dest.box(cat, (title || res && res.sheet && res.sheet.topic || '').trim()), /*#__PURE__*/React.createElement("div", {
     className: 'qs-assign' + (assign ? ' on' : '')
   }, /*#__PURE__*/React.createElement("label", {
     className: "qs-assign-head"
@@ -12676,7 +12751,7 @@ function GrammarNotesModal({
     onChange: e => setDue(e.target.value)
   }), /*#__PURE__*/React.createElement("span", {
     className: "qs-due-n"
-  }, "\u6574\u7D44\u6703\u51FA\u73FE\u5728\u5B78\u751F\u7684\u300C\u4ECA\u5929\u7684\u4EFB\u52D9\u300D"))));
+  }, "\u6574\u7D44\u6703\u51FA\u73FE\u5728\u5B78\u751F\u7684\u300C\u4ECA\u5929\u7684\u4EFB\u52D9\u300D")))));
 
   // ───────────────────────── 設定畫面 ─────────────────────────
   if (!res) {
@@ -14013,6 +14088,7 @@ function GrammarNotesModal({
         sortSets: soSets,
         // v461：每一組各建一個單元
         caseMatters: !!res.caseMatters,
+        toWeek: dest.target,
         assign: assign ? perStudent ? {
           students: who
         } : {
@@ -14020,7 +14096,7 @@ function GrammarNotesModal({
         } : null
       }) !== false) keep.done();
     }
-  }, "\u5EFA\u7ACB ", unitsN, " \u500B\u55AE\u5143 \u2192"))));
+  }, "\u5EFA\u7ACB ", unitsN, " \u500B\u55AE\u5143", dest.tag, " \u2192"))));
 }
 
 /* 校稿完 → 真正的單元。練習三份都帶 requires（教學 id）：沒學完的學生會看到鎖 */
@@ -14604,6 +14680,9 @@ function ReadingGenModal({
   roster,
   defaultTitle,
   defaultText,
+  weekId,
+  weekChoices,
+  groupNamesOf,
   onClose,
   onCreate
 }) {
@@ -14672,6 +14751,13 @@ function ReadingGenModal({
     d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  var dest = useDestWeek({
+    open,
+    weekId,
+    weekChoices,
+    groupNamesOf,
+    setDue
+  }); // v834
   var keep = useGenKeep('reading', {
     open,
     has: !!res,
@@ -14689,7 +14775,8 @@ function ReadingGenModal({
       keepPassage,
       assign,
       due,
-      who
+      who,
+      toWeek: dest.saved
     },
     apply: d => {
       setPath(!!d.path);
@@ -14703,6 +14790,7 @@ function ReadingGenModal({
       setAssign(d.assign);
       gkDue(d.due, setDue);
       setWho(d.who || []);
+      dest.restore(d.toWeek);
       setBusy(null);
       setErr('');
       setTab(0);
@@ -14903,7 +14991,7 @@ function ReadingGenModal({
 
   /* ⚠ 不要寫成 const AssignBox = () => … 再 <AssignBox/>（v380 踩過）：
      每次重繪都是新的元件型別，React 會整段拆掉重掛，勾第二個學生時第一個就點不到。 */
-  var assignBox = () => /*#__PURE__*/React.createElement("div", {
+  var assignBox = () => /*#__PURE__*/React.createElement(React.Fragment, null, dest.box(cat, title.trim()), /*#__PURE__*/React.createElement("div", {
     className: 'qs-assign' + (assign ? ' on' : '')
   }, /*#__PURE__*/React.createElement("label", {
     className: "qs-assign-head"
@@ -14940,7 +15028,7 @@ function ReadingGenModal({
     onChange: e => setDue(e.target.value)
   }), /*#__PURE__*/React.createElement("span", {
     className: "qs-due-n"
-  }, "\u6574\u7D44\u6703\u51FA\u73FE\u5728\u5B78\u751F\u7684\u300C\u4ECA\u5929\u7684\u4EFB\u52D9\u300D"))));
+  }, "\u6574\u7D44\u6703\u51FA\u73FE\u5728\u5B78\u751F\u7684\u300C\u4ECA\u5929\u7684\u4EFB\u52D9\u300D")))));
   var payload = () => ({
     title: title.trim(),
     cat,
@@ -14950,6 +15038,7 @@ function ReadingGenModal({
     blocks: res.blocks,
     skillQs: res.skillQs || [],
     background: res.background && (res.background.steps || []).length ? res.background : null,
+    toWeek: dest.target,
     assign: assign ? perStudent ? {
       students: who
     } : {
@@ -15376,7 +15465,7 @@ function ReadingGenModal({
       if (onCreate(payload()) !== false) keep.done();
     },
     disabled: !nUnits || tsBusy || badTabs.length > 0
-  }, "\u5EFA\u7ACB ", nUnits, " \u500B\u55AE\u5143", assign ? '並指派' : '', " \u2192"))));
+  }, "\u5EFA\u7ACB ", nUnits, " \u500B\u55AE\u5143", assign ? '並指派' : '', dest.tag, " \u2192"))));
 }
 
 /* 把校稿完的東西變成週次裡的單元。

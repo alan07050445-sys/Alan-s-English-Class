@@ -1554,6 +1554,39 @@ function grBuildItems({ tense, zh, lesson, A, B, check }) {
   return out;
 }
 
+/* v834 文法／Word Study／閱讀的出題視窗共用「放在哪一週」（Alan：這三種也要能選週次）。
+   每次打開都回到現在這一週；換週次時截止日跟著換成那一週的最後一天。
+   ⚠ box() 是回傳 JSX 的普通函式，不要改成 <Box/>（v380 踩過：每次重繪會整段重掛）。 */
+function useDestWeek({ open, weekId, weekChoices, groupNamesOf, setDue }) {
+  const [wid, setWid] = useS('');
+  useE(() => { if (open) setWid(''); }, [open, weekId]);
+  const list = weekChoices || [], other = list.find(x => x.id === wid && x.id !== weekId) || null;
+  const target = other ? other.id : weekId;
+  const pick = (id) => {
+    const to = list.find(x => x.id === id);
+    setWid(id === weekId ? '' : id);
+    setDue(id !== weekId && to && to.end && to.end >= qsNextSunday(0) ? to.end : qsNextSunday());
+  };
+  return {
+    target, saved: other ? other.id : '',
+    restore: (id) => setWid(list.some(x => x.id === id) ? id : ''),
+    tag: other ? ` · 放到 ${other.label}` : '',
+    box(cat, name) {
+      if (list.length < 2) return null;
+      const nm = String(name || '').trim().toLowerCase();
+      const same = !!nm && ((groupNamesOf && groupNamesOf(target, cat)) || []).some(n => n.trim().toLowerCase() === nm);
+      return (
+        <div className="field qs-dest qs-destwk">
+          <label className="field-label">放在哪一週</label>
+          <select className="qs-sel" aria-label="放在哪一週" value={target} onChange={e => pick(e.target.value)}>
+            {list.map(x => <option key={x.id} value={x.id}>{x.label}{x.id === weekId ? '（現在這一週）' : ''}{x.sub ? ` · ${x.sub}` : ''}</option>)}
+          </select>
+          {same && <div className="field-help qs-dest-warn">那一週已經有同名的一組，會加進去。想另開一組，把名字改掉就好。</div>}
+        </div>
+      );
+    },
+  };
+}
 /* v833 出題視窗「要放在哪裡」用的小工具（純函式，測試直接跑） */
 function qsNextSunday(min) {   // 沒給 min＝至少明天之後的那個週日（跟以前一樣）；給 0＝今天
   const d = new Date(); if (min !== 0) d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
@@ -1612,7 +1645,8 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
   const keep = useGenKeep('quickset', { open, has: !!rows, busy: !!busy, title: title.trim(),
     data: { text, title, cat, picked, grade, aiNote, rows, stories, sense, maxQ, useAI, assign, due, who, images: imgMap || null, imgPick, dest, toWeek },
     apply: (d) => { setText(d.text); setTitle(d.title); setCat(d.cat); setPicked(d.picked); setGrade(d.grade); setAiNote(d.aiNote || '');
-      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setKeptImgs(d.images || null); setImgPick(d.imgPick || {}); setDest(d.dest || (fromGroup ? 'same' : 'new')); setToWeek(d.toWeek || '');
+      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setKeptImgs(d.images || null); setImgPick(d.imgPick || {}); const okWk = !!d.toWeek && (weekChoices || []).some(x => x.id === d.toWeek && x.id !== weekId);
+      setDest(d.dest === 'week' && !okWk ? 'new' : (d.dest || (fromGroup ? 'same' : 'new'))); setToWeek(okWk ? d.toWeek : '');
       setStories(d.stories || []); setSense(d.sense || []); setRows(d.rows); setAiErr(''); } });
   useE(() => {
     if (open) { setText(defaultText || '');   /* v474：連現成的單字也先填好，不用再貼一次 */ setTitle(defaultTitle || '');   /* v454：在同一組再出一份＝名字先填好 */
@@ -2530,7 +2564,7 @@ async function aiMakeRoots({ text, grade, note, onProgress }) {
   if (pb.length) throw new Error('檢查後不夠用：' + pb.join('、') + '。再按一次，或在那一行後面自己加幾個字。');
   return { roots, words: kept, dropped: words.filter(x => !kept.some(y => y.w === x.w)).map(x => x.w) };
 }
-function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent, roster, defaultTitle, defaultTopic, onClose, onCreate }) {
+function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent, roster, defaultTitle, defaultTopic, weekId, weekChoices, groupNamesOf, onClose, onCreate }) {
   const [nudgeCls, nudge] = useModalNudge();
   const [topic, setTopic] = useS('');
   const [words, setWords] = useS('');
@@ -2563,10 +2597,11 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
     const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  const dest = useDestWeek({ open, weekId, weekChoices, groupNamesOf, setDue });   // v834
   const keep = useGenKeep('wordstudy', { open, has: !!res, busy: !!busy, title: title.trim() || topic.trim(),
-    data: { topic, words, rootText, affText, plText, phText, wsPath, title, cat, grade, note, picked, res, assign, due, who },
+    data: { topic, words, rootText, affText, plText, phText, wsPath, title, cat, grade, note, picked, res, assign, due, who, toWeek: dest.saved },
     apply: (d) => { setTopic(d.topic); setWords(d.words); setRootText(d.rootText || ''); affAuto.current = null; setAffText(d.affText || ''); plAuto.current = null; setPlText(d.plText || ''); phAuto.current = null; setPhText(d.phText || ''); setWsPath(d.wsPath !== false); setTitle(d.title); setCat(d.cat); setGrade(d.grade); setNote(d.note || '');
-      setPicked(d.picked); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setRes(d.res); setErr(''); } });
+      setPicked(d.picked); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); dest.restore(d.toWeek); setRes(d.res); setErr(''); } });
   /* 主題裡有寫是哪幾個字首字尾 → 先把內建的意思填好；老師動過就不蓋 */
   useE(() => { if (!open || !window.AffixPath || !window.AffixPath.isAffixTopic(topic)) return;
     const t = window.AffixPath.prefill(topic);
@@ -2615,7 +2650,8 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
 
   /* ⚠ 不要寫成 `const AssignBox = () => …` 再用 <AssignBox/>（v380 踩過）：
      每次重繪都是新的元件型別，React 會整段拆掉重掛，勾第二個學生時第一個就點不到。 */
-  const assignBox = () => (
+  const assignBox = () => (<>
+    {dest.box(cat, title.trim() || topic.trim())}
     <div className={'qs-assign' + (assign ? ' on' : '')}>
       <label className="qs-assign-head">
         <input type="checkbox" checked={assign} onChange={e => setAssign(e.target.checked)}/>
@@ -2647,7 +2683,7 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
         </div>
       ))}
     </div>
-  );
+  </>);
 
   return (
     <div className="modal-backdrop" onClick={nudge}>
@@ -2847,8 +2883,8 @@ function WordStudyModal({ open, categories, defaultCat, defaultGrade, perStudent
                 <button className="btn ghost" onClick={() => { setRes(null); setErr(''); }}>↻ 重出一次</button>
                 <button className="btn primary" disabled={!built.length}
                   onClick={() => { if (onCreate({ items: built, cat,
-                    assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null }) !== false) { keep.done(); onClose(); } }}>
-                  建立 {built.length} 個單元 →
+                    toWeek: dest.target, assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null }) !== false) { keep.done(); onClose(); } }}>
+                  建立 {built.length} 個單元{dest.tag} →
                 </button>
               </>}
         </div>
@@ -7754,7 +7790,7 @@ function ExamDraftModal({ open, categories, defaultCat, defaultGrade, brief, onC
     </div>, document.body);
 }
 
-function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStudent, roster, defaultTitle, defaultText, onClose, onCreate }) {
+function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStudent, roster, defaultTitle, defaultText, weekId, weekChoices, groupNamesOf, onClose, onCreate }) {
   const [nudgeCls, nudge] = useModalNudge();   // v461：點背景不關閉，只晃一下
   const [title, setTitle]   = useS('');
   const [text, setText]     = useS('');
@@ -7828,11 +7864,12 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
      React 直接整頁白掉（Minified error #310），出好的內容全沒。hook 一定要在任何 return 之前。 */
   const [ciIx, setCiIx] = useS(0);
   const [soIx, setSoIx] = useS(0);
+  const dest = useDestWeek({ open, weekId, weekChoices, groupNamesOf, setDue });   // v834
   const keep = useGenKeep('grnotes', { open, has: !!res, busy: !!busy,
     title: title.trim() || (res && res.sheet && res.sheet.topic) || '文法',
-    data: { path, title, text, cat, grade, aiNote, res, assign, due, who, gnMaxQ },
+    data: { path, title, text, cat, grade, aiNote, res, assign, due, who, toWeek: dest.saved, gnMaxQ },
     apply: (d) => { runRef.current++; setPath(!!d.path); setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || '');
-      setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setGnMaxQ(d.gnMaxQ); setBusy(null); setErr(''); setTab('lesson'); setCiIx(0); setSoIx(0); setRes(d.res); } });
+      setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); dest.restore(d.toWeek); setGnMaxQ(d.gnMaxQ); setBusy(null); setErr(''); setTab('lesson'); setCiIx(0); setSoIx(0); setRes(d.res); } });
   if (!open) return null;
 
   const addFiles = async (files) => {
@@ -7914,7 +7951,8 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
   const csv = (a) => (a || []).join(' / ');
   const uncsv = (t) => String(t || '').split('/').map(x => x.trim()).filter(Boolean);
 
-  const assignBox = () => (
+  const assignBox = () => (<>
+    {dest.box(cat, (title || (res && res.sheet && res.sheet.topic) || '').trim())}
     <div className={'qs-assign' + (assign ? ' on' : '')}>
       <label className="qs-assign-head">
         <input type="checkbox" checked={assign} onChange={e => setAssign(e.target.checked)}/>
@@ -7945,7 +7983,7 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
         </div>
       ))}
     </div>
-  );
+  </>);
 
   // ───────────────────────── 設定畫面 ─────────────────────────
   if (!res) {
@@ -8652,9 +8690,9 @@ function GrammarNotesModal({ open, categories, defaultCat, defaultGrade, perStud
               circle: res.circle || [], sort: soSets[0] || null,
               circleSets: ciSets, sortSets: soSets,          // v461：每一組各建一個單元
               caseMatters: !!res.caseMatters,
-              assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null,
+              toWeek: dest.target, assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null,
             }) !== false) keep.done();
-          }}>建立 {unitsN} 個單元 →</button>
+          }}>建立 {unitsN} 個單元{dest.tag} →</button>
         </div>
       </div>
     </div>
@@ -8933,7 +8971,7 @@ function RpSkillPick({ value, onChange }) {
     <button key={k} type="button" aria-pressed={on} title={S[k].en} className={'gr-ai-chip' + (on ? ' on' : '')} disabled={!on && value.length >= max}
       onClick={() => onChange(on ? value.filter(x => x !== k) : value.concat(k))}>{S[k].ico} {S[k].zh}</button>); })}</div>;
 }
-function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, defaultTitle, defaultText, onClose, onCreate }) {
+function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, defaultTitle, defaultText, weekId, weekChoices, groupNamesOf, onClose, onCreate }) {
   const [nudgeCls, nudge] = useModalNudge();   // v461：點背景不關閉，只晃一下
   const SK = window.RC_SKILLS || {};
   const [title, setTitle]   = useS('');
@@ -8973,10 +9011,11 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
     const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
     setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }, [open]);
+  const dest = useDestWeek({ open, weekId, weekChoices, groupNamesOf, setDue });   // v834
   const keep = useGenKeep('reading', { open, has: !!res, busy: !!busy, title: title.trim(),
-    data: { path, title, text, cat, grade, aiNote, res, bg, keepPassage, assign, due, who },
+    data: { path, title, text, cat, grade, aiNote, res, bg, keepPassage, assign, due, who, toWeek: dest.saved },
     apply: (d) => { setPath(!!d.path); setTitle(d.title); setText(d.text); setCat(d.cat); setGrade(d.grade); setAiNote(d.aiNote || ''); setBg(d.bg);
-      setKeepPassage(d.keepPassage); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setBusy(null); setErr(''); setTab(0); setRes(d.res); } });
+      setKeepPassage(d.keepPassage); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); dest.restore(d.toWeek); setBusy(null); setErr(''); setTab(0); setRes(d.res); } });
   if (!open) return null;
 
   const kinds = Object.keys(SK).filter(k => skills[k]);
@@ -9047,7 +9086,8 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
 
   /* ⚠ 不要寫成 const AssignBox = () => … 再 <AssignBox/>（v380 踩過）：
      每次重繪都是新的元件型別，React 會整段拆掉重掛，勾第二個學生時第一個就點不到。 */
-  const assignBox = () => (
+  const assignBox = () => (<>
+    {dest.box(cat, title.trim())}
     <div className={'qs-assign' + (assign ? ' on' : '')}>
       <label className="qs-assign-head">
         <input type="checkbox" checked={assign} onChange={e => setAssign(e.target.checked)}/>
@@ -9079,13 +9119,13 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
         </div>
       ))}
     </div>
-  );
+  </>);
 
   const payload = () => ({
     title: title.trim(), cat, passage: keepPassage ? text.trim() : '',
     mcq: res.mcq, sa: res.sa, blocks: res.blocks, skillQs: res.skillQs || [],
     background: (res.background && (res.background.steps || []).length) ? res.background : null,
-    assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null,
+    toWeek: dest.target, assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null,
     ...(res.path ? { prebuilt: window.ReadingPath.build({ title, background: res.background, segs: res.segs, blocks: res.blocks, test: res.test,
       bySeg: res.segs.map((_, i) => res.mcq.filter(q => q.seg === i).map(({ seg, ...q }) => q)), final: res.sa.map(q => ({ id: q.id, kind: 'short', q: q.question.trim(), keyPoints: q.keyPoints.trim() })) }) } : {}),
   });
@@ -9332,7 +9372,7 @@ function ReadingGenModal({ open, categories, defaultCat, perStudent, roster, def
         <div className="modal-foot">
           <button className="btn ghost" onClick={() => setRes(null)}>← 重新設定</button>
           <button className="btn primary" onClick={() => { if (onCreate(payload()) !== false) keep.done(); }} disabled={!nUnits || tsBusy || badTabs.length > 0}>
-            建立 {nUnits} 個單元{assign ? '並指派' : ''} →
+            建立 {nUnits} 個單元{assign ? '並指派' : ''}{dest.tag} →
           </button>
         </div>
       </div>

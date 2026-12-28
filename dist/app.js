@@ -1,3 +1,4 @@
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
 // app.jsx — Top-level state + composition
 
 var {
@@ -2772,6 +2773,22 @@ function App() {
 
   // ── Item CRUD ──────────────────────────────────────────
 
+  /* v834 四個出題視窗共用：可以放到哪幾週、那一週已經有哪些組 */
+  var genDest = () => ({
+    weekId,
+    weekChoices: viewOrder.filter(id => weeks[id] && !weeks[id].archived).map(id => {
+      var r = weekRangeOf(weeks[id], id, new Date()),
+        e = r && r.end;
+      return {
+        id,
+        label: weeks[id].label || id,
+        sub: weeks[id].dateRange || '',
+        end: e ? `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}` : ''
+      };
+    }),
+    groupNamesOf: (wid, cid) => Array.from(new Set((((weeks[wid] || {}).items || {})[cid] || []).map(it => String(it.group || '').trim()).filter(Boolean)))
+  });
+
   /* v377③: 貼一次單字 → 一次建立整套練習（單字卡／配對連線／聽寫／選擇題／填空）
      全部掛同一個 group，並綁到那份單字卡上，學生端會自動排成一組。 */
   /* v482 📘 一鍵出 Word Study：視窗已經把單元組好、也驗過了，這裡只負責放進週次。
@@ -2780,25 +2797,27 @@ function App() {
   var handleWordStudy = ({
     items,
     cat,
-    assign
+    assign,
+    toWeek
   }) => {
+    var wid = toWeek || weekId; // v834
     if (!items || !items.length) {
       showToast('沒有產生任何單元');
       return false;
     }
     var w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) {
-      showToast('請先選一個週次');
+    if (!w[wid]) {
+      showToast('找不到要放的那一週，請重新選一次');
       return false;
     }
-    if (!w[weekId].items) w[weekId].items = {};
-    if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
-    w[weekId].items[cat] = w[weekId].items[cat].concat(items);
+    if (!w[wid].items) w[wid].items = {};
+    if (!Array.isArray(w[wid].items[cat])) w[wid].items[cat] = [];
+    w[wid].items[cat] = w[wid].items[cat].concat(items);
     var note = '';
     if (assign && assign.dueDate) {
-      if (!w[weekId].homework) w[weekId].homework = {};
+      if (!w[wid].homework) w[wid].homework = {};
       items.forEach(it => {
-        w[weekId].homework[it.id] = {
+        w[wid].homework[it.id] = {
           dueDate: assign.dueDate
         };
       });
@@ -2807,7 +2826,7 @@ function App() {
     setWeeks(w);
     saveWeeksSafe(w);
     if (assign && assign.students && assign.students.length && window.saveSummerStudent) {
-      var suffix = String(weekId).split('-').pop();
+      var suffix = String(wid).split('-').pop();
       var metaNow = summerMetaRef.current && summerMetaRef.current.students || {};
       Promise.all(assign.students.map(email => {
         var key = String(email).toLowerCase();
@@ -2828,7 +2847,7 @@ function App() {
       note = ' · 指派中…';
     }
     setWsGenOpen(false);
-    showToast(`📘 Word Study：建立了 ${items.length} 個單元${note}`);
+    showToast(`📘 Word Study：建立了 ${items.length} 個單元${wid === weekId ? '' : ` · 放到「${w[wid].label || wid}」`}${note}`);
   };
 
   /* 🔴 v487（Alan：「我新增字義選擇，結果按完確認沒有顯示」）：
@@ -4073,8 +4092,10 @@ function App() {
     skillQs,
     background,
     assign,
-    prebuilt
+    prebuilt,
+    toWeek
   }) => {
+    var wid = toWeek || weekId; // v834
     // v415: skillQs ＝ 閱讀技巧題（多一個 quiz 單元）
     // v428: ✏️ 出文法也走這裡（prebuilt＝已經建好的單元）——存檔、作業期限、指派的邏輯一模一樣
     // v436：background＝讀之前的互動式背景知識（會變成一個 lesson 單元，其他單元要學完才解鎖）
@@ -4097,18 +4118,18 @@ function App() {
       it.owner = me;
     });
     var w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) {
-      showToast('請先選一個週次');
+    if (!w[wid]) {
+      showToast('找不到要放的那一週，請重新選一次');
       return false;
     }
-    if (!w[weekId].items) w[weekId].items = {};
-    if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
-    w[weekId].items[cat] = w[weekId].items[cat].concat(items);
+    if (!w[wid].items) w[wid].items = {};
+    if (!Array.isArray(w[wid].items[cat])) w[wid].items[cat] = [];
+    w[wid].items[cat] = w[wid].items[cat].concat(items);
     var note = '';
     if (assign && assign.dueDate) {
-      if (!w[weekId].homework) w[weekId].homework = {};
+      if (!w[wid].homework) w[wid].homework = {};
       items.forEach(it => {
-        w[weekId].homework[it.id] = {
+        w[wid].homework[it.id] = {
           dueDate: assign.dueDate
         };
       });
@@ -4117,7 +4138,7 @@ function App() {
     setWeeks(w);
     saveWeeksSafe(w);
     if (assign && assign.students && assign.students.length && window.saveSummerStudent) {
-      var suffix = String(weekId).split('-').pop();
+      var suffix = String(wid).split('-').pop();
       var metaNow = summerMetaRef.current && summerMetaRef.current.students || {};
       Promise.all(assign.students.map(email => {
         var key = String(email).toLowerCase();
@@ -4139,14 +4160,14 @@ function App() {
     }
     setRcGenOpen(false);
     setGnGenOpen(false);
-    setOpenCat(cat);
+    if (wid === weekId) setOpenCat(cat);
     var names = items.map(it => it.type === 'type-answer' ? it.variant === 'translate' ? '中翻英' : '填空' : {
       quiz: '選擇題',
       'reading-skill': '閱讀技巧',
       'short-answer': '閱讀簡答',
       lesson: '互動教學'
     }[it.type] || it.type).join('、');
-    showToast(`建立了 ${items.length} 個單元 · ${names}${note}`);
+    showToast(`建立了 ${items.length} 個單元 · ${names}${wid === weekId ? '' : ` · 放到「${w[wid].label || wid}」`}${note}`);
   };
 
   // v428: ✏️ 出文法
@@ -4155,6 +4176,7 @@ function App() {
     return handleReadingCreate({
       cat: payload.cat,
       assign: payload.assign,
+      toWeek: payload.toWeek,
       prebuilt: items
     });
   };
@@ -6003,7 +6025,7 @@ function App() {
       await window.savePacing(g, weeks);
       showToast(`🏫 學校進度表已存（${weeks.length} 週）`);
     }
-  }), window.WordStudyModal && /*#__PURE__*/React.createElement(window.WordStudyModal, {
+  }), window.WordStudyModal && /*#__PURE__*/React.createElement(window.WordStudyModal, _extends({
     open: wsGenOpen,
     categories: activeCategories,
     defaultGrade: /^g[1-6]$/.test(String(grade)) ? grade : 'g4',
@@ -6016,9 +6038,10 @@ function App() {
     onClose: () => {
       setWsGenOpen(false);
       setAskTopic('');
-    },
+    }
+  }, genDest(), {
     onCreate: handleWordStudy
-  }), window.GrammarNotesModal && /*#__PURE__*/React.createElement(window.GrammarNotesModal, {
+  })), window.GrammarNotesModal && /*#__PURE__*/React.createElement(window.GrammarNotesModal, _extends({
     open: gnGenOpen,
     categories: activeCategories,
     defaultGrade: /^g[1-6]$/.test(String(grade)) ? grade : 'g4',
@@ -6034,9 +6057,10 @@ function App() {
       setGnGenOpen(false);
       setRegenFor(null);
       setAskText(null);
-    },
+    }
+  }, genDest(), {
     onCreate: handleGrammarNotesCreate
-  }), /*#__PURE__*/React.createElement(Lazy, {
+  })), /*#__PURE__*/React.createElement(Lazy, _extends({
     n: "ReadingGenModal",
     open: rcGenOpen,
     categories: activeCategories,
@@ -6050,9 +6074,10 @@ function App() {
       setRcGenOpen(false);
       setRegenFor(null);
       setAskText(null);
-    },
+    }
+  }, genDest(), {
     onCreate: handleReadingCreate
-  }), window.AskPanel && /*#__PURE__*/React.createElement(window.AskPanel, {
+  })), window.AskPanel && /*#__PURE__*/React.createElement(window.AskPanel, {
     open: askOpen,
     categories: activeCategories,
     roster: askRoster,
@@ -6139,7 +6164,7 @@ function App() {
       });
       setQuickSetOpen(true);
     }
-  }), /*#__PURE__*/React.createElement(Lazy, {
+  }), /*#__PURE__*/React.createElement(Lazy, _extends({
     n: "QuickSetModal",
     open: quickSetOpen,
     categories: activeCategories,
@@ -6150,25 +6175,15 @@ function App() {
     defaultTitle: regenFor ? regenFor.name : '',
     defaultText: regenFor && regenFor.text || '' /* v474：現成的單字先填好，不用再貼一次 */,
     defaultImages: regenFor && regenFor.images || null /* v475：圖片照抄 */,
-    alreadyHave: regenFor && regenFor.have || null /* v475：已經有的題型先取消勾選 */,
-    weekId: weekId /* v833：可以選放這一組／另開一組／別週 */,
-    weekChoices: viewOrder.filter(id => weeks[id] && !weeks[id].archived).map(id => {
-      var r = weekRangeOf(weeks[id], id, new Date()),
-        e = r && r.end;
-      return {
-        id,
-        label: weeks[id].label || id,
-        sub: weeks[id].dateRange || '',
-        end: e ? `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}` : ''
-      };
-    }),
-    groupNamesOf: (wid, cid) => Array.from(new Set((((weeks[wid] || {}).items || {})[cid] || []).map(it => String(it.group || '').trim()).filter(Boolean))),
+    alreadyHave: regenFor && regenFor.have || null /* v475：已經有的題型先取消勾選 */
+  }, genDest(), {
+    /* v833：可以選放這一組／另開一組／別週 */
     onClose: () => {
       setQuickSetOpen(false);
       setRegenFor(null);
     },
     onCreate: handleQuickSet
-  }), /*#__PURE__*/React.createElement(Lazy, {
+  })), /*#__PURE__*/React.createElement(Lazy, {
     n: "TermSetupModal",
     open: termOpen,
     existingIds: weekOrder,

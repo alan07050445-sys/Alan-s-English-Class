@@ -45,4 +45,11 @@ ok('放到其他週：預設下一週，最後一週就給前一週', E.qsNextWe
 ok('⭐ 另開一組自動換名字，不會併回去', E.qsFreeName('Animal', ['Animal']) === 'Animal (2)' && E.qsFreeName('Animal', ['animal (2)']) === 'Animal (3)' && E.qsFreeName('Animal (2)', ['Animal', 'Animal (2)']) === 'Animal (3)');
 const hq = app.slice(app.indexOf('const handleQuickSet = ('), app.indexOf('setQuickSetOpen(false);\n    if (wid === weekId)'));
 ok('⭐ 內容、作業、派發都寫進選的那一週', /wid = toWeek \|\| weekId/.test(hq) && !/w\[weekId\]/.test(hq) && /String\(wid\)\.split/.test(hq));
+/* v834 文法／Word Study／閱讀也能選週次 */
+const seg = (a, b) => app.slice(app.indexOf(a), app.indexOf(b, app.indexOf(a)));
+const hWS = seg('const handleWordStudy = (', '/* 🔴 v487'), hRC = seg('const handleReadingCreate = (', 'const handleGrammarNotesCreate');
+ok('⭐ v834 Word Study／閱讀寫進選的那一週', [hWS, hRC].every(h => /wid = toWeek \|\| weekId/.test(h) && !/w\[weekId\]/.test(h) && !/String\(weekId\)/.test(h)));
+ok('⭐ v834 文法把週次一路傳下去', /toWeek: payload\.toWeek, prebuilt: items/.test(app));
+const edx = R('components-editor.jsx');
+ok('⭐ v834 三個視窗都有「放在哪一週」、送出帶 toWeek', (edx.match(/\{dest\.box\(cat, /g) || []).length === 3 && (edx.match(/toWeek: dest\.target, /g) || []).length === 3 && (app.match(/\{\.\.\.genDest\(\)\}/g) || []).length === 4);
 console.log(`\n${pass} passed, ${fail} failed`); if (fail) process.exit(1);
