@@ -1,0 +1,48 @@
+/* v833 做完之後可以休息／照期限排／學校進度一行／補做一次 3 項／出題放到別週（跑編譯後的真程式） */
+import fs from 'fs';
+const R = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + n + (c || x === undefined ? '' : ' → ' + JSON.stringify(x))); };
+const dist = R('dist/components-quiz-mode.js'), ed = R('dist/components-editor.js'), app = R('app.jsx');
+const cutD = (a, b, src = dist) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('cut ' + a); return src.slice(i, j); };
+const G = new Function('window', 'getQuizItems', cutD('var QM_TYPE_ZH', 'function qmSyllables') + cutD('function qmUnitName', 'function UnitHub') + cutD('function qmSubGroups', 'function QmDoneNavBtns')
+  + cutD('var QM_TYPE_WORDS', 'function qmTermKey') + cutD('function qmTermKey', '\n}') + '\n}\n' + cutD('function qmGroupByArticle', 'function QuizModeCategoryView')
+  + cutD('var _swkStrip', 'function SchoolWeekCard(') + cutD('var WG_SUBJ', 'var GF_IMG') + cutD('function muPick', 'function TodayTasks(') + '\nreturn { wgPlan, wgTop, wgUp, wgRest, wgToday, wgFin, wgCards, muPick };')({}, (l) => l || []);
+const C = [['vocab', '外師單字'], ['ltvocab', '中師單字']].map(([id, titleZh]) => ({ id, titleZh, title: id }));
+const set = (p, g) => [{ id: p + 'f', type: 'flashcard', title: g, group: g, cards: [{ term: 'marsh' }] }, { id: p + 'm', type: 'def-match', title: g, group: g }];
+const now = new Date('2026-12-28T18:00:00').getTime(), D = { done: 1, ts: now };
+const items = { vocab: [...set('a', 'Horse - part 1'), ...set('b', 'Horse - part 2')], ltvocab: set('d', 'Buddies') };
+const hw = (a, d) => ({ af: { dueDate: a }, am: { dueDate: a }, bf: { dueDate: a }, bm: { dueDate: a }, df: { dueDate: d }, dm: { dueDate: d } });
+const plan = (h, prog = {}) => G.wgPlan({ pace: null, week: { items, homework: h }, weekId: 'W17', categories: C, qmProg: prog, weeks: {}, weekOrder: [] });
+const sides = (p) => p.steps.map(s => s.side).join();
+ok('⭐ 中師明天到期、外師 8 天後 → 先做中師', sides(plan(hw('2027-01-05', '2026-12-29'))) === '中師,外師,外師');
+ok('同一天到期 → 外師先', sides(plan(hw('2026-12-29', '2026-12-29'))) === '外師,外師,中師');
+ok('沒有期限的作業排在有期限的後面', sides(plan(hw('', '2026-12-31'))) === '中師,外師,外師');
+const doneD = { W17_df: D, W17_dm: D };
+ok('做完的不會跳位', sides(plan(hw('2027-01-05', '2026-12-29'), doneD)) === '中師,外師,外師');
+ok('建議的卡片跟著期限', G.wgCards(plan(hw('2027-01-05', '2026-12-29'))).find(c => c.cur).side === '中師');
+const h1 = hw('2026-12-29', '2026-12-29'), A = { W17_af: D, W17_am: D }, B = { ...A, W17_bf: D, W17_bm: D };
+ok('⭐ 同一科還有 → 接下一組', G.wgFin(plan(h1, A), 'am').up.u.items[0].id === 'bf');
+ok('⭐ 這一科做完 → 直接接中師，不用自己選', G.wgFin(plan(h1, B), 'bm').next === null && G.wgFin(plan(h1, B), 'bm').up.side === '中師');
+ok('進度還沒寫回來，也不會接回自己', G.wgUp(plan(h1), 'am').u.items[0].id === 'bf');
+const rest = (h, p, id) => G.wgRest(plan(h, p), id, now);
+ok('⭐ 明天到期還沒做完 → 建議先做完', rest(h1, A, 'am').urgent && rest(h1, A, 'am').say === '還有 2 份明天到期，先做完再休息比較好。', rest(h1, A, 'am'));
+ok('今天到期比明天到期先講', rest(hw('2026-12-29', '2026-12-28'), {}, '').zh === '今天到期');
+ok('過期的最先講', rest(hw('2026-12-29', '2026-12-20'), {}, '').zh === '已經過期限了');
+ok('⭐ 不急 → 可以休息', !rest(hw('2027-01-05', '2027-01-05'), A, 'am').urgent && /想休息也可以/.test(rest(hw('2027-01-05', '2027-01-05'), A, 'am').say));
+ok('全部做完 → 可以休息了', rest(h1, { ...B, ...doneD }, 'dm').left === 0 && G.wgFin(plan(h1, { ...B, ...doneD }), 'dm').up === null);
+const top = G.wgTop(plan(h1), { pace: { it: { reading: 'from Butterfly Eyes (pp. 3-9)' }, lt: {} }, nextF: { lt: { in: 1, name: 'Formative 2 (x)' } } });
+ok('⭐ 進度那一行：課名去掉頁數、考試用口語', top[0].topic === 'Butterfly Eyes' && !top[0].exam && top[1].exam === '下週要考 Formative 2', top);
+ok('沒有課表 → 用單字的課名；什麼都沒有就不顯示', G.wgTop(plan(h1), {})[0].topic === 'Horse' && G.wgTop({ steps: [] }, {}).length === 0);
+const today = G.wgToday({ weeks: { W17: { items } }, categories: C, now, qmProg: { W17_af: D, W17_am: D, W17_df: { done: 1, ts: now - 2 * 864e5 } } });
+ok('⭐ 今天做完的：一課一行，前天做的不算', today.length === 1 && today[0].name === 'Horse - part 1' && today[0].n === 2, today);
+const flat = ['a', 'b', 'c', 'd', 'e'].map(key => ({ key })), ks = (l) => l.map(x => x.key).join('');
+ok('⭐ 補做：先給 3 項', ks(G.muPick(flat, null)) === 'abc');
+ok('⭐ 做完一項剩 2 項，不會自己補上新的', ks(G.muPick(flat.slice(1), ['a', 'b', 'c'])) === 'bc');
+ok('三項都做完 → 空的（顯示今天補完了）', G.muPick(flat.slice(3), ['a', 'b', 'c']).length === 0);
+const E = new Function(cutD('function qsNextSunday', 'function QuickSetModal(', ed) + 'return { qsNextSunday, qsNextWeek, qsFreeName };')();
+const W = [{ id: 'W16' }, { id: 'W17' }, { id: 'W18' }];
+ok('放到其他週：預設下一週，最後一週就給前一週', E.qsNextWeek(W, 'W17') === 'W18' && E.qsNextWeek(W, 'W18') === 'W17' && E.qsNextWeek([], 'W1') === '');
+ok('⭐ 另開一組自動換名字，不會併回去', E.qsFreeName('Animal', ['Animal']) === 'Animal (2)' && E.qsFreeName('Animal', ['animal (2)']) === 'Animal (3)' && E.qsFreeName('Animal (2)', ['Animal', 'Animal (2)']) === 'Animal (3)');
+const hq = app.slice(app.indexOf('const handleQuickSet = ('), app.indexOf('setQuickSetOpen(false);\n    if (wid === weekId)'));
+ok('⭐ 內容、作業、派發都寫進選的那一週', /wid = toWeek \|\| weekId/.test(hq) && !/w\[weekId\]/.test(hq) && /String\(wid\)\.split/.test(hq));
+console.log(`\n${pass} passed, ${fail} failed`); if (fail) process.exit(1);

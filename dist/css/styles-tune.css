@@ -5303,13 +5303,27 @@ html .gf .tp-tile { border-radius: 6px; border: 1px solid var(--gf-line); backgr
 .gf .growth-summary-row { margin: 0; }
 .uz-nextup { margin: 4px 0 16px; }
 
+/* v833 學校進度一行、收尾頁、補做 3 項 */
+.gf-top { list-style: none; margin: 0 0 22px; padding: 12px 0; border-top: 1px solid var(--gf-line); border-bottom: 1px solid var(--gf-line); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 40px; }
+.gf-top li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 16px; line-height: 1.5; color: var(--gf-ink); min-width: 0; }
+.gf-top b { color: var(--gf-red); font-weight: 700; } .gf-top em { font-style: normal; font-weight: 700; color: #7a5200; }
+.gf .gf-rest { margin-top: 8px; font-size: 17px; line-height: 1.7; font-weight: 500; color: var(--gf-ink); }
+.gf-stop { display: flex; align-items: center; justify-content: center; min-height: 52px; min-width: 220px; max-width: 100%; margin-top: 12px; padding: 10px 34px; border: 1.5px solid var(--gf-red); border-radius: 6px; background: none; color: var(--gf-red); font: inherit; font-size: 17px; font-weight: 700; }
+.gf-stop:hover { background: rgba(125,42,28,.07); }
+.gf-bye { width: 100%; max-width: 620px; margin: 0 auto; }
+.gf-did { list-style: none; margin: 8px 0 20px; padding: 0; border-top: 1px solid var(--gf-line); }
+.gf-did li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 12px 2px; border-bottom: 1px solid var(--gf-line); }
+.gf-did b { font-family: var(--gf-serif); font-size: 18px; font-weight: 600; color: var(--gf-ink); overflow-wrap: anywhere; } .gf-did span { font-size: 15px; color: var(--gf-sub); }
+.gf-bye .gf-wk { margin-bottom: 18px; }
+.tt-mu-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 4px 0; font-size: 15.5px; color: #3f6a33; }
+.tt-mu-done button, .tt-mu-all { min-height: 44px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: #6f6452; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .gf-cards.gf-three { grid-template-columns: repeat(3, minmax(0, 270px)); }
 @media (max-width: 1000px) { .gf { padding: 14px 26px 30px; } .gf-cards.gf-three { gap: 16px; } .gf-c { padding: 16px; } .gf-card b { font-size: 25px; } .gf-spread { gap: 32px; } .gf-cards.gf-four { grid-template-columns: repeat(2, minmax(0, 270px)); } }
 @media (max-width: 700px) {
   .gf { padding: 8px 18px 26px; min-height: 0; border-radius: 8px; } .gf-page { justify-content: flex-start; }
   .gf-spread { grid-template-columns: minmax(0, 1fr); gap: 20px; } .gf-photo { min-height: 0; height: 130px; align-self: auto; margin: 0 -18px; border-radius: 0; } .gf-photo img { object-position: 50% 62%; }
   .gf-say { margin-top: 16px; padding-top: 16px; } .gf-say p { font-size: 17.5px; line-height: 1.8; } .gf .gf-lead { font-size: 19px; }
-  .gf-go { width: 100%; } .gf-head { margin-bottom: 20px; }
+  .gf-go, .gf-stop { width: 100%; } .gf-head { margin-bottom: 20px; } .gf-top { justify-content: flex-start; margin-bottom: 16px; }
   .gf-cards, .gf-cards.gf-three, .gf-cards.gf-four { grid-template-columns: minmax(0, 1fr); gap: 14px; } .gf-card { aspect-ratio: auto; min-height: 188px; } .gf-card img { object-position: 50% 60%; }
   .gf-card::after { background: linear-gradient(to right, rgba(30,15,8,.92) 0%, rgba(30,15,8,.78) 55%, rgba(30,15,8,.25) 100%); } .gf-c { position: relative; min-height: 188px; justify-content: flex-end; padding: 16px 18px; } .gf-card em { flex: none; }
   .gf-card.gf-sided .gf-c { padding-top: 58px; } .gf-card .gf-side { left: 18px; top: 14px; font-size: 19px; }

@@ -1990,7 +1990,8 @@ function App() {
      ⚠ 複習那條路（handleCreateReview）v473 就補過了，主路一直漏著，
        所以「字義選擇」從 v468 做好到現在，只有排複習生得出來。
      通用原則：資料從視窗交到 handler 要「一路點名」，中間少一個欄位沒有人會報錯。 */
-  const handleQuickSet = ({ words, title, cat, kinds, ai, story, stories, sense, maxQ, assign }) => {
+  const handleQuickSet = ({ words, title, cat, kinds, ai, story, stories, sense, maxQ, assign, toWeek }) => {
+    const wid = toWeek || weekId;   // v833：可以直接放到別週
     // 校稿時改過的中文要回填（老師沒貼中文、AI 補的那種）
     const merged = (words || []).map(w => {
       const a = (ai || []).find(r => r.term === w.term);
@@ -2008,24 +2009,24 @@ function App() {
       return false;
     }
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) { showToast('請先選一個週次'); return false; }
-    if (!w[weekId].items) w[weekId].items = {};
-    if (!Array.isArray(w[weekId].items[cat])) w[weekId].items[cat] = [];
-    w[weekId].items[cat] = w[weekId].items[cat].concat(items);
+    if (!w[wid]) { showToast('找不到要放的那一週，請重新選一次'); return false; }
+    if (!w[wid].items) w[wid].items = {};
+    if (!Array.isArray(w[wid].items[cat])) w[wid].items[cat] = [];
+    w[wid].items[cat] = w[wid].items[cat].concat(items);
 
     /* v380: 整組一次指派——不用建好之後再一份一份設。
        學期＝整組設成本週作業（同一個截止日）；暑假題庫＝寫進每位學生的派發清單。 */
     let assignedNote = '';
     if (assign && assign.dueDate) {
-      if (!w[weekId].homework) w[weekId].homework = {};
-      items.forEach(it => { w[weekId].homework[it.id] = { dueDate: assign.dueDate }; });
+      if (!w[wid].homework) w[wid].homework = {};
+      items.forEach(it => { w[wid].homework[it.id] = { dueDate: assign.dueDate }; });
       assignedNote = ` · 已設為作業（${assign.dueDate} 到期）`;
     }
     setWeeks(w);
     saveWeeksSafe(w);
 
     if (assign && assign.students && assign.students.length && window.saveSummerStudent) {
-      const suffix = String(weekId).split('-').pop();     // 例 sl-2026-SW08 → SW08
+      const suffix = String(wid).split('-').pop();     // 例 sl-2026-SW08 → SW08
       const metaNow = (summerMetaRef.current && summerMetaRef.current.students) || {};
       Promise.all(assign.students.map(email => {
         const key = String(email).toLowerCase();
@@ -2040,8 +2041,8 @@ function App() {
     }
 
     setQuickSetOpen(false);
-    setOpenCat(cat);
-    showToast(`建立了 ${items.length} 個練習 · ${merged.length} 個單字${assignedNote}`);
+    if (wid === weekId) setOpenCat(cat);
+    showToast(`建立了 ${items.length} 個練習 · ${merged.length} 個單字${wid === weekId ? '' : ` · 放到「${w[wid].label || wid}」`}${assignedNote}`);
   };
 
   /* 📸 v516：已經做好的單元直接寫進這一週（拍考卷用）。
@@ -4390,6 +4391,10 @@ function App() {
             defaultText={(regenFor && regenFor.text) || ''}      /* v474：現成的單字先填好，不用再貼一次 */
             defaultImages={(regenFor && regenFor.images) || null}  /* v475：圖片照抄 */
             alreadyHave={(regenFor && regenFor.have) || null}      /* v475：已經有的題型先取消勾選 */
+            weekId={weekId}                                        /* v833：可以選放這一組／另開一組／別週 */
+            weekChoices={viewOrder.filter(id => weeks[id] && !weeks[id].archived).map(id => { const r = weekRangeOf(weeks[id], id, new Date()), e = r && r.end;
+              return { id, label: weeks[id].label || id, sub: weeks[id].dateRange || '', end: e ? `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}` : '' }; })}
+            groupNamesOf={(wid, cid) => Array.from(new Set((((weeks[wid] || {}).items || {})[cid] || []).map(it => String(it.group || '').trim()).filter(Boolean)))}
             onClose={() => { setQuickSetOpen(false); setRegenFor(null); }}
             onCreate={handleQuickSet}
           />

@@ -177,7 +177,7 @@ ok('⭐ 一鍵出單字有「一個練習最多 N 題」，而且先算給他看
 ok('⭐ 一鍵出文法也有同一個欄位', /value=\{gnMaxQ\}/.test(ed) && ed.includes('maxQ: path ? 10 : gnMaxQ,'));
 ok('⭐⭐ maxQ／stories 要一路點名傳到 qsBuildItems（中間漏一個不會報錯，單元會安靜不見）',
    /window\.qsBuildItems\(\{ words: merged, title, kinds, ai, story, stories, sense, maxQ \}\)/.test(app)
-   && /handleQuickSet = \(\{ words, title, cat, kinds, ai, story, stories, sense, maxQ, assign \}\)/.test(app));
+   && /handleQuickSet = \(\{ words, title, cat, kinds, ai, story, stories, sense, maxQ, assign, toWeek \}\)/.test(app));
 ok('   排複習與聊天室那兩條路也要給 stories',
    /qsBuildItems\(\{ words, title, kinds, ai, story, stories, sense \}\)/.test(app)
    && (app.match(/stories/g) || []).length >= 4);

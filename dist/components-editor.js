@@ -2134,6 +2134,28 @@ function grBuildItems({
   });
   return out;
 }
+
+/* v833 出題視窗「要放在哪裡」用的小工具（純函式，測試直接跑） */
+function qsNextSunday(min) {
+  // 沒給 min＝至少明天之後的那個週日（跟以前一樣）；給 0＝今天
+  var d = new Date();
+  if (min !== 0) d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function qsNextWeek(list, weekId) {
+  // 預設選「下一週」；已經是最後一週就選前一週
+  var a = list || [],
+    i = a.findIndex(x => x.id === weekId);
+  return (a[i + 1] || a[i - 1] || a[0] || {}).id || '';
+}
+function qsFreeName(name, taken) {
+  // Animal Mimics → Animal Mimics (2)；已經有 (2) 就 (3)
+  var has = new Set((taken || []).map(x => String(x).trim().toLowerCase())),
+    base = String(name || '').trim().replace(/\s*\(\d+\)$/, '');
+  var n = 2;
+  while (has.has(`${base} (${n})`.toLowerCase())) n++;
+  return `${base} (${n})`;
+}
 function QuickSetModal({
   open,
   categories,
@@ -2146,6 +2168,9 @@ function QuickSetModal({
   defaultText,
   defaultImages,
   alreadyHave,
+  weekId,
+  weekChoices,
+  groupNamesOf,
   onClose,
   onCreate
 }) {
@@ -2153,6 +2178,11 @@ function QuickSetModal({
   var [text, setText] = useS('');
   var [title, setTitle] = useS('');
   var [cat, setCat] = useS(defaultCat || 'vocab');
+  /* v833（Alan：「再出一份新的題目，應該可以選擇這一組裡面新增，還是直接新增到其他週」）：
+     same＝加進這一組、new＝這一週另開一組、week＝放到別週 */
+  var fromGroup = !!(alreadyHave && alreadyHave.length);
+  var [dest, setDest] = useS('same');
+  var [toWeek, setToWeek] = useS('');
   var [picked, setPicked] = useS({
     flashcard: true,
     'def-match': true,
@@ -2212,7 +2242,9 @@ function QuickSetModal({
       due,
       who,
       images: imgMap || null,
-      imgPick
+      imgPick,
+      dest,
+      toWeek
     },
     apply: d => {
       setText(d.text);
@@ -2228,6 +2260,8 @@ function QuickSetModal({
       setWho(d.who || []);
       setKeptImgs(d.images || null);
       setImgPick(d.imgPick || {});
+      setDest(d.dest || (fromGroup ? 'same' : 'new'));
+      setToWeek(d.toWeek || '');
       setStories(d.stories || []);
       setSense(d.sense || []);
       setRows(d.rows);
@@ -2270,13 +2304,36 @@ function QuickSetModal({
       setImgPick({});
       setAssign(true);
       setWho([]);
+      setDest(fromGroup ? 'same' : 'new');
+      setToWeek('');
       // 預設截止日＝這個週日（大部分作業都是一週）
-      var d = new Date();
-      d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
-      setDue(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+      setDue(qsNextSunday());
     }
   }, [open]);
   if (!open) return null;
+
+  /* v833 換放的地方：題型預設（加進這一組＝只補還沒有的；另開／別週＝整套）、名字、截止日一起跟著換 */
+  var wkList = (weekChoices || []).filter(x => x.id !== weekId);
+  var pickDest = (d, wid) => {
+    var tw = d === 'week' ? wid || toWeek || qsNextWeek(weekChoices, weekId) : '';
+    if (d !== dest && fromGroup) setPicked(QS_KINDS.reduce((a, k) => {
+      a[k.id] = d === 'same' ? alreadyHave.indexOf(k.id) < 0 : alreadyHave.indexOf(k.id) >= 0 || QS_DEFAULT_KINDS.indexOf(k.id) >= 0;
+      return a;
+    }, {}));
+    if (d !== dest && fromGroup && defaultTitle) {
+      var auto = qsFreeName(defaultTitle, groupNamesOf ? groupNamesOf(weekId, cat) : []);
+      if (d === 'new' && title.trim() === defaultTitle.trim()) setTitle(auto);
+      if (d !== 'new' && (title === auto || d === 'same')) setTitle(defaultTitle); // 加進這一組＝名字一定要一樣
+    }
+    var end = tw && ((weekChoices || []).find(x => x.id === tw) || {}).end;
+    setDue(end && end >= qsNextSunday(0) ? end : qsNextSunday());
+    setDest(d);
+    setToWeek(tw);
+  };
+  var target = dest === 'week' && toWeek ? toWeek : weekId;
+  var targetName = ((weekChoices || []).find(x => x.id === target) || {}).label || '';
+  /* 名字一樣就會併成同一組 → 另開一組時不准同名；別週已經有同名的先講清楚 */
+  var sameName = dest !== 'same' && !!title.trim() && (groupNamesOf && groupNamesOf(target, cat) || []).some(n => n.trim().toLowerCase() === title.trim().toLowerCase());
   var words = qsParseWords(text);
   var withZh = words.filter(w => w.zh);
   var withEx = words.filter(w => qsBlank(w.example, w.term));
@@ -2299,7 +2356,7 @@ function QuickSetModal({
     writing: words.length >= 1
   };
   var chosen = QS_KINDS.filter(k => picked[k.id] && canDo[k.id]);
-  var ready = title.trim() && words.length >= 1 && chosen.length >= 1;
+  var ready = title.trim() && words.length >= 1 && chosen.length >= 1 && !(dest === 'new' && fromGroup && sameName);
   var wantAI = useAI && (picked['def-match'] || picked.fillblank || picked.story || picked.sense);
   var runAI = async () => {
     setAiErr('');
@@ -2456,6 +2513,7 @@ function QuickSetModal({
     stories,
     sense,
     maxQ,
+    toWeek: target,
     assign: assign ? perStudent ? {
       students: who
     } : {
@@ -2531,7 +2589,9 @@ function QuickSetModal({
       style: {
         marginBottom: 10
       }
-    }, "AI \u51FA\u597D\u4E86 ", /*#__PURE__*/React.createElement("b", null, rows.length), " \u500B\u5B57\u3002", /*#__PURE__*/React.createElement("b", null, "\u6BCF\u4E00\u683C\u90FD\u53EF\u4EE5\u76F4\u63A5\u6539"), "\uFF0C\u78BA\u8A8D\u6C92\u554F\u984C\u518D\u5EFA\u7ACB\u3002 \u7A7A\u767D\u7684\u6B04\u4F4D\u6703\u81EA\u52D5\u8DF3\u904E\u90A3\u4E00\u984C\u3002"), assignBox(), imagePanel(), picked.story && canDo.story && (() => {
+    }, "AI \u51FA\u597D\u4E86 ", /*#__PURE__*/React.createElement("b", null, rows.length), " \u500B\u5B57\u3002", /*#__PURE__*/React.createElement("b", null, "\u6BCF\u4E00\u683C\u90FD\u53EF\u4EE5\u76F4\u63A5\u6539"), "\uFF0C\u78BA\u8A8D\u6C92\u554F\u984C\u518D\u5EFA\u7ACB\u3002 \u7A7A\u767D\u7684\u6B04\u4F4D\u6703\u81EA\u52D5\u8DF3\u904E\u90A3\u4E00\u984C\u3002", dest === 'week' && /*#__PURE__*/React.createElement("b", {
+      className: "qs-dest-warn"
+    }, " \u6703\u653E\u5230\u300C", targetName, "\u300D\u3002")), assignBox(), imagePanel(), picked.story && canDo.story && (() => {
       /* v542：短文填空變成**一疊**（合併 24 個字要出好幾篇）。
          每一篇各自校稿、各自「換一篇」——換掉一篇不要動到其他篇。 */
       var nWant = window.qsChunkEven ? window.qsChunkEven(words, Math.max(3, Math.min(maxQ, window.QS_SPLIT && window.QS_SPLIT.story.per || 6))).length : 1;
@@ -2755,17 +2815,45 @@ function QuickSetModal({
     placeholder: "一行一個字：英文 - 中文 - 例句 - 英文定義（中文之後都可以省略）\n也可以直接從 Excel／Google 試算表整段貼過來\n\npharaoh - 法老 - The pharaoh ruled ancient Egypt. - a king in ancient Egypt\npyramid - 金字塔 - They built a huge pyramid.\ntomb - 墳墓"
   }), /*#__PURE__*/React.createElement("div", {
     className: "field-help"
-  }, "\u5206\u9694\u7B26\u865F Tab\uFF0F", /*#__PURE__*/React.createElement("code", null, "|"), "\uFF0F\u9017\u865F\uFF0F", /*#__PURE__*/React.createElement("code", null, " - "), " \u90FD\u5403\u3002 \u76EE\u524D ", /*#__PURE__*/React.createElement("b", null, words.length), " \u500B\u5B57\uFF08\u6709\u4E2D\u6587 ", withZh.length, "\u3001\u6709\u4F8B\u53E5 ", withEx.length, "\u3001\u6709\u5B9A\u7FA9 ", withDef.length, "\uFF09\u3002", withDef.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u4F60\u5BEB\u7684 ", withDef.length, " \u500B\u5B9A\u7FA9\u6703", /*#__PURE__*/React.createElement("b", null, "\u539F\u5C01\u4E0D\u52D5"), "\u4F7F\u7528\uFF08\u914D\u5C0D\u3001\u9078\u64C7\u984C\u3001\u89E3\u8AAA\u90FD\u7528\u540C\u4E00\u53E5\uFF09\uFF0CAI \u4E0D\u6703\u53E6\u5916\u6539\u5BEB\uFF1B\u6C92\u5BEB\u5B9A\u7FA9\u7684\u90A3\u5E7E\u500B\u624D\u7531 AI \u88DC\u3002")))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, "\u5206\u9694\u7B26\u865F Tab\uFF0F", /*#__PURE__*/React.createElement("code", null, "|"), "\uFF0F\u9017\u865F\uFF0F", /*#__PURE__*/React.createElement("code", null, " - "), " \u90FD\u5403\u3002 \u76EE\u524D ", /*#__PURE__*/React.createElement("b", null, words.length), " \u500B\u5B57\uFF08\u6709\u4E2D\u6587 ", withZh.length, "\u3001\u6709\u4F8B\u53E5 ", withEx.length, "\u3001\u6709\u5B9A\u7FA9 ", withDef.length, "\uFF09\u3002", withDef.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, "\u3000\u4F60\u5BEB\u7684 ", withDef.length, " \u500B\u5B9A\u7FA9\u6703", /*#__PURE__*/React.createElement("b", null, "\u539F\u5C01\u4E0D\u52D5"), "\u4F7F\u7528\uFF08\u914D\u5C0D\u3001\u9078\u64C7\u984C\u3001\u89E3\u8AAA\u90FD\u7528\u540C\u4E00\u53E5\uFF09\uFF0CAI \u4E0D\u6703\u53E6\u5916\u6539\u5BEB\uFF1B\u6C92\u5BEB\u5B9A\u7FA9\u7684\u90A3\u5E7E\u500B\u624D\u7531 AI \u88DC\u3002")))), /*#__PURE__*/React.createElement("div", null, wkList.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "field qs-dest"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u8981\u653E\u5728\u54EA\u88E1"), /*#__PURE__*/React.createElement("div", {
+    className: "qs-dest-btns",
+    role: "radiogroup",
+    "aria-label": "\u8981\u653E\u5728\u54EA\u88E1"
+  }, (fromGroup ? [['same', '加進這一組'], ['new', '這一週另開一組'], ['week', '放到其他週']] : [['new', '這一週'], ['week', '放到其他週']]).map(([id, zh]) => /*#__PURE__*/React.createElement("button", {
+    key: id,
+    type: "button",
+    role: "radio",
+    "aria-checked": dest === id,
+    className: dest === id ? 'on' : '',
+    onClick: () => pickDest(id)
+  }, zh))), dest === 'week' && /*#__PURE__*/React.createElement("select", {
+    className: "qs-sel",
+    "aria-label": "\u9078\u54EA\u4E00\u9031",
+    value: toWeek,
+    onChange: e => pickDest('week', e.target.value)
+  }, wkList.map(x => /*#__PURE__*/React.createElement("option", {
+    key: x.id,
+    value: x.id
+  }, x.label, x.sub ? ` · ${x.sub}` : '')))), /*#__PURE__*/React.createElement("div", {
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
   }, "\u9019\u4E00\u7D44\u53EB\u4EC0\u9EBC"), /*#__PURE__*/React.createElement("input", {
     value: title,
     onChange: e => setTitle(e.target.value),
-    placeholder: "\u4F8B\uFF1AUnit 5 \xB7 Ancient Egypt"
+    placeholder: "\u4F8B\uFF1AUnit 5 \xB7 Ancient Egypt",
+    disabled: fromGroup && dest === 'same'
   }), /*#__PURE__*/React.createElement("div", {
     className: "field-help"
-  }, "\u6240\u6709\u7DF4\u7FD2\u90FD\u6703\u7528\u9019\u500B\u540D\u5B57\uFF0C\u4E26\u81EA\u52D5\u6B78\u6210\u540C\u4E00\u7D44\u3002")), /*#__PURE__*/React.createElement("div", {
+  }, fromGroup && dest === 'same' ? '會加進這一組，所以名字不能改。' : '所有練習都會用這個名字，並自動歸成同一組。'), sameName && fromGroup && dest === 'new' && /*#__PURE__*/React.createElement("div", {
+    className: "field-help qs-dest-warn"
+  }, "\u9019\u500B\u540D\u5B57\u5DF2\u7D93\u6709\u4E86\uFF0C\u6703\u4F75\u5728\u4E00\u8D77\u3002\u8981\u53E6\u958B\u4E00\u7D44\u8ACB\u63DB\u500B\u540D\u5B57\u3002"), sameName && dest === 'week' && /*#__PURE__*/React.createElement("div", {
+    className: "field-help qs-dest-warn"
+  }, "\u300C", targetName, "\u300D\u5DF2\u7D93\u6709\u540C\u540D\u7684\u4E00\u7D44\uFF0C\u6703\u52A0\u9032\u90A3\u4E00\u7D44\uFF0C\u4E0D\u6703\u53E6\u958B\u3002")), /*#__PURE__*/React.createElement("div", {
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
@@ -2780,13 +2868,13 @@ function QuickSetModal({
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
-  }, "\u8981\u5EFA\u7ACB\u54EA\u4E9B\u7DF4\u7FD2"), alreadyHave && alreadyHave.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "\u8981\u5EFA\u7ACB\u54EA\u4E9B\u7DF4\u7FD2"), fromGroup && dest === 'same' && /*#__PURE__*/React.createElement("div", {
     className: "field-help qs-have"
   }, "\u9019\u4E00\u7D44\u5DF2\u7D93\u6709\uFF1A", /*#__PURE__*/React.createElement("b", null, QS_KINDS.filter(k => alreadyHave.indexOf(k.id) >= 0).map(k => k.zh).join('、')), "\u3002 \u4E0B\u9762\u53EA\u5148\u52FE", /*#__PURE__*/React.createElement("b", null, "\u9084\u6C92\u6709\u7684"), "\u2014\u2014\u6309\u4E0B\u53BB\u5C31\u53EA\u88DC\u90A3\u5E7E\u500B\uFF0C\u539F\u672C\u7684\u4E00\u984C\u90FD\u4E0D\u6703\u52D5\u3002 \u60F3\u91CD\u51FA\u4E00\u4EFD\u4E0D\u4E00\u6A23\u7684\uFF0C\u81EA\u5DF1\u52FE\u56DE\u53BB\u5C31\u597D\u3002"), /*#__PURE__*/React.createElement("div", {
     className: "qs-kinds"
   }, QS_KINDS.map(k => {
     var ok = canDo[k.id];
-    var has = !!(alreadyHave && alreadyHave.indexOf(k.id) >= 0);
+    var has = dest === 'same' && !!(alreadyHave && alreadyHave.indexOf(k.id) >= 0);
     return /*#__PURE__*/React.createElement("label", {
       key: k.id,
       className: 'qs-kind' + (picked[k.id] && ok ? ' on' : '') + (ok ? '' : ' off')

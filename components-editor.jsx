@@ -1554,11 +1554,30 @@ function grBuildItems({ tense, zh, lesson, A, B, check }) {
   return out;
 }
 
-function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, perStudent, defaultGrade, defaultTitle, defaultText, defaultImages, alreadyHave, onClose, onCreate }) {
+/* v833 出題視窗「要放在哪裡」用的小工具（純函式，測試直接跑） */
+function qsNextSunday(min) {   // 沒給 min＝至少明天之後的那個週日（跟以前一樣）；給 0＝今天
+  const d = new Date(); if (min !== 0) d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function qsNextWeek(list, weekId) {   // 預設選「下一週」；已經是最後一週就選前一週
+  const a = list || [], i = a.findIndex(x => x.id === weekId);
+  return ((a[i + 1] || a[i - 1] || a[0]) || {}).id || '';
+}
+function qsFreeName(name, taken) {    // Animal Mimics → Animal Mimics (2)；已經有 (2) 就 (3)
+  const has = new Set((taken || []).map(x => String(x).trim().toLowerCase())), base = String(name || '').trim().replace(/\s*\(\d+\)$/, '');
+  let n = 2; while (has.has(`${base} (${n})`.toLowerCase())) n++;
+  return `${base} (${n})`;
+}
+function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, perStudent, defaultGrade, defaultTitle, defaultText, defaultImages, alreadyHave, weekId, weekChoices, groupNamesOf, onClose, onCreate }) {
   const [nudgeCls, nudge] = useModalNudge();   // v461：點背景不關閉，只晃一下
   const [text, setText]   = useS('');
   const [title, setTitle] = useS('');
   const [cat, setCat]     = useS(defaultCat || 'vocab');
+  /* v833（Alan：「再出一份新的題目，應該可以選擇這一組裡面新增，還是直接新增到其他週」）：
+     same＝加進這一組、new＝這一週另開一組、week＝放到別週 */
+  const fromGroup = !!(alreadyHave && alreadyHave.length);
+  const [dest, setDest]     = useS('same');
+  const [toWeek, setToWeek] = useS('');
   const [picked, setPicked] = useS({ flashcard: true, 'def-match': true, spelling: true, quiz: true, fillblank: true, story: true });
   /* v379：AI 出題。Alan 的配對連線是「英文單字 → 英文定義」、填空是「情境例句＋中文解說」，
      不是單字表就能生出來的東西——他本來都貼給 ChatGPT 再匯入。
@@ -1591,9 +1610,9 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
   const wiState = window.useWordImages(open);
   const [imgPick, setImgPick] = useS({});
   const keep = useGenKeep('quickset', { open, has: !!rows, busy: !!busy, title: title.trim(),
-    data: { text, title, cat, picked, grade, aiNote, rows, stories, sense, maxQ, useAI, assign, due, who, images: imgMap || null, imgPick },
+    data: { text, title, cat, picked, grade, aiNote, rows, stories, sense, maxQ, useAI, assign, due, who, images: imgMap || null, imgPick, dest, toWeek },
     apply: (d) => { setText(d.text); setTitle(d.title); setCat(d.cat); setPicked(d.picked); setGrade(d.grade); setAiNote(d.aiNote || '');
-      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setKeptImgs(d.images || null); setImgPick(d.imgPick || {});
+      setMaxQ(d.maxQ); setUseAI(d.useAI); setAssign(d.assign); gkDue(d.due, setDue); setWho(d.who || []); setKeptImgs(d.images || null); setImgPick(d.imgPick || {}); setDest(d.dest || (fromGroup ? 'same' : 'new')); setToWeek(d.toWeek || '');
       setStories(d.stories || []); setSense(d.sense || []); setRows(d.rows); setAiErr(''); } });
   useE(() => {
     if (open) { setText(defaultText || '');   /* v474：連現成的單字也先填好，不用再貼一次 */ setTitle(defaultTitle || '');   /* v454：在同一組再出一份＝名字先填好 */
@@ -1611,13 +1630,30 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
       } else {
         setPicked(QS_DEFAULT_KINDS.reduce((a3, k) => { a3[k] = true; return a3; }, {}));
       } setCat(defaultCat || 'vocab'); setRows(null); setStories([]); setSense([]); setReStoryAt(-1); setAiErr(''); setBusy(0); setUseAI(true); setKeptImgs(null); setImgPick({});
-      setAssign(true); setWho([]);
+      setAssign(true); setWho([]); setDest(fromGroup ? 'same' : 'new'); setToWeek('');
       // 預設截止日＝這個週日（大部分作業都是一週）
-      const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7));
-      setDue(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); }
+      setDue(qsNextSunday()); }
   }, [open]);
   if (!open) return null;
 
+  /* v833 換放的地方：題型預設（加進這一組＝只補還沒有的；另開／別週＝整套）、名字、截止日一起跟著換 */
+  const wkList = (weekChoices || []).filter(x => x.id !== weekId);
+  const pickDest = (d, wid) => {
+    const tw = d === 'week' ? (wid || toWeek || qsNextWeek(weekChoices, weekId)) : '';
+    if (d !== dest && fromGroup) setPicked(QS_KINDS.reduce((a, k) => { a[k.id] = d === 'same' ? alreadyHave.indexOf(k.id) < 0 : (alreadyHave.indexOf(k.id) >= 0 || QS_DEFAULT_KINDS.indexOf(k.id) >= 0); return a; }, {}));
+    if (d !== dest && fromGroup && defaultTitle) {
+      const auto = qsFreeName(defaultTitle, groupNamesOf ? groupNamesOf(weekId, cat) : []);
+      if (d === 'new' && title.trim() === defaultTitle.trim()) setTitle(auto);
+      if (d !== 'new' && (title === auto || d === 'same')) setTitle(defaultTitle);   // 加進這一組＝名字一定要一樣
+    }
+    const end = tw && ((weekChoices || []).find(x => x.id === tw) || {}).end;
+    setDue(end && end >= qsNextSunday(0) ? end : qsNextSunday());
+    setDest(d); setToWeek(tw);
+  };
+  const target = dest === 'week' && toWeek ? toWeek : weekId;
+  const targetName = ((weekChoices || []).find(x => x.id === target) || {}).label || '';
+  /* 名字一樣就會併成同一組 → 另開一組時不准同名；別週已經有同名的先講清楚 */
+  const sameName = dest !== 'same' && !!title.trim() && ((groupNamesOf && groupNamesOf(target, cat)) || []).some(n => n.trim().toLowerCase() === title.trim().toLowerCase());
   const words = qsParseWords(text);
   const withZh = words.filter(w => w.zh);
   const withEx = words.filter(w => qsBlank(w.example, w.term));
@@ -1640,7 +1676,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
     writing: words.length >= 1,
   };
   const chosen = QS_KINDS.filter(k => picked[k.id] && canDo[k.id]);
-  const ready = title.trim() && words.length >= 1 && chosen.length >= 1;
+  const ready = title.trim() && words.length >= 1 && chosen.length >= 1 && !(dest === 'new' && fromGroup && sameName);
   const wantAI = useAI && (picked['def-match'] || picked.fillblank || picked.story || picked.sense);
 
   const runAI = async () => {
@@ -1743,7 +1779,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
     );
   };
   const payload = (extra) => ({ words: withImgs, title: title.trim(), cat, kinds: chosen.map(k => k.id),
-    stories, sense, maxQ,
+    stories, sense, maxQ, toWeek: target,
     assign: assign ? (perStudent ? { students: who } : { dueDate: due }) : null, ...extra });
 
   /* ⚠ 不要寫成 `const AssignBox = () => …` 再用 <AssignBox/> 那種寫法：
@@ -1797,6 +1833,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
             <div className="field-help" style={{ marginBottom: 10 }}>
               AI 出好了 <b>{rows.length}</b> 個字。<b>每一格都可以直接改</b>，確認沒問題再建立。
               空白的欄位會自動跳過那一題。
+              {dest === 'week' && <b className="qs-dest-warn"> 會放到「{targetName}」。</b>}
             </div>
             {assignBox()}
             {imagePanel()}
@@ -1982,11 +2019,26 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
             </div>
 
             <div>
+              {wkList.length > 0 && (
+                <div className="field qs-dest">
+                  <label className="field-label">要放在哪裡</label>
+                  <div className="qs-dest-btns" role="radiogroup" aria-label="要放在哪裡">
+                    {(fromGroup ? [['same', '加進這一組'], ['new', '這一週另開一組'], ['week', '放到其他週']] : [['new', '這一週'], ['week', '放到其他週']]).map(([id, zh]) => (
+                      <button key={id} type="button" role="radio" aria-checked={dest === id} className={dest === id ? 'on' : ''} onClick={() => pickDest(id)}>{zh}</button>))}
+                  </div>
+                  {dest === 'week' && (
+                    <select className="qs-sel" aria-label="選哪一週" value={toWeek} onChange={e => pickDest('week', e.target.value)}>
+                      {wkList.map(x => <option key={x.id} value={x.id}>{x.label}{x.sub ? ` · ${x.sub}` : ''}</option>)}
+                    </select>)}
+                </div>
+              )}
               <div className="field">
                 <label className="field-label">這一組叫什麼</label>
                 <input value={title} onChange={e => setTitle(e.target.value)}
-                  placeholder="例：Unit 5 · Ancient Egypt"/>
-                <div className="field-help">所有練習都會用這個名字，並自動歸成同一組。</div>
+                  placeholder="例：Unit 5 · Ancient Egypt" disabled={fromGroup && dest === 'same'}/>
+                <div className="field-help">{fromGroup && dest === 'same' ? '會加進這一組，所以名字不能改。' : '所有練習都會用這個名字，並自動歸成同一組。'}</div>
+                {sameName && fromGroup && dest === 'new' && <div className="field-help qs-dest-warn">這個名字已經有了，會併在一起。要另開一組請換個名字。</div>}
+                {sameName && dest === 'week' && <div className="field-help qs-dest-warn">「{targetName}」已經有同名的一組，會加進那一組，不會另開。</div>}
               </div>
               <div className="field">
                 <label className="field-label">放在哪一類</label>
@@ -1998,7 +2050,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
                 <label className="field-label">要建立哪些練習</label>
                 {/* v475：從「在這一組再出一份」進來時，已經有的題型先取消勾選，
                     老師只要按下去就補漏掉的那幾個，不用整組刪掉重生成。 */}
-                {alreadyHave && alreadyHave.length > 0 && (
+                {fromGroup && dest === 'same' && (
                   <div className="field-help qs-have">
                     這一組已經有：<b>{QS_KINDS.filter(k => alreadyHave.indexOf(k.id) >= 0).map(k => k.zh).join('、')}</b>。
                     下面只先勾<b>還沒有的</b>——按下去就只補那幾個，原本的一題都不會動。
@@ -2008,7 +2060,7 @@ function QuickSetModal({ open, categories, defaultCat, existingGroups, roster, p
                 <div className="qs-kinds">
                   {QS_KINDS.map(k => {
                     const ok = canDo[k.id];
-                    const has = !!(alreadyHave && alreadyHave.indexOf(k.id) >= 0);
+                    const has = dest === 'same' && !!(alreadyHave && alreadyHave.indexOf(k.id) >= 0);
                     return (
                       <label key={k.id} className={'qs-kind' + (picked[k.id] && ok ? ' on' : '') + (ok ? '' : ' off')}>
                         <input type="checkbox" disabled={!ok} checked={!!picked[k.id] && ok}
