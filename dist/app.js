@@ -6075,6 +6075,8 @@ function App() {
     weeks: weeks,
     weekOrder: viewOrder,
     categories: activeCategories,
+    pacing: pacing,
+    weekId: weekId,
     onClose: () => setRpEdit(false)
   }), dailyPreviewOpen && window.DailyPreviewModal && isTeacher && /*#__PURE__*/React.createElement(window.DailyPreviewModal, {
     weeks: weeks,

@@ -16177,17 +16177,67 @@ function TrashModal({
 /* ───────── v618 🗺️ 期中考總複習地圖（老師編輯）─────────
    每一關只存「指到既有題目」的指標（週次／分類／題目 id），不複製題目。
    學生端畫面在 components-shell.jsx 的 ReviewPathMap；進度邏輯在 data.js 的 reviewProgress。 */
+/* v837（Alan：「闖關中師的單字很常抓不到，但中師的單字確實有在那一週」）：
+   中師一篇教好幾週，練習只存在其中一週，其他週的大廳是「往回找」顯示的（swkRows）。
+   以前這裡只列那一週存的東西 → 大廳看得到、這裡卻沒有。現在用同一套規則把它一起列出來（far＝真正存放的那一週）。
+   ⚠ 加進關卡時 w 一定要用真正存放的那一週，不然進度對不到、學生點了打不開。 */
+function rpUnitsOf({
+  weeks,
+  wid,
+  categories,
+  weekOrder,
+  pace
+}) {
+  var out = [],
+    cats = categories || [];
+  var push = (w, c, list, far) => (window.qmGroupByArticle(list) || []).forEach(g => {
+    var items = (g.items || [g.single]).filter(it => it && it.id);
+    if (items.length) out.push({
+      w,
+      c: c.id,
+      cz: c.titleZh || c.title,
+      name: g.items ? g.name : String(items[0].title || items[0].zh || items[0].id),
+      items,
+      far
+    });
+  });
+  var week = (weeks || {})[wid];
+  if (!week) return out;
+  var r = pace && window.swkRows ? window.swkRows({
+    pace,
+    week,
+    weekId: wid,
+    categories: cats,
+    qmProg: {},
+    weeks,
+    weekOrder
+  }) : null;
+  var past = r ? [...r.IT, ...r.LT].filter(x => x.past) : [];
+  cats.forEach(c => {
+    push(wid, c, (week.items || {})[c.id] || [], false);
+    past.filter(x => x.cat.id === c.id).forEach(x => push(x.wid, c, x.list, true));
+  });
+  return out;
+}
+/* 搜尋：組名、題目名稱、類別（中師單字）、題型（單字卡）都找得到；空格分開＝都要符合 */
+function rpUnitHit(u, q) {
+  var ws = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  var hay = [u.name, u.cz].concat(u.items.map(it => `${it.title || ''} ${window.qmTypeZh && window.qmTypeZh(it.type) || ''}`)).join(' ').toLowerCase();
+  return ws.every(w => hay.includes(w));
+}
 function ReviewPathEditor({
   gradeKey,
   path,
   weeks,
   weekOrder,
   categories,
+  pacing,
+  weekId,
   onClose
 }) {
   var [nudgeCls, nudge] = useModalNudge();
   var [d, setD] = useS(() => JSON.parse(JSON.stringify(path || window.reviewTemplate())));
-  var [pick, setPick] = useS(null); // { k: 哪一關, w: 週次, sel: {key:true}, q: 搜尋 }
+  var [pick, setPick] = useS(null); // { k: 哪一關, w: 週次, sel: { key: 要加進關卡的那一筆 }, q: 搜尋, open: {單元} }
   var [busy, setBusy] = useS(false);
   var [err, setErr] = useS('');
   var setStep = (k, patch) => setD(x => Object.assign({}, x, {
@@ -16209,32 +16259,58 @@ function ReviewPathEditor({
     var w = weeks && weeks[wid];
     return w ? [w.label, w.theme].filter(Boolean).join(' · ') : wid;
   };
-  var itemsOf = wid => {
-    var w = weeks && weeks[wid];
-    var out = [];
-    (categories || []).forEach(c => (w && w.items && w.items[c.id] || []).forEach(it => {
-      if (it && it.id) out.push({
-        c: c.id,
-        cz: c.titleZh || c.title,
-        id: it.id,
-        title: String(it.title || it.zh || it.id)
-      });
-    }));
-    return out;
+  var paceOf = wid => pacing && window.pacingForWeek ? window.pacingForWeek(pacing, wid) : null;
+  var catZh = id => {
+    var c = (categories || []).find(x => x.id === id);
+    return c ? c.titleZh || c.title : '';
   };
+  var countOf = wid => (categories || []).reduce((n, c) => n + ((((weeks || {})[wid] || {}).items || {})[c.id] || []).length, 0);
+  var wOpt = wid => {
+    var w = (weeks || {})[wid] || {},
+      n = countOf(wid);
+    return [w.label || wid, w.dateRange].filter(Boolean).join(' · ') + (n ? `（${n} 個練習）` : '');
+  };
+  var pickUnits = React.useMemo(() => {
+    if (!pick) return [];
+    if (!pick.q.trim()) return rpUnitsOf({
+      weeks,
+      wid: pick.w,
+      categories,
+      weekOrder,
+      pace: paceOf(pick.w)
+    });
+    /* 有打字＝找整個年級的每一週，不用先猜在哪一週；新的週在前面 */
+    return (weekOrder || []).slice().reverse().reduce((a, w) => a.concat(rpUnitsOf({
+      weeks,
+      wid: w,
+      categories,
+      weekOrder
+    }).filter(u => rpUnitHit(u, pick.q))), []);
+  }, [pick && pick.w, pick && pick.q, weeks, weekOrder, categories, pacing]);
+  var keyOf = (u, it) => u.w + '|' + u.c + '|' + it.id;
+  var togglePick = (u, its, on) => setPick(p => {
+    var sel = Object.assign({}, p.sel);
+    its.forEach(it => {
+      var k = keyOf(u, it);
+      if (on) sel[k] = {
+        w: u.w,
+        c: u.c,
+        i: it.id,
+        t: String(it.title || it.zh || it.id)
+      };else delete sel[k];
+    });
+    return Object.assign({}, p, {
+      sel
+    });
+  });
   var addPicked = () => {
-    var list = itemsOf(pick.w).filter(it => pick.sel[it.c + '|' + it.id]);
+    var list = Object.values(pick.sel);
     setD(x => Object.assign({}, x, {
       steps: x.steps.map((s, i) => {
         if (i !== pick.k) return s;
         var have = new Set(s.items.map(t => t.w + '|' + t.c + '|' + t.i));
         return Object.assign({}, s, {
-          items: s.items.concat(list.filter(it => !have.has(pick.w + '|' + it.c + '|' + it.id)).map(it => ({
-            w: pick.w,
-            c: it.c,
-            i: it.id,
-            t: it.title
-          })))
+          items: s.items.concat(list.filter(t => !have.has(t.w + '|' + t.c + '|' + t.i)))
         });
       })
     }));
@@ -16410,7 +16486,8 @@ function ReviewPathEditor({
   }, s.items.length === 0 && /*#__PURE__*/React.createElement("div", {
     className: "field-help"
   }, "\u9084\u6C92\u9078\u984C\u76EE"), s.items.map((it, j) => {
-    var there = !!(weeks && weeks[it.w] && weeks[it.w].items && (weeks[it.w].items[it.c] || []).some(x => x && x.id === it.i));
+    var live = ((((weeks || {})[it.w] || {}).items || {})[it.c] || []).find(x => x && x.id === it.i),
+      there = !!live;
     return /*#__PURE__*/React.createElement("div", {
       key: it.w + it.c + it.i,
       style: {
@@ -16431,7 +16508,7 @@ function ReviewPathEditor({
         color: 'var(--ink-3)',
         fontSize: 12
       }
-    }, wLabel(it.w), there ? '' : '（找不到這題了）')), /*#__PURE__*/React.createElement("button", {
+    }, [catZh(it.c), live && window.qmTypeZh && window.qmTypeZh(live.type), wLabel(it.w)].filter(Boolean).join(' · '), there ? '' : '（找不到這題了）')), /*#__PURE__*/React.createElement("button", {
       className: "btn",
       onClick: () => setStep(k, {
         items: s.items.filter((_, i) => i !== j)
@@ -16445,9 +16522,10 @@ function ReviewPathEditor({
     },
     onClick: () => setPick({
       k,
-      w: weekOrder && weekOrder[0] || '',
+      w: (weekId && (weekOrder || []).includes(weekId) ? weekId : (weekOrder || []).slice(-1)[0]) || '',
       sel: {},
-      q: ''
+      q: '',
+      open: {}
     })
   }, "\uFF0B \u52A0\u5165\u984C\u76EE")))), /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -16495,59 +16573,75 @@ function ReviewPathEditor({
     "aria-label": "\u95DC\u9589"
   }, "\u2715")), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
-  }, /*#__PURE__*/React.createElement("select", {
+  }, /*#__PURE__*/React.createElement("input", {
     style: input,
-    value: pick.w,
+    value: pick.q,
+    placeholder: "\u627E\u6BCF\u4E00\u9031\u7684\u7DF4\u7FD2\uFF0C\u4F8B\uFF1A\u4E2D\u5E2B\u3001Wolves\u3001\u55AE\u5B57\u5361",
+    "aria-label": "\u627E\u7DF4\u7FD2",
     onChange: e => setPick(p => Object.assign({}, p, {
-      w: e.target.value,
-      sel: {}
+      q: e.target.value
+    }))
+  }), !pick.q.trim() && /*#__PURE__*/React.createElement("select", {
+    style: Object.assign({
+      marginTop: 8
+    }, input),
+    value: pick.w,
+    "aria-label": "\u54EA\u4E00\u9031",
+    onChange: e => setPick(p => Object.assign({}, p, {
+      w: e.target.value
     }))
   }, (weekOrder || []).map(w => /*#__PURE__*/React.createElement("option", {
     key: w,
     value: w
-  }, wLabel(w)))), /*#__PURE__*/React.createElement("input", {
-    style: Object.assign({
-      marginTop: 8
-    }, input),
-    value: pick.q,
-    placeholder: "\u641C\u5C0B\u984C\u76EE\u540D\u7A31",
-    onChange: e => setPick(p => Object.assign({}, p, {
-      q: e.target.value
-    }))
-  }), /*#__PURE__*/React.createElement("div", {
-    style: {
-      maxHeight: '45vh',
-      overflowY: 'auto',
-      marginTop: 8
-    }
-  }, itemsOf(pick.w).filter(it => !pick.q || it.title.toLowerCase().includes(pick.q.toLowerCase())).map(it => /*#__PURE__*/React.createElement("label", {
-    key: it.c + it.id,
-    style: {
-      display: 'flex',
-      gap: 8,
-      alignItems: 'center',
-      padding: '6px 2px',
-      borderTop: '1px dashed var(--border)'
-    }
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "checkbox",
-    checked: !!pick.sel[it.c + '|' + it.id],
-    onChange: e => setPick(p => Object.assign({}, p, {
-      sel: Object.assign({}, p.sel, {
-        [it.c + '|' + it.id]: e.target.checked
-      })
-    }))
-  }), /*#__PURE__*/React.createElement("span", {
-    style: {
-      flex: 1,
-      overflowWrap: 'anywhere'
-    }
-  }, it.title), /*#__PURE__*/React.createElement("em", {
-    style: {
-      color: 'var(--ink-3)',
-      fontSize: 12
-    }
-  }, it.cz))))), /*#__PURE__*/React.createElement("div", {
+  }, wOpt(w)))), /*#__PURE__*/React.createElement("div", {
+    className: "rpk"
+  }, !pickUnits.length && /*#__PURE__*/React.createElement("p", {
+    className: "rpk-none"
+  }, pick.q.trim() ? '每一週都找過了，沒有符合的練習。' : '這一週還沒有練習，換一週看看，或直接打字找。'), pickUnits.map((u, ui) => {
+    var uk = u.w + '|' + u.c + '|' + u.items[0].id;
+    var have = new Set(((d.steps[pick.k] || {}).items || []).map(t => t.w + '|' + t.c + '|' + t.i));
+    var free = u.items.filter(it => !have.has(keyOf(u, it))),
+      n = free.filter(it => pick.sel[keyOf(u, it)]).length;
+    var on = !!pick.open[uk],
+      prev = pickUnits[ui - 1];
+    return /*#__PURE__*/React.createElement(React.Fragment, {
+      key: uk
+    }, (!prev || prev.c !== u.c || pick.q.trim() && prev.w !== u.w) && /*#__PURE__*/React.createElement("h5", {
+      className: "rpk-cat"
+    }, u.cz, pick.q.trim() ? /*#__PURE__*/React.createElement("em", null, ((weeks || {})[u.w] || {}).label || u.w) : null), /*#__PURE__*/React.createElement("div", {
+      className: "rpk-unit"
+    }, /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      disabled: !free.length,
+      checked: !!free.length && n === free.length,
+      ref: el => {
+        if (el) el.indeterminate = n > 0 && n < free.length;
+      },
+      onChange: e => togglePick(u, free, e.target.checked)
+    }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, u.name), /*#__PURE__*/React.createElement("em", null, [u.items.length === 1 ? window.qmTypeZh && window.qmTypeZh(u.items[0].type) || '1 個練習' : `${u.items.length} 個練習`, !free.length && '已經在這一關', u.far && `放在 ${((weeks || {})[u.w] || {}).label || u.w}，這週大廳也會出現`].filter(Boolean).join(' · ')))), u.items.length > 1 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "ew-btn",
+      "aria-expanded": on,
+      onClick: () => setPick(p => Object.assign({}, p, {
+        open: Object.assign({}, p.open, {
+          [uk]: !on
+        })
+      }))
+    }, on ? '收起來' : '只選幾個')), on && u.items.map(it => {
+      var h = have.has(keyOf(u, it)),
+        z = window.qmTypeZh && window.qmTypeZh(it.type) || '',
+        l = window.qmShortLabel ? window.qmShortLabel(it, u.name) : it.title;
+      return /*#__PURE__*/React.createElement("label", {
+        className: "rpk-one",
+        key: it.id
+      }, /*#__PURE__*/React.createElement("input", {
+        type: "checkbox",
+        disabled: h,
+        checked: h || !!pick.sel[keyOf(u, it)],
+        onChange: e => togglePick(u, [it], e.target.checked)
+      }), /*#__PURE__*/React.createElement("span", null, l, z && String(l).indexOf(z) < 0 ? /*#__PURE__*/React.createElement("em", null, z) : null));
+    }));
+  }))), /*#__PURE__*/React.createElement("div", {
     className: "modal-foot"
   }, /*#__PURE__*/React.createElement("button", {
     className: "btn",
@@ -16555,8 +16649,8 @@ function ReviewPathEditor({
   }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
     className: "btn primary",
     onClick: addPicked,
-    disabled: !Object.values(pick.sel).some(Boolean)
-  }, "\u52A0\u5165\u9078\u53D6\u7684")))));
+    disabled: !Object.keys(pick.sel).length
+  }, Object.keys(pick.sel).length ? `加入這 ${Object.keys(pick.sel).length} 個` : '加入')))));
 }
 
 /* ══ v835 老師編輯：整週一頁 ═════════════════════════════════════════
@@ -16605,6 +16699,28 @@ function ewMoveBlock(ids, block, other, dir) {
   if (at < 0) return null;
   var k = dir < 0 ? at : at + 1;
   return rest.slice(0, k).concat(block, rest.slice(k));
+}
+/* v837（Alan：「一組打開太長，照題型分小段」）：同一種練習收成一段；單獨一個的直接列出來，不多一層。
+   名字用畫面上看到的短名（字義選擇、短文填空…），短名看不出題型（標題＝組名）就用題型。
+   7 個以下不分段——本來就一眼看完。 */
+function ewKinds(items, gname) {
+  var list = items || [];
+  var kind = it => {
+    var z = window.qmTypeZh(it.type) || it.type,
+      l = String(window.qmShortLabel(it, gname) || '').replace(/\s*[（(]\s*\d+\s*\/\s*\d+\s*[)）]\s*$/, '').replace(/\s*\d+$/, '').trim();
+    return !l || l === String(it.title || '').trim() || l.length > 12 ? z : l;
+  };
+  var m = new Map();
+  list.forEach(it => {
+    var k = kind(it);
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(it);
+  });
+  var out = Array.from(m, ([label, its]) => ({
+    label,
+    items: its
+  }));
+  return list.length > 7 && out.some(x => x.items.length > 1) ? out : null;
 }
 function ewToday() {
   var d = new Date();
@@ -16747,10 +16863,17 @@ function EditWeekPage({
     if (!focus || !focus.cat) return;
     var list = (week.items || {})[focus.cat] || [];
     var g = (window.qmGroupByArticle(list) || []).find(x => x.items && (focus.itemId && x.items.some(it => it.id === focus.itemId) || focus.name && x.name === focus.name));
-    if (g) setOpenG(o => ({
-      ...o,
-      [focus.cat + ':' + g.key]: true
-    }));
+    if (g) {
+      var k = focus.cat + ':' + g.key,
+        sec = focus.itemId && (ewKinds(g.items, g.name) || []).find(x => x.items.some(it => it.id === focus.itemId));
+      setOpenG(o => ({
+        ...o,
+        [k]: true,
+        ...(sec ? {
+          [k + '|' + sec.label]: true
+        } : {})
+      }));
+    }
     var t = setTimeout(() => {
       var el = document.getElementById(g ? `ew-g-${g.items[0].id}` : `ew-cat-${focus.cat}`);
       if (el) el.scrollIntoView({
@@ -16766,7 +16889,7 @@ function EditWeekPage({
     if (next) onReorderItems(c.id, next);
   };
   var nOf = it => (window.getItemQuestions(it) || []).length || window.getQuizItemTotal(it) || 0;
-  var itemRow = (c, it, gname, arr, i, showDue) => {
+  var itemRow = (c, it, gname, arr, i, showDue, mv) => {
     var type = window.qmTypeZh(it.type) || it.type;
     var name = (gname ? window.qmShortLabel(it, gname) : it.title) || type;
     var n = nOf(it),
@@ -16799,13 +16922,13 @@ function EditWeekPage({
       }, {
         t: hw ? '改截止日' : '單獨設截止日',
         on: () => setDueFor(key)
-      }, i > 0 && {
+      }, ...(mv || [i > 0 && {
         t: '往上移',
         on: () => put(c, ewSwap(ids(c), it.id, arr[i - 1].id))
       }, i < arr.length - 1 && {
         t: '往下移',
         on: () => put(c, ewSwap(ids(c), it.id, arr[i + 1].id))
-      }, onMoveQuestions && window.qmoveInfo && window.qmoveInfo(it) && {
+      }]), onMoveQuestions && window.qmoveInfo && window.qmoveInfo(it) && {
         t: '把幾題搬到別的練習…',
         on: () => onMoveQuestions(it)
       }, (weekChoices || []).length > 0 && {
@@ -16839,6 +16962,67 @@ function EditWeekPage({
       onClose: () => setDueFor('')
     }));
   };
+
+  /* 照題型分好的一段一段；搬上搬下是「整段」跟隔壁那一段換 */
+  var kindRows = (c, g, secs, k, mix) => secs.map((x, i) => {
+    var sids = x.items.map(it => it.id),
+      to = (j, dir) => put(c, ewMoveBlock(ids(c), sids, secs[j].items.map(it => it.id), dir));
+    var mv = [i > 0 && {
+      t: '往上移',
+      on: () => to(i - 1, -1)
+    }, i < secs.length - 1 && {
+      t: '往下移',
+      on: () => to(i + 1, 1)
+    }];
+    if (x.items.length === 1) return itemRow(c, x.items[0], g.name, x.items, 0, mix, mv);
+    var sk = k + '|' + x.label,
+      on = !!openG[sk],
+      dkey = 's:' + sk,
+      d = ewDue(x.items, homework),
+      n = x.items.reduce((a, it) => a + nOf(it), 0);
+    var bad = x.items.filter(it => window.getQuizItems([it]).length === 0).length;
+    return /*#__PURE__*/React.createElement("div", {
+      className: "ew-item ew-kind",
+      key: 'k:' + x.label
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "ew-item-line"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "ew-kind-name",
+      "aria-expanded": on,
+      onClick: () => setOpenG(o => ({
+        ...o,
+        [sk]: !on
+      }))
+    }, /*#__PURE__*/React.createElement("i", {
+      "aria-hidden": "true"
+    }, on ? '▾' : '▸'), /*#__PURE__*/React.createElement("b", null, x.label), /*#__PURE__*/React.createElement("span", null, x.items.length, " \u4EFD", n > 0 ? ` · 共 ${n} 題` : ''), bad > 0 && /*#__PURE__*/React.createElement("em", {
+      className: "ew-warn"
+    }, bad, " \u4EFD\u9084\u6C92\u6709\u984C\u76EE")), mix && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'ew-due' + (d.kind !== 'none' ? ' on' : ''),
+      onClick: () => setDueFor(dueFor === dkey ? '' : dkey)
+    }, ewDueText(d, x.items.length, today)), /*#__PURE__*/React.createElement(EwMenu, {
+      label: `${x.label} 整段的其他動作`,
+      items: [{
+        t: '整段設截止日',
+        on: () => setDueFor(dkey)
+      }, ...mv.map(m => m && {
+        ...m,
+        t: '整段' + m.t
+      })]
+    })), dueFor === dkey && /*#__PURE__*/React.createElement(EwDueBox, {
+      n: x.items.length,
+      date: d.date,
+      onSet: v => onSetHomeworkMany(sids, {
+        dueDate: v
+      }),
+      onClear: () => onSetHomeworkMany(sids, null),
+      onClose: () => setDueFor('')
+    }), on && /*#__PURE__*/React.createElement("div", {
+      className: "ew-kind-in"
+    }, x.items.map((it, j) => itemRow(c, it, g.name, x.items, j, mix))));
+  });
   var groupCard = (c, g, gi, gs) => {
     var k = c.id + ':' + g.key,
       on = !!openG[k],
@@ -16945,7 +17129,10 @@ function EditWeekPage({
       onClose: () => setDueFor('')
     }), on && /*#__PURE__*/React.createElement("div", {
       className: "ew-items"
-    }, g.items.map((it, i) => itemRow(c, it, g.name, g.items, i, d.kind === 'mix'))));
+    }, (() => {
+      var secs = ewKinds(g.items, g.name);
+      return secs ? kindRows(c, g, secs, k, d.kind === 'mix') : g.items.map((it, i) => itemRow(c, it, g.name, g.items, i, d.kind === 'mix'));
+    })()));
   };
   return /*#__PURE__*/React.createElement("div", {
     className: "ew"
@@ -17056,6 +17243,9 @@ function EditWeekPage({
 }
 Object.assign(window, {
   EditWeekPage,
+  ewKinds,
+  rpUnitsOf,
+  rpUnitHit,
   ewDue,
   ewDueText,
   ewSwap,

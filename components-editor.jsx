@@ -9868,27 +9868,65 @@ function TrashModal({ entries, onRestore, onClear, onClose }) {
 /* ───────── v618 🗺️ 期中考總複習地圖（老師編輯）─────────
    每一關只存「指到既有題目」的指標（週次／分類／題目 id），不複製題目。
    學生端畫面在 components-shell.jsx 的 ReviewPathMap；進度邏輯在 data.js 的 reviewProgress。 */
-function ReviewPathEditor({ gradeKey, path, weeks, weekOrder, categories, onClose }) {
+/* v837（Alan：「闖關中師的單字很常抓不到，但中師的單字確實有在那一週」）：
+   中師一篇教好幾週，練習只存在其中一週，其他週的大廳是「往回找」顯示的（swkRows）。
+   以前這裡只列那一週存的東西 → 大廳看得到、這裡卻沒有。現在用同一套規則把它一起列出來（far＝真正存放的那一週）。
+   ⚠ 加進關卡時 w 一定要用真正存放的那一週，不然進度對不到、學生點了打不開。 */
+function rpUnitsOf({ weeks, wid, categories, weekOrder, pace }) {
+  const out = [], cats = categories || [];
+  const push = (w, c, list, far) => (window.qmGroupByArticle(list) || []).forEach(g => {
+    const items = (g.items || [g.single]).filter(it => it && it.id);
+    if (items.length) out.push({ w, c: c.id, cz: c.titleZh || c.title, name: g.items ? g.name : String(items[0].title || items[0].zh || items[0].id), items, far });
+  });
+  const week = (weeks || {})[wid];
+  if (!week) return out;
+  const r = pace && window.swkRows ? window.swkRows({ pace, week, weekId: wid, categories: cats, qmProg: {}, weeks, weekOrder }) : null;
+  const past = r ? [...r.IT, ...r.LT].filter(x => x.past) : [];
+  cats.forEach(c => {
+    push(wid, c, (week.items || {})[c.id] || [], false);
+    past.filter(x => x.cat.id === c.id).forEach(x => push(x.wid, c, x.list, true));
+  });
+  return out;
+}
+/* 搜尋：組名、題目名稱、類別（中師單字）、題型（單字卡）都找得到；空格分開＝都要符合 */
+function rpUnitHit(u, q) {
+  const ws = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = [u.name, u.cz].concat(u.items.map(it => `${it.title || ''} ${(window.qmTypeZh && window.qmTypeZh(it.type)) || ''}`)).join(' ').toLowerCase();
+  return ws.every(w => hay.includes(w));
+}
+
+function ReviewPathEditor({ gradeKey, path, weeks, weekOrder, categories, pacing, weekId, onClose }) {
   const [nudgeCls, nudge] = useModalNudge();
   const [d, setD] = useS(() => JSON.parse(JSON.stringify(path || window.reviewTemplate())));
-  const [pick, setPick] = useS(null);          // { k: 哪一關, w: 週次, sel: {key:true}, q: 搜尋 }
+  const [pick, setPick] = useS(null);          // { k: 哪一關, w: 週次, sel: { key: 要加進關卡的那一筆 }, q: 搜尋, open: {單元} }
   const [busy, setBusy] = useS(false);
   const [err, setErr] = useS('');
   const setStep = (k, patch) => setD(x => Object.assign({}, x, { steps: x.steps.map((s, i) => i === k ? Object.assign({}, s, patch) : s) }));
   const setInfo = (patch) => setD(x => Object.assign({}, x, { info: Object.assign({}, x.info, patch) }));
   const move = (k, dir) => setD(x => { const a = x.steps.slice(); const j = k + dir; if (j < 0 || j >= a.length) return x; [a[k], a[j]] = [a[j], a[k]]; return Object.assign({}, x, { steps: a }); });
   const wLabel = (wid) => { const w = weeks && weeks[wid]; return w ? [w.label, w.theme].filter(Boolean).join(' · ') : wid; };
-  const itemsOf = (wid) => {
-    const w = weeks && weeks[wid]; const out = [];
-    (categories || []).forEach(c => ((w && w.items && w.items[c.id]) || []).forEach(it => { if (it && it.id) out.push({ c: c.id, cz: c.titleZh || c.title, id: it.id, title: String(it.title || it.zh || it.id) }); }));
-    return out;
-  };
+  const paceOf = (wid) => (pacing && window.pacingForWeek ? window.pacingForWeek(pacing, wid) : null);
+  const catZh = (id) => { const c = (categories || []).find(x => x.id === id); return c ? (c.titleZh || c.title) : ''; };
+  const countOf = (wid) => (categories || []).reduce((n, c) => n + ((((weeks || {})[wid] || {}).items || {})[c.id] || []).length, 0);
+  const wOpt = (wid) => { const w = (weeks || {})[wid] || {}, n = countOf(wid); return [w.label || wid, w.dateRange].filter(Boolean).join(' · ') + (n ? `（${n} 個練習）` : ''); };
+  const pickUnits = React.useMemo(() => {
+    if (!pick) return [];
+    if (!pick.q.trim()) return rpUnitsOf({ weeks, wid: pick.w, categories, weekOrder, pace: paceOf(pick.w) });
+    /* 有打字＝找整個年級的每一週，不用先猜在哪一週；新的週在前面 */
+    return (weekOrder || []).slice().reverse().reduce((a, w) => a.concat(rpUnitsOf({ weeks, wid: w, categories, weekOrder }).filter(u => rpUnitHit(u, pick.q))), []);
+  }, [pick && pick.w, pick && pick.q, weeks, weekOrder, categories, pacing]);
+  const keyOf = (u, it) => u.w + '|' + u.c + '|' + it.id;
+  const togglePick = (u, its, on) => setPick(p => {
+    const sel = Object.assign({}, p.sel);
+    its.forEach(it => { const k = keyOf(u, it); if (on) sel[k] = { w: u.w, c: u.c, i: it.id, t: String(it.title || it.zh || it.id) }; else delete sel[k]; });
+    return Object.assign({}, p, { sel });
+  });
   const addPicked = () => {
-    const list = itemsOf(pick.w).filter(it => pick.sel[it.c + '|' + it.id]);
+    const list = Object.values(pick.sel);
     setD(x => Object.assign({}, x, { steps: x.steps.map((s, i) => {
       if (i !== pick.k) return s;
       const have = new Set(s.items.map(t => t.w + '|' + t.c + '|' + t.i));
-      return Object.assign({}, s, { items: s.items.concat(list.filter(it => !have.has(pick.w + '|' + it.c + '|' + it.id)).map(it => ({ w: pick.w, c: it.c, i: it.id, t: it.title }))) });
+      return Object.assign({}, s, { items: s.items.concat(list.filter(t => !have.has(t.w + '|' + t.c + '|' + t.i))) });
     }) }));
     setPick(null);
   };
@@ -9936,15 +9974,15 @@ function ReviewPathEditor({ gradeKey, path, weeks, weekOrder, categories, onClos
               <div style={{ marginTop: 8 }}>
                 {s.items.length === 0 && <div className="field-help">還沒選題目</div>}
                 {s.items.map((it, j) => {
-                  const there = !!(weeks && weeks[it.w] && weeks[it.w].items && (weeks[it.w].items[it.c] || []).some(x => x && x.id === it.i));
+                  const live = ((((weeks || {})[it.w] || {}).items || {})[it.c] || []).find(x => x && x.id === it.i), there = !!live;
                   return (
                     <div key={it.w + it.c + it.i} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0', borderTop: j ? '1px dashed var(--border)' : 0 }}>
-                      <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{it.t || it.i} <em style={{ color: 'var(--ink-3)', fontSize: 12 }}>{wLabel(it.w)}{there ? '' : '（找不到這題了）'}</em></span>
+                      <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{it.t || it.i} <em style={{ color: 'var(--ink-3)', fontSize: 12 }}>{[catZh(it.c), live && window.qmTypeZh && window.qmTypeZh(live.type), wLabel(it.w)].filter(Boolean).join(' · ')}{there ? '' : '（找不到這題了）'}</em></span>
                       <button className="btn" onClick={() => setStep(k, { items: s.items.filter((_, i) => i !== j) })} aria-label="移除">✕</button>
                     </div>
                   );
                 })}
-                <button className="btn" style={{ marginTop: 6 }} onClick={() => setPick({ k, w: (weekOrder && weekOrder[0]) || '', sel: {}, q: '' })}>＋ 加入題目</button>
+                <button className="btn" style={{ marginTop: 6 }} onClick={() => setPick({ k, w: (weekId && (weekOrder || []).includes(weekId) ? weekId : (weekOrder || []).slice(-1)[0]) || '', sel: {}, q: '', open: {} })}>＋ 加入題目</button>
               </div>
             </div>
           ))}
@@ -9961,23 +9999,41 @@ function ReviewPathEditor({ gradeKey, path, weeks, weekOrder, categories, onClos
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-head"><h3>選題目 → {d.steps[pick.k] && d.steps[pick.k].name}</h3><button className="modal-close" onClick={() => setPick(null)} aria-label="關閉">✕</button></div>
             <div className="modal-body">
-              <select style={input} value={pick.w} onChange={e => setPick(p => Object.assign({}, p, { w: e.target.value, sel: {} }))}>
-                {(weekOrder || []).map(w => <option key={w} value={w}>{wLabel(w)}</option>)}
-              </select>
-              <input style={Object.assign({ marginTop: 8 }, input)} value={pick.q} placeholder="搜尋題目名稱" onChange={e => setPick(p => Object.assign({}, p, { q: e.target.value }))}/>
-              <div style={{ maxHeight: '45vh', overflowY: 'auto', marginTop: 8 }}>
-                {itemsOf(pick.w).filter(it => !pick.q || it.title.toLowerCase().includes(pick.q.toLowerCase())).map(it => (
-                  <label key={it.c + it.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 2px', borderTop: '1px dashed var(--border)' }}>
-                    <input type="checkbox" checked={!!pick.sel[it.c + '|' + it.id]} onChange={e => setPick(p => Object.assign({}, p, { sel: Object.assign({}, p.sel, { [it.c + '|' + it.id]: e.target.checked }) }))}/>
-                    <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{it.title}</span>
-                    <em style={{ color: 'var(--ink-3)', fontSize: 12 }}>{it.cz}</em>
-                  </label>
-                ))}
+              <input style={input} value={pick.q} placeholder="找每一週的練習，例：中師、Wolves、單字卡" aria-label="找練習" onChange={e => setPick(p => Object.assign({}, p, { q: e.target.value }))}/>
+              {!pick.q.trim() && <select style={Object.assign({ marginTop: 8 }, input)} value={pick.w} aria-label="哪一週" onChange={e => setPick(p => Object.assign({}, p, { w: e.target.value }))}>
+                {(weekOrder || []).map(w => <option key={w} value={w}>{wOpt(w)}</option>)}
+              </select>}
+              <div className="rpk">
+                {!pickUnits.length && <p className="rpk-none">{pick.q.trim() ? '每一週都找過了，沒有符合的練習。' : '這一週還沒有練習，換一週看看，或直接打字找。'}</p>}
+                {pickUnits.map((u, ui) => {
+                  const uk = u.w + '|' + u.c + '|' + u.items[0].id;
+                  const have = new Set(((d.steps[pick.k] || {}).items || []).map(t => t.w + '|' + t.c + '|' + t.i));
+                  const free = u.items.filter(it => !have.has(keyOf(u, it))), n = free.filter(it => pick.sel[keyOf(u, it)]).length;
+                  const on = !!pick.open[uk], prev = pickUnits[ui - 1];
+                  return (
+                    <React.Fragment key={uk}>
+                      {(!prev || prev.c !== u.c || (pick.q.trim() && prev.w !== u.w)) && <h5 className="rpk-cat">{u.cz}{pick.q.trim() ? <em>{((weeks || {})[u.w] || {}).label || u.w}</em> : null}</h5>}
+                      <div className="rpk-unit">
+                        <label>
+                          <input type="checkbox" disabled={!free.length} checked={!!free.length && n === free.length} ref={el => { if (el) el.indeterminate = n > 0 && n < free.length; }} onChange={e => togglePick(u, free, e.target.checked)}/>
+                          <span><b>{u.name}</b><em>{[u.items.length === 1 ? ((window.qmTypeZh && window.qmTypeZh(u.items[0].type)) || '1 個練習') : `${u.items.length} 個練習`,
+                            !free.length && '已經在這一關', u.far && `放在 ${((weeks || {})[u.w] || {}).label || u.w}，這週大廳也會出現`].filter(Boolean).join(' · ')}</em></span>
+                        </label>
+                        {u.items.length > 1 && <button type="button" className="ew-btn" aria-expanded={on} onClick={() => setPick(p => Object.assign({}, p, { open: Object.assign({}, p.open, { [uk]: !on }) }))}>{on ? '收起來' : '只選幾個'}</button>}
+                      </div>
+                      {on && u.items.map(it => { const h = have.has(keyOf(u, it)), z = (window.qmTypeZh && window.qmTypeZh(it.type)) || '', l = window.qmShortLabel ? window.qmShortLabel(it, u.name) : it.title; return (
+                        <label className="rpk-one" key={it.id}>
+                          <input type="checkbox" disabled={h} checked={h || !!pick.sel[keyOf(u, it)]} onChange={e => togglePick(u, [it], e.target.checked)}/>
+                          <span>{l}{z && String(l).indexOf(z) < 0 ? <em>{z}</em> : null}</span>
+                        </label>); })}
+                    </React.Fragment>
+                  );
+                })}
               </div>
             </div>
             <div className="modal-foot">
               <button className="btn" onClick={() => setPick(null)}>取消</button>
-              <button className="btn primary" onClick={addPicked} disabled={!Object.values(pick.sel).some(Boolean)}>加入選取的</button>
+              <button className="btn primary" onClick={addPicked} disabled={!Object.keys(pick.sel).length}>{Object.keys(pick.sel).length ? `加入這 ${Object.keys(pick.sel).length} 個` : '加入'}</button>
             </div>
           </div>
         </div>
@@ -10015,6 +10071,20 @@ function ewMoveBlock(ids, block, other, dir) {
   if (at < 0) return null;
   const k = dir < 0 ? at : at + 1;
   return rest.slice(0, k).concat(block, rest.slice(k));
+}
+/* v837（Alan：「一組打開太長，照題型分小段」）：同一種練習收成一段；單獨一個的直接列出來，不多一層。
+   名字用畫面上看到的短名（字義選擇、短文填空…），短名看不出題型（標題＝組名）就用題型。
+   7 個以下不分段——本來就一眼看完。 */
+function ewKinds(items, gname) {
+  const list = items || [];
+  const kind = (it) => {
+    const z = window.qmTypeZh(it.type) || it.type, l = String(window.qmShortLabel(it, gname) || '').replace(/\s*[（(]\s*\d+\s*\/\s*\d+\s*[)）]\s*$/, '').replace(/\s*\d+$/, '').trim();
+    return !l || l === String(it.title || '').trim() || l.length > 12 ? z : l;
+  };
+  const m = new Map();
+  list.forEach(it => { const k = kind(it); if (!m.has(k)) m.set(k, []); m.get(k).push(it); });
+  const out = Array.from(m, ([label, its]) => ({ label, items: its }));
+  return list.length > 7 && out.some(x => x.items.length > 1) ? out : null;
 }
 function ewToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 
@@ -10083,7 +10153,10 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
     if (!focus || !focus.cat) return;
     const list = (week.items || {})[focus.cat] || [];
     const g = (window.qmGroupByArticle(list) || []).find(x => x.items && ((focus.itemId && x.items.some(it => it.id === focus.itemId)) || (focus.name && x.name === focus.name)));
-    if (g) setOpenG(o => ({ ...o, [focus.cat + ':' + g.key]: true }));
+    if (g) {
+      const k = focus.cat + ':' + g.key, sec = focus.itemId && (ewKinds(g.items, g.name) || []).find(x => x.items.some(it => it.id === focus.itemId));
+      setOpenG(o => ({ ...o, [k]: true, ...(sec ? { [k + '|' + sec.label]: true } : {}) }));
+    }
     const t = setTimeout(() => {
       const el = document.getElementById(g ? `ew-g-${g.items[0].id}` : `ew-cat-${focus.cat}`);
       if (el) el.scrollIntoView({ block: 'center' });
@@ -10097,7 +10170,7 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
   const put = (c, next) => { if (next) onReorderItems(c.id, next); };
   const nOf = (it) => (window.getItemQuestions(it) || []).length || window.getQuizItemTotal(it) || 0;
 
-  const itemRow = (c, it, gname, arr, i, showDue) => {
+  const itemRow = (c, it, gname, arr, i, showDue, mv) => {
     const type = window.qmTypeZh(it.type) || it.type;
     const name = (gname ? window.qmShortLabel(it, gname) : it.title) || type;
     const n = nOf(it), hw = (homework || {})[it.id], key = 'i:' + it.id;
@@ -10115,8 +10188,10 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
           <EwMenu label={`${name} 的其他動作`} items={[
             !empty && { t: '試做看看', on: () => onTry(c, it) },
             { t: hw ? '改截止日' : '單獨設截止日', on: () => setDueFor(key) },
-            i > 0 && { t: '往上移', on: () => put(c, ewSwap(ids(c), it.id, arr[i - 1].id)) },
-            i < arr.length - 1 && { t: '往下移', on: () => put(c, ewSwap(ids(c), it.id, arr[i + 1].id)) },
+            ...(mv || [
+              i > 0 && { t: '往上移', on: () => put(c, ewSwap(ids(c), it.id, arr[i - 1].id)) },
+              i < arr.length - 1 && { t: '往下移', on: () => put(c, ewSwap(ids(c), it.id, arr[i + 1].id)) },
+            ]),
             onMoveQuestions && window.qmoveInfo && window.qmoveInfo(it) && { t: '把幾題搬到別的練習…', on: () => onMoveQuestions(it) },
             (weekChoices || []).length > 0 && { t: '複製到其他週…', on: () => setCopy({ cat: c.id, item: it }) },
             others(c).length > 0 && { t: '搬到其他類別…', on: () => setMoveTo({ cat: c, name: String(it.group || '').trim(), ids: [it.id], label: it.title }) },
@@ -10127,6 +10202,29 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
       </div>
     );
   };
+
+  /* 照題型分好的一段一段；搬上搬下是「整段」跟隔壁那一段換 */
+  const kindRows = (c, g, secs, k, mix) => secs.map((x, i) => {
+    const sids = x.items.map(it => it.id), to = (j, dir) => put(c, ewMoveBlock(ids(c), sids, secs[j].items.map(it => it.id), dir));
+    const mv = [i > 0 && { t: '往上移', on: () => to(i - 1, -1) }, i < secs.length - 1 && { t: '往下移', on: () => to(i + 1, 1) }];
+    if (x.items.length === 1) return itemRow(c, x.items[0], g.name, x.items, 0, mix, mv);
+    const sk = k + '|' + x.label, on = !!openG[sk], dkey = 's:' + sk, d = ewDue(x.items, homework), n = x.items.reduce((a, it) => a + nOf(it), 0);
+    const bad = x.items.filter(it => window.getQuizItems([it]).length === 0).length;
+    return (
+      <div className="ew-item ew-kind" key={'k:' + x.label}>
+        <div className="ew-item-line">
+          <button type="button" className="ew-kind-name" aria-expanded={on} onClick={() => setOpenG(o => ({ ...o, [sk]: !on }))}>
+            <i aria-hidden="true">{on ? '▾' : '▸'}</i><b>{x.label}</b><span>{x.items.length} 份{n > 0 ? ` · 共 ${n} 題` : ''}</span>
+            {bad > 0 && <em className="ew-warn">{bad} 份還沒有題目</em>}
+          </button>
+          {mix && <button type="button" className={'ew-due' + (d.kind !== 'none' ? ' on' : '')} onClick={() => setDueFor(dueFor === dkey ? '' : dkey)}>{ewDueText(d, x.items.length, today)}</button>}
+          <EwMenu label={`${x.label} 整段的其他動作`} items={[{ t: '整段設截止日', on: () => setDueFor(dkey) }, ...mv.map(m => m && { ...m, t: '整段' + m.t })]}/>
+        </div>
+        {dueFor === dkey && <EwDueBox n={x.items.length} date={d.date} onSet={(v) => onSetHomeworkMany(sids, { dueDate: v })} onClear={() => onSetHomeworkMany(sids, null)} onClose={() => setDueFor('')}/>}
+        {on && <div className="ew-kind-in">{x.items.map((it, j) => itemRow(c, it, g.name, x.items, j, mix))}</div>}
+      </div>
+    );
+  });
 
   const groupCard = (c, g, gi, gs) => {
     const k = c.id + ':' + g.key, on = !!openG[k], dkey = 'g:' + k, d = ewDue(g.items, homework), gids = g.items.map(it => it.id);
@@ -10154,7 +10252,7 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
           ]}/>
         </div>
         {dueFor === dkey && <EwDueBox n={g.items.length} date={d.date} onSet={(x) => onSetHomeworkMany(gids, { dueDate: x })} onClear={() => onSetHomeworkMany(gids, null)} onClose={() => setDueFor('')}/>}
-        {on && <div className="ew-items">{g.items.map((it, i) => itemRow(c, it, g.name, g.items, i, d.kind === 'mix'))}</div>}
+        {on && <div className="ew-items">{(() => { const secs = ewKinds(g.items, g.name); return secs ? kindRows(c, g, secs, k, d.kind === 'mix') : g.items.map((it, i) => itemRow(c, it, g.name, g.items, i, d.kind === 'mix')); })()}</div>}
       </div>
     );
   };
@@ -10216,7 +10314,7 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
     </div>
   );
 }
-Object.assign(window, { EditWeekPage, ewDue, ewDueText, ewSwap, ewMoveBlock });
+Object.assign(window, { EditWeekPage, ewKinds, rpUnitsOf, rpUnitHit, ewDue, ewDueText, ewSwap, ewMoveBlock });
 
 Object.assign(window, { ReviewPathEditor, edDraftClear, edDraftAll });   // v618／v637
 Object.assign(window, { TrashModal, QuestionMoveModal, ComposeModal, AskPanel, ExamPrepModal, ExamScanModal, ExamDraftModal, PacingImportModal, GrammarNotesModal, gnBuildItems, ReadingGenModal, rcBuildItems, RsBlockEditor, ReadingSkillEditor, rsBlankBlock, EditorModal, WeekModal, ExportModal, TermSetupModal, termWeekPlan, QuickSetModal, qsBuildItems, qsParseWords, qsBlank, GrammarGenModal, grBuildItems, ReviewGroupModal,

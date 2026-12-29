@@ -4291,7 +4291,7 @@ function App() {
               onEdit={() => { setRpOpen(false); setRpEdit(true); }}/>
           )}
           {rpEdit && isTeacher && window.ReviewPathEditor && (
-            <window.ReviewPathEditor gradeKey={grade} path={reviewPath} weeks={weeks} weekOrder={viewOrder} categories={activeCategories}
+            <window.ReviewPathEditor gradeKey={grade} path={reviewPath} weeks={weeks} weekOrder={viewOrder} categories={activeCategories} pacing={pacing} weekId={weekId}
               onClose={() => setRpEdit(false)}/>
           )}
           {dailyPreviewOpen && window.DailyPreviewModal && isTeacher && (
