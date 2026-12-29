@@ -57,7 +57,7 @@ console.log('\n【3】點了要真的跳過去');
 ok('app.jsx 有 goWeekId', /const goWeekId = \(id, cat\) =>/.test(app));
 ok('跳過去會順便開那一類', /setOpenCat\(cat \|\| null\)/.test(app));
 ok('不在清單裡的週次就不動（不會跳到 -1）', /const j = viewOrder\.indexOf\(id\);\s*\n\s*if \(j < 0\) return;/.test(app));
-eq('三個 Header 呼叫點都有傳 weeks／onGoWeek', (app.match(/onGoWeek=\{goWeekId\}/g) || []).length, 3);
+eq('三個呼叫點都有傳 weeks／onGoWeek（v835 Header 那個多帶「哪一組」）', (app.match(/onGoWeek=\{goWeekId\}/g) || []).length + (app.match(/onGoWeek=\{\(id, cat, name\) => \{ goWeekId\(id, cat\);/g) || []).length, 3);
 ok('三個 Header 呼叫點都有傳 weeks', (app.match(/onGoWeek=\{goWeekId\}/g) || []).length === (app.match(/weeks=\{weeks\}\n\s*onGoWeek=\{goWeekId\}/g) || []).length);
 ok('Header 收得到這兩個 props', /weeks, onGoWeek,/.test(shell));
 ok('搜尋框在編輯模式的上排', /find-unit-in/.test(shell) && /🔍 找單元/.test(shell));

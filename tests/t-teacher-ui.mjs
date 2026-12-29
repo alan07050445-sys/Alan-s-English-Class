@@ -16,7 +16,7 @@ const ok = (n, c, e) => c ? (pass++, log.push('  ✅ ' + n)) : (fail++, log.push
 
 log.push('\n【1】編輯列：三個一鍵生成最大、其他收在「更多」');
 {
-  const bar = slice(shell, 'className="edit-banner"', '</header>');
+  const bar = slice(shell, 'className="edit-banner eb-slim"', '</header>');
   ['一鍵出單字', '一鍵出文法', '一鍵出閱讀理解'].forEach(t => ok(`看得到「${t}」`, bar.indexOf(t) > 0));
   ok('⭐ 每一顆都寫清楚「貼什麼進去、會生出什麼」',
      /貼單字表 → 單字卡/.test(bar) && /上傳作業照片／貼文字 →/.test(bar) && /貼文章 → 背景知識/.test(bar));

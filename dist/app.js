@@ -847,6 +847,8 @@ function App() {
   });
   var [openCat, setOpenCat] = useAppState("vocab");
   var [editMode, setEditMode] = useAppState(false);
+  var [ewFocus, setEwFocus] = useAppState(null); // v835 整週編輯頁：要捲到哪一類／打開哪一組
+  var [ewTrying, setEwTrying] = useAppState(false); // v835 從編輯頁按「試做看看」出去的 → 給一顆「回到編輯」
   var [editorOpen, setEditorOpen] = useAppState(false);
   var [editorDraft, setEditorDraft] = useAppState(null);
   var [editorCat, setEditorCat] = useAppState(null);
@@ -2772,6 +2774,65 @@ function App() {
   };
 
   // ── Item CRUD ──────────────────────────────────────────
+
+  /* v835：原本寫在 QuizModeCategoryView 的 props 裡，整週編輯頁也要用 → 抽出來 */
+  var otherWeeks = () => weekOrder.filter(id => id !== weekId).map(id => ({
+    id,
+    label: weeks[id] && (weeks[id].label || weeks[id].id) || id,
+    sub: weeks[id] ? [weeks[id].dateRange, weeks[id].theme].filter(Boolean).join(' · ') : ''
+  }));
+  var regenGroup = (catId, name, gItems) => {
+    var ws = window.reviewWordsOf && window.reviewWordsOf(gItems) || [];
+    if (ws.length >= 2) {
+      // 單字組：單字表照 QuickSetModal 吃的格式組回去（英文 - 中文 - 例句 - 英文定義）
+      var text = ws.map(x => [x.term, x.zh, x.example, x.def].filter(Boolean).join(' - ')).join('\n');
+      /* v475（Alan：「我只是這一組忘記生成哪一個，不應該全部重刪掉再生成一次」）：
+         已經有的題型先取消勾選，預設只補還沒有的。
+         ⚠ 圖片沒辦法用文字帶（單字表是純文字），所以另外給一張「單字→圖片」對照表，
+           解析完再貼回去——不然補出來的單字卡又是白的。 */
+      var imgs = {};
+      ws.forEach(x => {
+        if (x.imageUrl) imgs[String(x.term).toLowerCase()] = x.imageUrl;
+      });
+      setRegenFor({
+        catId,
+        name,
+        pick: false,
+        text,
+        images: imgs,
+        have: window.qsKindsInGroup && window.qsKindsInGroup(gItems) || []
+      });
+      setQuickSetOpen(true);
+      return;
+    }
+    var gm = window.reviewGrammarOf && window.reviewGrammarOf(gItems) || null;
+    if (gm) {
+      setRegenFor({
+        catId,
+        name,
+        pick: false,
+        text: gm.notes || ''
+      });
+      setGnGenOpen(true);
+      return;
+    }
+    setRegenFor({
+      catId,
+      name,
+      pick: true
+    });
+  };
+  /* v835 學期年級的編輯模式＝整週一頁；暑假題庫與時態教室照舊走分類側欄 */
+  var ewOn = editMode && /^g[1-6]$/.test(String(grade)) && !!window.EditWeekPage;
+  /* 每一類的「出題」直接開對的視窗，分類先選好 */
+  var makeFor = cid => {
+    setRegenFor(null);
+    setAskText(null);
+    setOpenCat(cid);
+    if (cid === 'grammar') setGnGenOpen(true);else if (cid === 'word') setWsGenOpen(true);else if (cid === 'reading') setRcGenOpen(true);else if (cid === 'mock' && window.ExamDraftModal) setExamDraft({
+      brief: ''
+    });else setQuickSetOpen(true);
+  };
 
   /* v834 四個出題視窗共用：可以放到哪幾週、那一週已經有哪些組 */
   var genDest = () => ({
@@ -5497,10 +5558,25 @@ function App() {
     onPrevWeek: goPrevWeek,
     onNextWeek: goNextWeek,
     weeks: weeks,
-    onGoWeek: goWeekId,
+    onGoWeek: (id, cat, name) => {
+      goWeekId(id, cat);
+      if (editMode && cat) setEwFocus({
+        cat,
+        name,
+        n: Date.now()
+      });
+    },
     canEdit: isTeacher,
     editMode: editMode,
-    onToggleEdit: () => setEditMode(e => !e),
+    onToggleEdit: () => {
+      setEwTrying(false);
+      if (!editMode) setEwFocus(catView ? {
+        cat: catView.id,
+        itemId: catView.itemId || catView.unitOf || '',
+        n: Date.now()
+      } : null);
+      setEditMode(e => !e);
+    },
     onAddWeek: () => setWeekModalOpen(true),
     onCompose: window.ComposeModal ? () => setComposeOpen(true) : null /* v591 */,
     onTrash: window.TrashModal ? openTrash : null /* v593 */,
@@ -5576,7 +5652,84 @@ function App() {
   }, "\u2713")), /*#__PURE__*/React.createElement("div", {
     key: weekId,
     className: slideDir ? `week-slide-${slideDir}` : ''
-  }, catView ? /*#__PURE__*/React.createElement(window.QuizModeCategoryView, {
+  }, ewOn ? /*#__PURE__*/React.createElement("div", {
+    key: mainKey,
+    className: "shell main-enter"
+  }, /*#__PURE__*/React.createElement(window.EditWeekPage, {
+    week: week,
+    weekId: weekId,
+    categories: activeCategories,
+    focus: ewFocus,
+    groupRes: week && week.groupRes || {},
+    homework: week.homework || {},
+    weekChoices: otherWeeks(),
+    onMake: makeFor,
+    onAddItem: handleAddItem,
+    onEditItem: handleEditItem,
+    onDeleteItem: handleDeleteItem,
+    onDeleteGroup: gItems => handleDeleteItems((gItems || []).map(it => it.id)),
+    onReorderItems: handleReorderItems,
+    onSetHomeworkMany: handleSetHomeworkMany,
+    onSetHomework: handleSetHomework,
+    onRenameGroup: handleRenameGroup,
+    onMoveGroupCat: handleMoveGroupCat,
+    onCopyToWeeks: handleCopyItemToWeeks,
+    onCopyGroupToWeeks: handleCopyGroupToWeeks,
+    onRegenGroup: regenGroup,
+    onReviewGroup: (catId, name, gItems) => setReviewFor({
+      catId,
+      name,
+      items: gItems
+    }),
+    onMoveQuestions: item => setQMoveFor(item),
+    onSaveGroupRes: handleSaveGroupRes,
+    onAutoLinkFlashcards: handleAutoLinkFlashcards,
+    onTry: (cat, item) => {
+      setEwFocus({
+        cat: cat.id,
+        itemId: item.id,
+        n: Date.now()
+      });
+      setEwTrying(true);
+      setEditMode(false);
+      setCatView({
+        ...cat,
+        itemId: item.id
+      });
+      scrollPageToTop();
+    },
+    onUpdateWeek: patch => {
+      var w = JSON.parse(JSON.stringify(weeksRef.current));
+      if (!w[weekId]) return;
+      w[weekId] = {
+        ...w[weekId],
+        ...patch
+      };
+      setWeeks(w);
+      saveWeeksSafe(w);
+    }
+  }), /*#__PURE__*/React.createElement(window.WeeklyContactBook, {
+    week: week,
+    allItems: allItems,
+    qmProg: qmProgress,
+    weekId: weekId,
+    categories: activeCategories,
+    onEnterCat: cat => setEwFocus({
+      cat: cat.id,
+      n: Date.now()
+    }),
+    editMode: true,
+    onUpdateWeek: patch => {
+      var w = JSON.parse(JSON.stringify(weeksRef.current));
+      if (!w[weekId]) return;
+      w[weekId] = {
+        ...w[weekId],
+        ...patch
+      };
+      setWeeks(w);
+      saveWeeksSafe(w);
+    }
+  })) : catView ? /*#__PURE__*/React.createElement(window.QuizModeCategoryView, {
     guideNext: guideNext,
     backLabel: slimLobby ? '上一頁' : '',
     key: `${catView.id}-${weekId}-${catView.unitOf || ''}` /* v360: 換週次時重新掛載，才會吃到新那一週的單元 */,
@@ -5618,11 +5771,7 @@ function App() {
     onSaveGroupRes: (g, patch) => handleSaveGroupRes(catView.id, g, patch),
     openAssignFor: assignAfterSave,
     onAssignOpened: () => setAssignAfterSave(null),
-    weekChoices: weekOrder.filter(id => id !== weekId).map(id => ({
-      id,
-      label: weeks[id] && (weeks[id].label || weeks[id].id) || id,
-      sub: weeks[id] ? [weeks[id].dateRange, weeks[id].theme].filter(Boolean).join(' · ') : ''
-    })),
+    weekChoices: otherWeeks(),
     onMoveQuestions: item => setQMoveFor(item),
     onCopyToWeeks: (item, targetIds) => handleCopyItemToWeeks(catView.id, item, targetIds),
     onCopyGroupToWeeks: (items, targetIds, due, move) => handleCopyGroupToWeeks(catView.id, items, targetIds, due, move)
@@ -5634,47 +5783,7 @@ function App() {
     onRenameGroup: (gName, newName) => handleRenameGroup(catView.id, gName, newName),
     onMoveGroupCat: handleMoveGroupCat,
     allCategories: activeCategories,
-    onRegenGroup: (catId, name, gItems) => {
-      var ws = window.reviewWordsOf && window.reviewWordsOf(gItems) || [];
-      if (ws.length >= 2) {
-        // 單字組：單字表照 QuickSetModal 吃的格式組回去（英文 - 中文 - 例句 - 英文定義）
-        var text = ws.map(x => [x.term, x.zh, x.example, x.def].filter(Boolean).join(' - ')).join('\n');
-        /* v475（Alan：「我只是這一組忘記生成哪一個，不應該全部重刪掉再生成一次」）：
-           已經有的題型先取消勾選，預設只補還沒有的。
-           ⚠ 圖片沒辦法用文字帶（單字表是純文字），所以另外給一張「單字→圖片」對照表，
-             解析完再貼回去——不然補出來的單字卡又是白的。 */
-        var imgs = {};
-        ws.forEach(x => {
-          if (x.imageUrl) imgs[String(x.term).toLowerCase()] = x.imageUrl;
-        });
-        setRegenFor({
-          catId,
-          name,
-          pick: false,
-          text,
-          images: imgs,
-          have: window.qsKindsInGroup && window.qsKindsInGroup(gItems) || []
-        });
-        setQuickSetOpen(true);
-        return;
-      }
-      var gm = window.reviewGrammarOf && window.reviewGrammarOf(gItems) || null;
-      if (gm) {
-        setRegenFor({
-          catId,
-          name,
-          pick: false,
-          text: gm.notes || ''
-        });
-        setGnGenOpen(true);
-        return;
-      }
-      setRegenFor({
-        catId,
-        name,
-        pick: true
-      });
-    },
+    onRegenGroup: regenGroup,
     onReviewGroup: (catId, name, gItems) => setReviewFor({
       catId,
       name,
@@ -5862,7 +5971,15 @@ function App() {
     title: briefMuted ? '小助手現在是靜音（不會自己講話）——點一下恢復' : '小助手會開機簡報——點一下靜音（在外面不想被打擾時）',
     "aria-label": briefMuted ? '恢復小助手主動簡報' : '小助手靜音',
     "aria-pressed": briefMuted
-  }, briefMuted ? '🔕' : '🔔')), (catView || editMode) && /*#__PURE__*/React.createElement(window.MobileNav, {
+  }, briefMuted ? '🔕' : '🔔')), ewTrying && !editMode && isTeacher && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "ew-back",
+    onClick: () => {
+      setEwTrying(false);
+      setCatView(null);
+      setEditMode(true);
+    }
+  }, "\u2190 \u56DE\u5230\u7DE8\u8F2F"), (catView || editMode) && /*#__PURE__*/React.createElement(window.MobileNav, {
     week: week,
     weekIdx: weekIdx,
     weekOrder: viewOrder,

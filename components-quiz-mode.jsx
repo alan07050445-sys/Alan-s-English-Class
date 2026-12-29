@@ -1021,6 +1021,74 @@ function qmGroupByArticle(items) {
   return out;
 }
 
+/* v294 沿用／搬到其他週（v835 抽出來共用）。copyItem：一個單元，或 { __group, name, items }。 */
+function CopyWeeksDialog({ copyItem, due0, move0, weekChoices, onCopyToWeeks, onCopyGroupToWeeks, onClose }) {
+  const [copyMove, setCopyMove] = useQM(!!move0);
+  const [copySel, setCopySel] = useQM([]);
+  const [grpDue, setGrpDue] = useQM(due0 || '');
+  return ReactDOM.createPortal(
+        <div className="qm-copy-overlay" onClick={() => onClose()}>
+          <div className="qm-copy-modal" onClick={e => e.stopPropagation()}>
+            <div className="qm-copy-head">
+              <div className="qm-copy-title">沿用到其他週</div>
+              <button className="qm-copy-x" onClick={() => onClose()} aria-label="關閉"><window.Icon name="close" size={16}/></button>
+            </div>
+            <div className="qm-copy-sub">
+              {copyItem.__group
+                ? (copyMove
+                    ? <>把「{copyItem.name}」這一組的 <b>{copyItem.items.length} 個單元</b><b>搬</b>到你選的那一週——<b>這一週就不留了</b>。學生做過的紀錄會留著。</>
+                    : <>把「{copyItem.name}」這一組的 <b>{copyItem.items.length} 個單元</b>整包複製到你勾選的週（這一週照樣留著）。</>)
+                : <>把「{copyItem.title}」複製到你勾選的週。</>}
+              <b>各週獨立</b>——哪一週想微調就改哪週，成績也分開算。
+            </div>
+            {/* v454：整組沿用時，可以順便在目標週就設好截止日（Alan：「功課要延續到下週當功課」） */}
+            {copyItem.__group && (
+              <div className="qm-copy-mode">
+                <button type="button" className={'qm-copy-mode-b' + (!copyMove ? ' on' : '')}
+                  onClick={() => setCopyMove(false)}>📄 沿用一份過去</button>
+                <button type="button" className={'qm-copy-mode-b' + (copyMove ? ' on' : '')}
+                  onClick={() => { setCopyMove(true); setCopySel(x => x.slice(-1)); }}>📦 搬過去（出錯週了）</button>
+              </div>
+            )}
+            {copyItem.__group && !copyMove && (
+              <label className="qm-copy-due">
+                <span>到了那一週也直接設成作業（選填）</span>
+                <input type="date" value={grpDue} onChange={(e) => setGrpDue(e.target.value)}/>
+              </label>
+            )}
+            <div className="qm-copy-list">
+              {(weekChoices || []).map(wc => {
+                const on = copySel.includes(wc.id);
+                return (
+                  <button key={wc.id} type="button" className={'qm-copy-wk' + (on ? ' on' : '')}
+                    onClick={() => setCopySel(s => on ? s.filter(x => x !== wc.id) : (copyMove ? [wc.id] : [...s, wc.id]))}>
+                    <span className="qm-copy-wk-check">{on ? '✓' : ''}</span>
+                    <span className="qm-copy-wk-info">
+                      <span className="qm-copy-wk-label">{wc.label}</span>
+                      {wc.sub ? <span className="qm-copy-wk-sub">{wc.sub}</span> : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="qm-copy-actions">
+              <button className="qm-copy-cancel" onClick={() => { onClose(); }}>取消</button>
+              <button className="qm-copy-go" disabled={!copySel.length}
+                onClick={() => {
+                  if (copyItem.__group) {
+                    if (copyMove && !confirm(`把「${copyItem.name}」整組 ${copyItem.items.length} 個單元搬過去？\n\n這一週就不會再有這一組了。`)) return;
+                    onCopyGroupToWeeks(copyItem.items, copySel, copyMove ? '' : (grpDue || ''), copyMove);
+                  } else onCopyToWeeks(copyItem, copySel);
+                  onClose();
+                }}>
+                {copyMove ? '搬過去 →' : `沿用到 ${copySel.length || ''} 週`}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body);
+}
+
 /* ══════════════════════════════════════════════════════
    CATEGORY VIEW — left sidebar + right quiz
    editMode=true → show all items (not just quiz-able), add/edit buttons
@@ -1040,11 +1108,6 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
   const [playerKey,    setPlayerKey]    = useQM(0);
   const [progVersion,  setProgVersion]  = useQM(0);      // bumped after quiz completes → refreshes sidebar scores
   const [copyItem,     setCopyItem]     = useQM(null);   // v294: 「沿用到其他週」的題目
-  /* v477（Alan：「我出錯 week 了，我想整組調整到 week6，但沒有這個選項」）：
-     本來只有「沿用」＝複製一份過去、原本那一週照樣留著。加上「搬過去」。
-     ⚠ 搬只能搬到一個地方，所以切成搬的時候只保留最後點的那一週。 */
-  const [copyMove,     setCopyMove]     = useQM(false);
-  const [copySel,      setCopySel]      = useQM([]);     // v294: 勾選的目標週 id
   const [dueEditFor,   setDueEditFor]   = useQM(null);   // v306+: 正在編輯截止日的 item.id（老師端 inline 日期選擇）
   /* v454（Alan：「我只能一個一個去改日期…但我也希望可以一整包一起去改，因為這是一整包一起生成的」）
      整組操作：設／取消截止日、沿用到其他週（可順便在那一週也設成作業）。 */
@@ -1780,7 +1843,7 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
                       {onCopyToWeeks && (weekChoices || []).length > 0 && (
                         <button
                           className="qm-unit-copy-btn"
-                          onClick={(e) => { e.stopPropagation(); setCopySel([]); setCopyItem(item); }}
+                          onClick={(e) => { e.stopPropagation(); setCopyItem(item); }}
                           title="沿用到其他週"
                         ><window.Icon name="copy" size={12}/></button>
                       )}
@@ -1909,7 +1972,7 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
                       )}
                       {onCopyGroupToWeeks && (weekChoices || []).length > 0 && (
                         <button className="qm-grp-ghost"
-                          onClick={() => { setCopyItem({ __group: true, name: g.name, items: g.items }); setCopySel([]); setGrpMenu(null); }}>
+                          onClick={() => { setCopyItem({ __group: true, name: g.name, items: g.items }); setGrpMenu(null); }}>
                           📄 整組沿用到其他週…
                         </button>
                       )}
@@ -2428,69 +2491,9 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
         document.body
       )}
 
-      {/* v294: 沿用題目到其他週——勾選目標週，複製一份過去（各週獨立） */}
-      {copyItem && ReactDOM.createPortal(
-        <div className="qm-copy-overlay" onClick={() => setCopyItem(null)}>
-          <div className="qm-copy-modal" onClick={e => e.stopPropagation()}>
-            <div className="qm-copy-head">
-              <div className="qm-copy-title">沿用到其他週</div>
-              <button className="qm-copy-x" onClick={() => setCopyItem(null)} aria-label="關閉"><window.Icon name="close" size={16}/></button>
-            </div>
-            <div className="qm-copy-sub">
-              {copyItem.__group
-                ? (copyMove
-                    ? <>把「{copyItem.name}」這一組的 <b>{copyItem.items.length} 個單元</b><b>搬</b>到你選的那一週——<b>這一週就不留了</b>。學生做過的紀錄會留著。</>
-                    : <>把「{copyItem.name}」這一組的 <b>{copyItem.items.length} 個單元</b>整包複製到你勾選的週（這一週照樣留著）。</>)
-                : <>把「{copyItem.title}」複製到你勾選的週。</>}
-              <b>各週獨立</b>——哪一週想微調就改哪週，成績也分開算。
-            </div>
-            {/* v454：整組沿用時，可以順便在目標週就設好截止日（Alan：「功課要延續到下週當功課」） */}
-            {copyItem.__group && (
-              <div className="qm-copy-mode">
-                <button type="button" className={'qm-copy-mode-b' + (!copyMove ? ' on' : '')}
-                  onClick={() => setCopyMove(false)}>📄 沿用一份過去</button>
-                <button type="button" className={'qm-copy-mode-b' + (copyMove ? ' on' : '')}
-                  onClick={() => { setCopyMove(true); setCopySel(x => x.slice(-1)); }}>📦 搬過去（出錯週了）</button>
-              </div>
-            )}
-            {copyItem.__group && !copyMove && (
-              <label className="qm-copy-due">
-                <span>到了那一週也直接設成作業（選填）</span>
-                <input type="date" value={grpDue} onChange={(e) => setGrpDue(e.target.value)}/>
-              </label>
-            )}
-            <div className="qm-copy-list">
-              {(weekChoices || []).map(wc => {
-                const on = copySel.includes(wc.id);
-                return (
-                  <button key={wc.id} type="button" className={'qm-copy-wk' + (on ? ' on' : '')}
-                    onClick={() => setCopySel(s => on ? s.filter(x => x !== wc.id) : (copyMove ? [wc.id] : [...s, wc.id]))}>
-                    <span className="qm-copy-wk-check">{on ? '✓' : ''}</span>
-                    <span className="qm-copy-wk-info">
-                      <span className="qm-copy-wk-label">{wc.label}</span>
-                      {wc.sub ? <span className="qm-copy-wk-sub">{wc.sub}</span> : null}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="qm-copy-actions">
-              <button className="qm-copy-cancel" onClick={() => { setCopyItem(null); setCopyMove(false); }}>取消</button>
-              <button className="qm-copy-go" disabled={!copySel.length}
-                onClick={() => {
-                  if (copyItem.__group) {
-                    if (copyMove && !confirm(`把「${copyItem.name}」整組 ${copyItem.items.length} 個單元搬過去？\n\n這一週就不會再有這一組了。`)) return;
-                    onCopyGroupToWeeks(copyItem.items, copySel, copyMove ? '' : (grpDue || ''), copyMove);
-                  } else onCopyToWeeks(copyItem, copySel);
-                  setCopyItem(null); setGrpDue(''); setCopyMove(false);
-                }}>
-                {copyMove ? '搬過去 →' : `沿用到 ${copySel.length || ''} 週`}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      {/* v294: 沿用題目到其他週（v835 抽成 CopyWeeksDialog，老師的整週編輯頁也用同一個） */}
+      {copyItem && <CopyWeeksDialog copyItem={copyItem} due0={grpDue} weekChoices={weekChoices}
+        onCopyToWeeks={onCopyToWeeks} onCopyGroupToWeeks={onCopyGroupToWeeks} onClose={() => { setCopyItem(null); setGrpDue(''); }}/>}
     </div>
   );
 }
@@ -12414,4 +12417,4 @@ function ScaleLinePlayer({ item, progressKey, onBack, onBackToTasks, onNextTask 
   );
 }
 
-Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, TodayPlan, WeekLine, SchoolWeekCard, GuideFlow, wgPlan, wgFin, swkRows, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle });
+Object.assign(window, { ExamPlayer, TeacherLog, ReadingSkillPlayer, ScaleLinePlayer, ScaleLineIntro, slWords, ReadingSkillIntro, rsBlocks, rsChipTotal, QmPassageDrawer, LessonPlayer, GroupResViewer, GroupResEditor, DefMatchPlayer, DefMatchIntro, SpellingPlayer, SpellingIntro, QuizModeBlocks, QuizModeCategoryView, QuizModePlayer, getItemQuestions, getQuizItems, generateListeningQuestions, loadQMProg, getQuizItemTotal, CAT_ICONS, WritingPracticePlayer, TypeAnswerPlayer, ShortAnswerPlayer, SyllableDivPlayer, WordSortPlayer, EssayPlayer, StoryMountainPlayer, CircleAnswerPlayer, CircleAnswerIntro, ClozePlayer, ClozeIntro, UploadHomeworkPlayer, GuidedReadingPlayer, GuidedReadingIntro, WeeklyContactBook, TodayTasks, TodayPlan, WeekLine, SchoolWeekCard, GuideFlow, wgPlan, wgFin, swkRows, GrowthReport, GrowthInlineCard, WeekSummaryTiles, WeekHero, qmTypeRank, qmItemRank, QM_TYPE_ORDER, qmGroupByArticle, qmShortLabel, CopyWeeksDialog, qmTypeZh: (t) => QM_TYPE_ZH[t] || '' });

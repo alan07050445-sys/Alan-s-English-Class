@@ -1414,6 +1414,95 @@ function qmGroupByArticle(items) {
   return out;
 }
 
+/* v294 沿用／搬到其他週（v835 抽出來共用）。copyItem：一個單元，或 { __group, name, items }。 */
+function CopyWeeksDialog({
+  copyItem,
+  due0,
+  move0,
+  weekChoices,
+  onCopyToWeeks,
+  onCopyGroupToWeeks,
+  onClose
+}) {
+  var [copyMove, setCopyMove] = useQM(!!move0);
+  var [copySel, setCopySel] = useQM([]);
+  var [grpDue, setGrpDue] = useQM(due0 || '');
+  return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-overlay",
+    onClick: () => onClose()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-modal",
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-head"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-title"
+  }, "\u6CBF\u7528\u5230\u5176\u4ED6\u9031"), /*#__PURE__*/React.createElement("button", {
+    className: "qm-copy-x",
+    onClick: () => onClose(),
+    "aria-label": "\u95DC\u9589"
+  }, /*#__PURE__*/React.createElement(window.Icon, {
+    name: "close",
+    size: 16
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-sub"
+  }, copyItem.__group ? copyMove ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), /*#__PURE__*/React.createElement("b", null, "\u642C"), "\u5230\u4F60\u9078\u7684\u90A3\u4E00\u9031\u2014\u2014", /*#__PURE__*/React.createElement("b", null, "\u9019\u4E00\u9031\u5C31\u4E0D\u7559\u4E86"), "\u3002\u5B78\u751F\u505A\u904E\u7684\u7D00\u9304\u6703\u7559\u8457\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), "\u6574\u5305\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\uFF08\u9019\u4E00\u9031\u7167\u6A23\u7559\u8457\uFF09\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.title, "\u300D\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\u3002"), /*#__PURE__*/React.createElement("b", null, "\u5404\u9031\u7368\u7ACB"), "\u2014\u2014\u54EA\u4E00\u9031\u60F3\u5FAE\u8ABF\u5C31\u6539\u54EA\u9031\uFF0C\u6210\u7E3E\u4E5F\u5206\u958B\u7B97\u3002"), copyItem.__group && /*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-mode"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: 'qm-copy-mode-b' + (!copyMove ? ' on' : ''),
+    onClick: () => setCopyMove(false)
+  }, "\uD83D\uDCC4 \u6CBF\u7528\u4E00\u4EFD\u904E\u53BB"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: 'qm-copy-mode-b' + (copyMove ? ' on' : ''),
+    onClick: () => {
+      setCopyMove(true);
+      setCopySel(x => x.slice(-1));
+    }
+  }, "\uD83D\uDCE6 \u642C\u904E\u53BB\uFF08\u51FA\u932F\u9031\u4E86\uFF09")), copyItem.__group && !copyMove && /*#__PURE__*/React.createElement("label", {
+    className: "qm-copy-due"
+  }, /*#__PURE__*/React.createElement("span", null, "\u5230\u4E86\u90A3\u4E00\u9031\u4E5F\u76F4\u63A5\u8A2D\u6210\u4F5C\u696D\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: grpDue,
+    onChange: e => setGrpDue(e.target.value)
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-list"
+  }, (weekChoices || []).map(wc => {
+    var on = copySel.includes(wc.id);
+    return /*#__PURE__*/React.createElement("button", {
+      key: wc.id,
+      type: "button",
+      className: 'qm-copy-wk' + (on ? ' on' : ''),
+      onClick: () => setCopySel(s => on ? s.filter(x => x !== wc.id) : copyMove ? [wc.id] : [...s, wc.id])
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "qm-copy-wk-check"
+    }, on ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
+      className: "qm-copy-wk-info"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "qm-copy-wk-label"
+    }, wc.label), wc.sub ? /*#__PURE__*/React.createElement("span", {
+      className: "qm-copy-wk-sub"
+    }, wc.sub) : null));
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "qm-copy-actions"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "qm-copy-cancel",
+    onClick: () => {
+      onClose();
+    }
+  }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
+    className: "qm-copy-go",
+    disabled: !copySel.length,
+    onClick: () => {
+      if (copyItem.__group) {
+        if (copyMove && !confirm(`把「${copyItem.name}」整組 ${copyItem.items.length} 個單元搬過去？\n\n這一週就不會再有這一組了。`)) return;
+        onCopyGroupToWeeks(copyItem.items, copySel, copyMove ? '' : grpDue || '', copyMove);
+      } else onCopyToWeeks(copyItem, copySel);
+      onClose();
+    }
+  }, copyMove ? '搬過去 →' : `沿用到 ${copySel.length || ''} 週`)))), document.body);
+}
+
 /* ══════════════════════════════════════════════════════
    CATEGORY VIEW — left sidebar + right quiz
    editMode=true → show all items (not just quiz-able), add/edit buttons
@@ -1474,11 +1563,6 @@ function QuizModeCategoryView({
   var [playerKey, setPlayerKey] = useQM(0);
   var [progVersion, setProgVersion] = useQM(0); // bumped after quiz completes → refreshes sidebar scores
   var [copyItem, setCopyItem] = useQM(null); // v294: 「沿用到其他週」的題目
-  /* v477（Alan：「我出錯 week 了，我想整組調整到 week6，但沒有這個選項」）：
-     本來只有「沿用」＝複製一份過去、原本那一週照樣留著。加上「搬過去」。
-     ⚠ 搬只能搬到一個地方，所以切成搬的時候只保留最後點的那一週。 */
-  var [copyMove, setCopyMove] = useQM(false);
-  var [copySel, setCopySel] = useQM([]); // v294: 勾選的目標週 id
   var [dueEditFor, setDueEditFor] = useQM(null); // v306+: 正在編輯截止日的 item.id（老師端 inline 日期選擇）
   /* v454（Alan：「我只能一個一個去改日期…但我也希望可以一整包一起去改，因為這是一整包一起生成的」）
      整組操作：設／取消截止日、沿用到其他週（可順便在那一週也設成作業）。 */
@@ -2305,7 +2389,6 @@ function QuizModeCategoryView({
           className: "qm-unit-copy-btn",
           onClick: e => {
             e.stopPropagation();
-            setCopySel([]);
             setCopyItem(item);
           },
           title: "\u6CBF\u7528\u5230\u5176\u4ED6\u9031"
@@ -2464,7 +2547,6 @@ function QuizModeCategoryView({
             name: g.name,
             items: g.items
           });
-          setCopySel([]);
           setGrpMenu(null);
         }
       }, "\uD83D\uDCC4 \u6574\u7D44\u6CBF\u7528\u5230\u5176\u4ED6\u9031\u2026"), moveCatFor === g.key && /*#__PURE__*/React.createElement("div", {
@@ -2957,83 +3039,17 @@ function QuizModeCategoryView({
     }, /*#__PURE__*/React.createElement("button", {
       className: "qm-copy-go",
       onClick: () => setAssignItem(null)
-    }, "\u5B8C\u6210")))), document.body), copyItem && ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-overlay",
-      onClick: () => setCopyItem(null)
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-modal",
-      onClick: e => e.stopPropagation()
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-head"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-title"
-    }, "\u6CBF\u7528\u5230\u5176\u4ED6\u9031"), /*#__PURE__*/React.createElement("button", {
-      className: "qm-copy-x",
-      onClick: () => setCopyItem(null),
-      "aria-label": "\u95DC\u9589"
-    }, /*#__PURE__*/React.createElement(window.Icon, {
-      name: "close",
-      size: 16
-    }))), /*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-sub"
-    }, copyItem.__group ? copyMove ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), /*#__PURE__*/React.createElement("b", null, "\u642C"), "\u5230\u4F60\u9078\u7684\u90A3\u4E00\u9031\u2014\u2014", /*#__PURE__*/React.createElement("b", null, "\u9019\u4E00\u9031\u5C31\u4E0D\u7559\u4E86"), "\u3002\u5B78\u751F\u505A\u904E\u7684\u7D00\u9304\u6703\u7559\u8457\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.name, "\u300D\u9019\u4E00\u7D44\u7684 ", /*#__PURE__*/React.createElement("b", null, copyItem.items.length, " \u500B\u55AE\u5143"), "\u6574\u5305\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\uFF08\u9019\u4E00\u9031\u7167\u6A23\u7559\u8457\uFF09\u3002") : /*#__PURE__*/React.createElement(React.Fragment, null, "\u628A\u300C", copyItem.title, "\u300D\u8907\u88FD\u5230\u4F60\u52FE\u9078\u7684\u9031\u3002"), /*#__PURE__*/React.createElement("b", null, "\u5404\u9031\u7368\u7ACB"), "\u2014\u2014\u54EA\u4E00\u9031\u60F3\u5FAE\u8ABF\u5C31\u6539\u54EA\u9031\uFF0C\u6210\u7E3E\u4E5F\u5206\u958B\u7B97\u3002"), copyItem.__group && /*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-mode"
-    }, /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: 'qm-copy-mode-b' + (!copyMove ? ' on' : ''),
-      onClick: () => setCopyMove(false)
-    }, "\uD83D\uDCC4 \u6CBF\u7528\u4E00\u4EFD\u904E\u53BB"), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: 'qm-copy-mode-b' + (copyMove ? ' on' : ''),
-      onClick: () => {
-        setCopyMove(true);
-        setCopySel(x => x.slice(-1));
-      }
-    }, "\uD83D\uDCE6 \u642C\u904E\u53BB\uFF08\u51FA\u932F\u9031\u4E86\uFF09")), copyItem.__group && !copyMove && /*#__PURE__*/React.createElement("label", {
-      className: "qm-copy-due"
-    }, /*#__PURE__*/React.createElement("span", null, "\u5230\u4E86\u90A3\u4E00\u9031\u4E5F\u76F4\u63A5\u8A2D\u6210\u4F5C\u696D\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
-      type: "date",
-      value: grpDue,
-      onChange: e => setGrpDue(e.target.value)
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-list"
-    }, (weekChoices || []).map(wc => {
-      var on = copySel.includes(wc.id);
-      return /*#__PURE__*/React.createElement("button", {
-        key: wc.id,
-        type: "button",
-        className: 'qm-copy-wk' + (on ? ' on' : ''),
-        onClick: () => setCopySel(s => on ? s.filter(x => x !== wc.id) : copyMove ? [wc.id] : [...s, wc.id])
-      }, /*#__PURE__*/React.createElement("span", {
-        className: "qm-copy-wk-check"
-      }, on ? '✓' : ''), /*#__PURE__*/React.createElement("span", {
-        className: "qm-copy-wk-info"
-      }, /*#__PURE__*/React.createElement("span", {
-        className: "qm-copy-wk-label"
-      }, wc.label), wc.sub ? /*#__PURE__*/React.createElement("span", {
-        className: "qm-copy-wk-sub"
-      }, wc.sub) : null));
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "qm-copy-actions"
-    }, /*#__PURE__*/React.createElement("button", {
-      className: "qm-copy-cancel",
-      onClick: () => {
-        setCopyItem(null);
-        setCopyMove(false);
-      }
-    }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
-      className: "qm-copy-go",
-      disabled: !copySel.length,
-      onClick: () => {
-        if (copyItem.__group) {
-          if (copyMove && !confirm(`把「${copyItem.name}」整組 ${copyItem.items.length} 個單元搬過去？\n\n這一週就不會再有這一組了。`)) return;
-          onCopyGroupToWeeks(copyItem.items, copySel, copyMove ? '' : grpDue || '', copyMove);
-        } else onCopyToWeeks(copyItem, copySel);
+    }, "\u5B8C\u6210")))), document.body), copyItem && /*#__PURE__*/React.createElement(CopyWeeksDialog, {
+      copyItem: copyItem,
+      due0: grpDue,
+      weekChoices: weekChoices,
+      onCopyToWeeks: onCopyToWeeks,
+      onCopyGroupToWeeks: onCopyGroupToWeeks,
+      onClose: () => {
         setCopyItem(null);
         setGrpDue('');
-        setCopyMove(false);
       }
-    }, copyMove ? '搬過去 →' : `沿用到 ${copySel.length || ''} 週`)))), document.body))
+    }))
   );
 }
 
@@ -16883,5 +16899,8 @@ Object.assign(window, {
   qmTypeRank,
   qmItemRank,
   QM_TYPE_ORDER,
-  qmGroupByArticle
+  qmGroupByArticle,
+  qmShortLabel,
+  CopyWeeksDialog,
+  qmTypeZh: t => QM_TYPE_ZH[t] || ''
 });

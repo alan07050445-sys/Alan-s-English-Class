@@ -3375,6 +3375,41 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
 @media (max-width: 760px) { .modal .edit-make { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .edit-make { grid-template-columns: 1fr; } }
 
+/* ══ v835 老師編輯：一條窄工具列＋整週一頁 ══════════════════════════ */
+.edit-banner.eb-slim { padding: 8px 0; text-transform: none; letter-spacing: 0; font-family: var(--sans); font-size: 14px; }
+.eb-slim .edit-banner-inner { display: block; }
+.eb-slim .edit-banner-top { margin: 0; gap: 8px; }
+.eb-slim .edit-banner-tag { letter-spacing: 0; font-size: 13.5px; }
+.eb-slim .banner-btn { font-family: var(--sans); font-size: 14px; letter-spacing: 0; text-transform: none; min-height: 40px; padding: 0 14px; border-radius: 8px; }
+.eb-slim .banner-btn.on { background: rgba(255,255,255,.16); }
+.eb-slim .banner-btn.eb-make { background: #FBF8F1; border-color: #FBF8F1; color: #15130E; font-weight: 800; }
+.eb-slim .banner-btn.eb-make.on { background: #E8C86A; border-color: #E8C86A; }
+.eb-slim .find-unit { margin: 0; flex: 0 1 220px; }
+.eb-slim .find-unit-in { min-height: 40px; }
+.eb-slim .find-unit-res { right: 0; width: min(440px, 88vw); }
+.eb-slim .edit-make, .eb-slim .edit-banner-tools { margin-top: 10px; }
+.eb-slim .sw-bar { margin: 10px 0 2px; }
+@media (max-width: 760px) {
+  .eb-slim .edit-banner-tag, .eb-slim .edit-banner-gap { display: none; }
+  .eb-slim .banner-btn { padding: 0 11px; }
+  .eb-slim .find-unit { flex: 1 1 100%; order: 9; }
+  .eb-slim .find-unit-in { max-width: none; }
+  .eb-slim .edit-make { max-height: 60vh; overflow: auto; }
+}
+.ew { max-width: 900px; margin: 0 auto; padding: 26px 0 12px; font-family: var(--sans); color: var(--ink); }
+.ew-title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+.ew-title h1 { font-family: var(--serif, Georgia, serif); font-size: 32px; margin: 0; }
+.ew-title > span { color: var(--ink-muted); font-size: 15px; }
+.ew-btn { min-height: 40px; padding: 0 15px; border-radius: 8px; border: 1px solid var(--border, #DDD6C4); background: #fff; color: #2B2620; font: 700 14px var(--sans); cursor: pointer; white-space: nowrap; flex: none; }
+.ew-btn:hover, .ew-btn.on { background: #F6EFE0; border-color: #C9B98F; }
+.ew-btn.main { background: #7A2B1E; border-color: #7A2B1E; color: #fff; }
+.ew-btn.ghost { border-color: transparent; background: transparent; color: #5C554A; }
+.ew-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 10px 6px; }
+.ew-back { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; min-height: 48px; padding: 0 24px; border-radius: 8px; border: 0; background: #15130E; color: #FBF8F1; font: 800 16px var(--sans); box-shadow: 0 8px 24px rgba(0,0,0,.28); cursor: pointer; }
+@media (max-width: 760px) {
+  .ew-head { flex-wrap: wrap; padding: 8px 10px; }
+}
+
 /* v444：找出來答錯時，除了正確答案也把解說寫出來 */
 .circle-explain { color: var(--ink-muted); font-weight: 600; }
 

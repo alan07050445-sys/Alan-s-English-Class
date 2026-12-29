@@ -93,7 +93,7 @@ ok('沿用視窗認得「整組」', /copyItem\.__group/.test(qm));
 ok('⭐ 整組沿用可以順便設成作業', /到了那一週也直接設成作業/.test(qm));
 /* ⚠ v474 起 onRegenGroup 多收第三個參數 gItems（本來收了沒用），
    所以不要比對完整簽名——要守的是「有沒有接上」。 */
-ok('app.jsx 有接上三個新 handler', /onSetHomeworkMany=\{handleSetHomeworkMany\}/.test(app) && /onCopyGroupToWeeks=\{\(items/.test(app) && /onRegenGroup=\{\(catId, name/.test(app));
+ok('app.jsx 有接上三個新 handler', /onSetHomeworkMany=\{handleSetHomeworkMany\}/.test(app) && /onCopyGroupToWeeks=\{\(items/.test(app) && (app.match(/onRegenGroup=\{regenGroup\}/g) || []).length === 2 && /const regenGroup = \(catId, name, gItems\)/.test(app));
 
 console.log('\n【5】在同一組底下再出一份題目');
 ok('有「在這一組再出一份題目」', /在這一組再出一份題目/.test(qm));

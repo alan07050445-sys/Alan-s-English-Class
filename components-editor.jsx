@@ -9957,6 +9957,238 @@ function ReviewPathEditor({ gradeKey, path, weeks, weekOrder, categories, onClos
   );
 }
 
+/* ══ v835 老師編輯：整週一頁 ═════════════════════════════════════════
+   Alan：「整體老師使用上編輯教材很難用以及排版也是…有沒有更直覺的」。
+   以前要一類一類點進左邊 272px 的窄欄，名字被切掉、每個練習擠七顆小圖示。
+   現在：整週的練習都在同一頁，每一組看得到截止日；每一列只有「編輯」和「⋯」，其他動作用文字寫在選單裡。
+   ⚠ 這裡只管畫面，真的改資料都走 app.jsx 原本那些 handler（垃圾桶、作業、id 對應都在那邊）。 */
+function ewDue(items, homework) {
+  const ds = (items || []).map(it => ((homework || {})[it.id] || {}).dueDate || '');
+  const has = ds.filter(Boolean), kinds = Array.from(new Set(has)).sort();
+  if (!has.length) return { kind: 'none', n: 0, date: '' };
+  return { kind: has.length === ds.length && kinds.length === 1 ? 'all' : 'mix', n: has.length, date: kinds[0] };
+}
+function ewDueText(d, total, today) {
+  const f = (x) => { const m = String(x).split('-'); return `${+m[1]}/${+m[2]}`; };
+  if (d.kind === 'none') return '設截止日';
+  if (d.kind === 'mix') return `${d.n}/${total} 個有截止日`;
+  return `${f(d.date)} ${d.date < today ? '已截止' : '到期'}`;
+}
+/* 排序一律送回「完整的 id 排列」——handleReorderItems 只收完整排列 */
+function ewSwap(ids, a, b) {
+  const out = (ids || []).slice(), i = out.indexOf(a), j = out.indexOf(b);
+  if (i < 0 || j < 0) return null;
+  out[i] = b; out[j] = a; return out;
+}
+function ewMoveBlock(ids, block, other, dir) {
+  const set = new Set(block), rest = (ids || []).filter(id => !set.has(id));
+  const at = rest.indexOf(dir < 0 ? other[0] : other[other.length - 1]);
+  if (at < 0) return null;
+  const k = dir < 0 ? at : at + 1;
+  return rest.slice(0, k).concat(block, rest.slice(k));
+}
+function ewToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+function EwMenu({ label, items }) {
+  const [open, setOpen] = useS(false);
+  const ref = React.useRef(null);
+  useE(() => {
+    if (!open) return;
+    const out = (e) => { if (!ref.current || !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  /* 靠近畫面下緣就往上開，不然最後幾列的選單會被切掉 */
+  const [up, setUp] = useS(false);
+  const list = items.filter(Boolean);
+  return (
+    <div className="ew-menu" ref={ref}>
+      <button type="button" className={'ew-btn ew-dots' + (open ? ' on' : '')} aria-label={label} title={label} aria-expanded={open}
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setUp(r.bottom + list.length * 42 + 90 > window.innerHeight && r.top > list.length * 42 + 120); setOpen(v => !v); }}>⋯</button>
+      {open && (
+        <div className={'ew-pop' + (up ? ' up' : '')}>
+          {list.map((x, i) => (
+            <button key={i} type="button" className={x.danger ? 'danger' : ''} disabled={!!x.off} onClick={() => { setOpen(false); x.on(); }}>{x.t}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EwDueBox({ n, date, onSet, onClear, onClose }) {
+  const [v, setV] = useS(date || qsNextSunday());
+  return (
+    <div className="ew-duebox">
+      <span>{n > 1 ? `這 ${n} 個練習都在這一天到期` : '這個練習的截止日'}</span>
+      <input type="date" value={v} aria-label="截止日" onChange={e => setV(e.target.value)}/>
+      <button type="button" className="ew-btn main" onClick={() => { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { onSet(v); onClose(); } }}>設成作業</button>
+      {date && <button type="button" className="ew-btn" onClick={() => { onClear(); onClose(); }}>不當作業</button>}
+      <button type="button" className="ew-btn ghost" onClick={onClose}>取消</button>
+    </div>
+  );
+}
+
+function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, weekChoices, onMake, onAddItem, onEditItem, onDeleteItem, onDeleteGroup,
+  onReorderItems, onSetHomeworkMany, onSetHomework, onRenameGroup, onMoveGroupCat, onCopyToWeeks, onCopyGroupToWeeks, onRegenGroup, onReviewGroup,
+  onMoveQuestions, onSaveGroupRes, onAutoLinkFlashcards, onTry, onUpdateWeek }) {
+  const [openG, setOpenG] = useS({});
+  const [dueFor, setDueFor] = useS('');        // 'g:<cat>:<key>' 或 'i:<id>'
+  const [copy, setCopy] = useS(null);          // { cat, item, move }
+  const [moveTo, setMoveTo] = useS(null);      // { cat, name, ids, label }
+  const [resFor, setResFor] = useS(null);      // { cat, name }
+  const today = ewToday();
+  const ET = window.EditableText;
+
+  /* v339 多位老師共用題庫：不是擁有者的老師預設只看自己的 */
+  const me = String((window._currentUser && window._currentUser.email) || '').toLowerCase();
+  const isOwner = !!(window.isOwnerUser && window.isOwnerUser(window._currentUser));
+  const all = Object.keys(week.items || {}).reduce((a, c) => a.concat(week.items[c] || []), []);
+  const hasOthers = !!me && all.some(it => String(it.owner || '').toLowerCase() !== me);
+  const [mine, setMine] = useS(!isOwner);
+  const seen = (list) => (mine && hasOthers ? list.filter(it => String(it.owner || '').toLowerCase() === me) : list);
+
+  /* 從「找單元」、聯絡簿、學生畫面過來 → 捲到那一類、打開那一組 */
+  useE(() => {
+    if (!focus || !focus.cat) return;
+    const list = (week.items || {})[focus.cat] || [];
+    const g = (window.qmGroupByArticle(list) || []).find(x => x.items && ((focus.itemId && x.items.some(it => it.id === focus.itemId)) || (focus.name && x.name === focus.name)));
+    if (g) setOpenG(o => ({ ...o, [focus.cat + ':' + g.key]: true }));
+    const t = setTimeout(() => {
+      const el = document.getElementById(g ? `ew-g-${g.items[0].id}` : `ew-cat-${focus.cat}`);
+      if (el) el.scrollIntoView({ block: 'center' });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [focus && focus.n, weekId]);
+
+  const catZh = (c) => c.titleZh || c.title;
+  const others = (c) => (categories || []).filter(x => x.id !== c.id);
+  const ids = (c) => ((week.items || {})[c.id] || []).map(it => it.id);
+  const put = (c, next) => { if (next) onReorderItems(c.id, next); };
+  const nOf = (it) => (window.getItemQuestions(it) || []).length || window.getQuizItemTotal(it) || 0;
+
+  const itemRow = (c, it, gname, arr, i, showDue) => {
+    const type = window.qmTypeZh(it.type) || it.type;
+    const name = (gname ? window.qmShortLabel(it, gname) : it.title) || type;
+    const n = nOf(it), hw = (homework || {})[it.id], key = 'i:' + it.id;
+    const empty = window.getQuizItems([it]).length === 0;
+    return (
+      <div className="ew-item" key={it.id} id={gname ? undefined : `ew-g-${it.id}`}>
+        <div className="ew-item-line">
+          <div className="ew-item-tx">
+            <b>{name}</b>
+            <span>{[name.indexOf(type) < 0 ? type : '', n > 0 ? `${n} 題` : ''].filter(Boolean).join(' · ')}</span>
+            {empty && <em className="ew-warn">還沒有題目，學生看不到</em>}
+          </div>
+          {showDue && <button type="button" className={'ew-due' + (hw ? ' on' : '')} onClick={() => setDueFor(dueFor === key ? '' : key)}>{ewDueText(ewDue([it], homework), 1, today)}</button>}
+          <button type="button" className="ew-btn" onClick={() => onEditItem(it)}>編輯</button>
+          <EwMenu label={`${name} 的其他動作`} items={[
+            !empty && { t: '試做看看', on: () => onTry(c, it) },
+            { t: hw ? '改截止日' : '單獨設截止日', on: () => setDueFor(key) },
+            i > 0 && { t: '往上移', on: () => put(c, ewSwap(ids(c), it.id, arr[i - 1].id)) },
+            i < arr.length - 1 && { t: '往下移', on: () => put(c, ewSwap(ids(c), it.id, arr[i + 1].id)) },
+            onMoveQuestions && window.qmoveInfo && window.qmoveInfo(it) && { t: '把幾題搬到別的練習…', on: () => onMoveQuestions(it) },
+            (weekChoices || []).length > 0 && { t: '複製到其他週…', on: () => setCopy({ cat: c.id, item: it }) },
+            others(c).length > 0 && { t: '搬到其他類別…', on: () => setMoveTo({ cat: c, name: String(it.group || '').trim(), ids: [it.id], label: it.title }) },
+            { t: '刪除', danger: true, on: () => { if (confirm(`刪除「${it.title}」？\n\n刪掉後可以從「更多 → 垃圾桶」救回來。`)) onDeleteItem(it.id); } },
+          ]}/>
+        </div>
+        {dueFor === key && <EwDueBox n={1} date={hw && hw.dueDate} onSet={(d) => onSetHomework(it.id, { dueDate: d })} onClear={() => onSetHomework(it.id, null)} onClose={() => setDueFor('')}/>}
+      </div>
+    );
+  };
+
+  const groupCard = (c, g, gi, gs) => {
+    const k = c.id + ':' + g.key, on = !!openG[k], dkey = 'g:' + k, d = ewDue(g.items, homework), gids = g.items.map(it => it.id);
+    const entry = (x) => (x.items ? x.items.map(it => it.id) : [x.single.id]);
+    const canReview = (window.reviewWordsOf && window.reviewWordsOf(g.items).length >= 2) || (window.reviewGrammarOf && window.reviewGrammarOf(g.items));
+    return (
+      <div className={'ew-card' + (on ? ' open' : '')} key={g.key} id={`ew-g-${g.items[0].id}`}>
+        <div className="ew-head">
+          <button type="button" className="ew-name" aria-expanded={on} onClick={() => setOpenG(o => ({ ...o, [k]: !on }))}>
+            <i aria-hidden="true">{on ? '▾' : '▸'}</i>
+            <span><b>{g.name}</b><em>{g.items.length} 個練習{(groupRes || {})[`${c.id}::${g.name}`] ? ' · 有參考資料' : ''}</em></span>
+          </button>
+          <button type="button" className={'ew-due' + (d.kind !== 'none' ? ' on' : '')} onClick={() => setDueFor(dueFor === dkey ? '' : dkey)}>{ewDueText(d, g.items.length, today)}</button>
+          <button type="button" className="ew-btn" onClick={() => onRegenGroup(c.id, g.name, g.items)}>再出一份</button>
+          <EwMenu label={`${g.name} 的其他動作`} items={[
+            { t: '改名字…', on: () => { const b = prompt(`這一組（${g.items.length} 個練習）要改叫什麼？`, g.name); if (b == null) return; if (!b.trim()) { alert('名字不能是空的。'); return; } onRenameGroup(c.id, g.name, b.trim()); } },
+            gi > 0 && { t: '整組往上移', on: () => put(c, ewMoveBlock(ids(c), gids, entry(gs[gi - 1]), -1)) },
+            gi < gs.length - 1 && { t: '整組往下移', on: () => put(c, ewMoveBlock(ids(c), gids, entry(gs[gi + 1]), 1)) },
+            (weekChoices || []).length > 0 && { t: '複製到其他週…', on: () => setCopy({ cat: c.id, item: { __group: true, name: g.name, items: g.items } }) },
+            (weekChoices || []).length > 0 && { t: '搬到其他週…', on: () => setCopy({ cat: c.id, move: true, item: { __group: true, name: g.name, items: g.items } }) },
+            canReview && { t: '排一份複習到別週…', on: () => onReviewGroup(c.id, g.name, g.items) },
+            others(c).length > 0 && { t: '搬到其他類別…', on: () => setMoveTo({ cat: c, name: g.name, ids: gids, label: g.name }) },
+            { t: '參考資料（影片／課文）…', on: () => setResFor({ cat: c.id, name: g.name }) },
+            { t: '整組刪掉', danger: true, on: () => { if (confirm(`刪掉「${g.name}」整組 ${g.items.length} 個練習？\n\n學生做過的紀錄會留著。刪掉後可以從「更多 → 垃圾桶」救回來。`)) onDeleteGroup(g.items); } },
+          ]}/>
+        </div>
+        {dueFor === dkey && <EwDueBox n={g.items.length} date={d.date} onSet={(x) => onSetHomeworkMany(gids, { dueDate: x })} onClear={() => onSetHomeworkMany(gids, null)} onClose={() => setDueFor('')}/>}
+        {on && <div className="ew-items">{g.items.map((it, i) => itemRow(c, it, g.name, g.items, i, d.kind === 'mix'))}</div>}
+      </div>
+    );
+  };
+
+  return (
+    <div className="ew">
+      <div className="ew-title">
+        <h1>{week.label || weekId}</h1>
+        <span>{week.dateRange || ''}</span>
+        {hasOthers && (
+          <div className="ew-who">
+            <button type="button" className={mine ? 'on' : ''} aria-pressed={mine} onClick={() => setMine(true)}>我出的</button>
+            <button type="button" className={!mine ? 'on' : ''} aria-pressed={!mine} onClick={() => setMine(false)}>全部老師</button>
+          </div>
+        )}
+      </div>
+      {(categories || []).map(c => {
+        const list = seen((week.items || {})[c.id] || []), gs = window.qmGroupByArticle(list) || [];
+        return (
+          <section className={'ew-cat' + (gs.length ? '' : ' none')} key={c.id} id={`ew-cat-${c.id}`}>
+            <div className="ew-cat-head">
+              <h2>{catZh(c)}</h2>
+              {!gs.length && <span className="ew-none">這週還沒有練習</span>}
+              <button type="button" className="ew-btn" onClick={() => onMake(c.id)}>＋ 出題</button>
+              <EwMenu label={`${catZh(c)} 的其他動作`} items={[
+                { t: '自己手動新增一個練習', on: () => onAddItem(c.id, null, Array.from(new Set(list.map(it => String(it.group || '').trim()).filter(Boolean)))) },
+                list.some(it => it.type === 'guided-reading') && { t: '自動配對文章和單字卡', on: () => onAutoLinkFlashcards(c.id) },
+              ]}/>
+            </div>
+            {gs.map((g, gi) => g.items ? groupCard(c, g, gi, gs)
+              : <div className="ew-card solo" key={g.single.id}>{itemRow(c, g.single, '', gs.filter(x => x.single).map(x => x.single), gs.filter(x => x.single).indexOf(g), true)}</div>)}
+          </section>
+        );
+      })}
+
+      <details className="ew-week">
+        <summary>這一週的主題和日期</summary>
+        <div className="ew-week-in">
+          <label>主題<ET value={week.theme || ''} placeholder="這一週的主題" editMode={true} onChange={v => onUpdateWeek({ theme: v })}/></label>
+          <label>英文說明<ET value={week.subtitle || ''} placeholder="English subtitle" editMode={true} onChange={v => onUpdateWeek({ subtitle: v })}/></label>
+          <label>日期<ET value={week.dateRange || ''} placeholder="May 17 – May 23" editMode={true} onChange={v => onUpdateWeek({ dateRange: v })}/></label>
+        </div>
+      </details>
+
+      {copy && <window.CopyWeeksDialog copyItem={copy.item} move0={!!copy.move} weekChoices={weekChoices} onClose={() => setCopy(null)}
+        onCopyToWeeks={(it, t) => onCopyToWeeks(copy.cat, it, t)} onCopyGroupToWeeks={(its, t, due, mv) => onCopyGroupToWeeks(copy.cat, its, t, due, mv)}/>}
+      {resFor && <window.GroupResEditor name={resFor.name} res={(groupRes || {})[`${resFor.cat}::${resFor.name}`] || {}} weekId={weekId}
+        onSave={(patch) => onSaveGroupRes(resFor.cat, resFor.name, patch)} onClose={() => setResFor(null)}/>}
+      {moveTo && ReactDOM.createPortal(
+        <div className="modal-backdrop" onClick={() => setMoveTo(null)}>
+          <div className="modal ew-moveto" onClick={e => e.stopPropagation()}>
+            <div className="modal-head"><h3>搬到哪一類？</h3><button className="modal-close" aria-label="關閉" onClick={() => setMoveTo(null)}>✕</button></div>
+            <div className="modal-body">
+              <p>「{moveTo.label}」現在在{catZh(moveTo.cat)}。內容、學生的紀錄和截止日都會跟著過去。</p>
+              {others(moveTo.cat).map(x => <button key={x.id} type="button" className="ew-btn" onClick={() => { const m = moveTo; setMoveTo(null); onMoveGroupCat(m.cat.id, m.name, m.ids, x.id); }}>{catZh(x)}</button>)}
+            </div>
+          </div>
+        </div>, document.body)}
+    </div>
+  );
+}
+Object.assign(window, { EditWeekPage, ewDue, ewDueText, ewSwap, ewMoveBlock });
+
 Object.assign(window, { ReviewPathEditor, edDraftClear, edDraftAll });   // v618／v637
 Object.assign(window, { TrashModal, QuestionMoveModal, ComposeModal, AskPanel, ExamPrepModal, ExamScanModal, ExamDraftModal, PacingImportModal, GrammarNotesModal, gnBuildItems, ReadingGenModal, rcBuildItems, RsBlockEditor, ReadingSkillEditor, rsBlankBlock, EditorModal, WeekModal, ExportModal, TermSetupModal, termWeekPlan, QuickSetModal, qsBuildItems, qsParseWords, qsBlank, GrammarGenModal, grBuildItems, ReviewGroupModal,
   WordStudyModal, wsBuildItems, WS_KINDS });   // v482：📘 一鍵出 Word Study

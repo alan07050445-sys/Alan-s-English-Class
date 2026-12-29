@@ -379,6 +379,33 @@ function Header({
 }) {
   // v442：編輯列的「⋯ 更多」預設收起來（其他老師最常用的是三顆一鍵生成）
   var [moreOpen, setMoreOpen] = React.useState(false);
+  /* v835（Alan：「編輯教材很難用以及排版也是」）：工具列本來佔掉半個畫面又黏著不走。
+     → 平常只剩一條；「出題」「學校進度」「更多」按了才展開，而且一次只開一個。 */
+  var [makeOpen, setMakeOpen] = React.useState(false);
+  var [swOpen, setSwOpen] = React.useState(false);
+  var ebOnly = k => {
+    if (k !== 'more') setMoreOpen(false);
+    if (k !== 'make') setMakeOpen(false);
+    if (k !== 'sw') setSwOpen(false);
+  };
+  React.useEffect(() => {
+    ebOnly('');
+  }, [editMode, week && week.id]);
+  React.useEffect(() => {
+    if (!moreOpen && !makeOpen && !swOpen) return;
+    var out = e => {
+      if (!(e.target.closest && e.target.closest('.edit-banner'))) ebOnly('');
+    };
+    var esc = e => {
+      if (e.key === 'Escape') ebOnly('');
+    };
+    document.addEventListener('pointerdown', out);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', out);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [moreOpen, makeOpen, swOpen]);
   /* v489：國慶外觀的開關是寫在 <html> 的 class 上（不是 React state），
      按完 React 不知道要重畫 → 用這個計數器逼它重畫一次按鈕文字。 */
   var [festTick, setFestTick] = React.useState(0);
@@ -575,24 +602,30 @@ function Header({
      ⚠ 這個檔案裡有兩個 `{editMode && canEdit &&`（另一個在週次標題旁邊）——
        改這一段一定要從檔案後面找，不要用「第一個符合的」。 */
   React.createElement("div", {
-    className: "edit-banner"
+    className: "edit-banner eb-slim"
   }, /*#__PURE__*/React.createElement("div", {
     className: "shell edit-banner-inner"
   }, /*#__PURE__*/React.createElement("div", {
     className: "edit-banner-top"
   }, /*#__PURE__*/React.createElement("span", {
     className: "edit-banner-tag"
-  }, "\u25CF \u8001\u5E2B\u7DE8\u8F2F\u6A21\u5F0F"), weekArchived && /*#__PURE__*/React.createElement("span", {
+  }, "\u25CF \u7DE8\u8F2F\u6A21\u5F0F"), weekArchived && /*#__PURE__*/React.createElement("span", {
     className: "edit-banner-archived"
-  }, "\uD83D\uDCE6 \u9019\u4E00\u9031\u5DF2\u5C01\u5B58 \xB7 \u5B78\u751F\u770B\u4E0D\u5230"), /*#__PURE__*/React.createElement("span", {
+  }, "\uD83D\uDCE6 \u9019\u4E00\u9031\u5DF2\u5C01\u5B58 \xB7 \u5B78\u751F\u770B\u4E0D\u5230"), pace && (() => {
+    var near = nextF && [['外師', nextF.it], ['中師', nextF.lt]].filter(x => x[1] && x[1].in <= 1);
+    var say = near && near.length ? near.map(x => `${x[0]}${x[1].in === 0 ? '這週' : '下週'}考 ${x[1].name}`).join('、') : '';
+    return /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: 'banner-btn eb-sw' + (swOpen ? ' on' : ''),
+      "aria-expanded": swOpen,
+      onClick: () => {
+        ebOnly('sw');
+        setSwOpen(v => !v);
+      }
+    }, "\u5B78\u6821\u9032\u5EA6", say ? `：${say}` : '', " ", swOpen ? '▴' : '▾');
+  })(), /*#__PURE__*/React.createElement("span", {
     className: "edit-banner-gap"
-  }), /*#__PURE__*/React.createElement("button", {
-    className: "banner-btn",
-    onClick: () => setMoreOpen(v => !v)
-  }, moreOpen ? '收起其他功能' : '⋯ 更多（學期／備份／封存）'), /*#__PURE__*/React.createElement("button", {
-    className: "banner-btn done",
-    onClick: onToggleEdit
-  }, "\u5B8C\u6210\u7DE8\u8F2F \u2192")), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("div", {
     className: "find-unit"
   }, /*#__PURE__*/React.createElement("input", {
     className: "find-unit-in",
@@ -608,9 +641,29 @@ function Header({
     className: "find-unit-row",
     onClick: () => {
       setFindQ('');
-      if (onGoWeek) onGoWeek(h.id, h.cat);
+      if (onGoWeek) onGoWeek(h.id, h.cat, h.name);
     }
-  }, /*#__PURE__*/React.createElement("b", null, h.name), /*#__PURE__*/React.createElement("span", null, h.label, h.range ? '（' + h.range + '）' : '', " \xB7 ", h.n, " \u500B\u55AE\u5143"))))), pace && (() => {
+  }, /*#__PURE__*/React.createElement("b", null, h.name), /*#__PURE__*/React.createElement("span", null, h.label, h.range ? '（' + h.range + '）' : '', " \xB7 ", h.n, " \u500B\u55AE\u5143"))))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: 'banner-btn' + (moreOpen ? ' on' : ''),
+    "aria-expanded": moreOpen,
+    onClick: () => {
+      ebOnly('more');
+      setMoreOpen(v => !v);
+    }
+  }, "\u66F4\u591A ", moreOpen ? '▴' : '▾'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "banner-btn done",
+    onClick: onToggleEdit
+  }, "\u5B8C\u6210\u7DE8\u8F2F \u2192"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: 'banner-btn eb-make' + (makeOpen ? ' on' : ''),
+    "aria-expanded": makeOpen,
+    onClick: () => {
+      ebOnly('make');
+      setMakeOpen(v => !v);
+    }
+  }, "\uFF0B \u51FA\u984C")), swOpen && pace && (() => {
     /* v503：跟後台的上課紀錄用同一套顯示規則——
        拿掉 U1W5／Skill 1 這種編號前綴，頁數一律帶書名（書名來自 Excel 欄位標題）。
        ⚠ 兩邊顯示規則要一致，不然同一件事在兩個畫面長不一樣。 */
@@ -663,8 +716,9 @@ function Header({
     }, "\uD83E\uDDEA \u4E2D\u5E2B ", nextF.lt.name, "\uFF1A", nextF.lt.in === 0 ? '就是這週' : `還有 ${nextF.lt.in} 週`, onExamPrep && /*#__PURE__*/React.createElement("i", null, "\u3000\uD83D\uDCDD \u51FA\u8907\u7FD2")), pace.note && /*#__PURE__*/React.createElement("span", {
       className: "sw-note"
     }, "\uD83D\uDCC5 ", pace.note)));
-  })(), /*#__PURE__*/React.createElement("div", {
-    className: "edit-make"
+  })(), makeOpen && /*#__PURE__*/React.createElement("div", {
+    className: "edit-make",
+    onClick: () => setMakeOpen(false)
   }, onQuickSet && /*#__PURE__*/React.createElement("button", {
     className: "edit-make-btn quick",
     onClick: onQuickSet

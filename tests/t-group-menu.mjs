@@ -53,12 +53,12 @@ ok('有寫下為什麼（同一組 class 用在兩種底色上）', /同一組 c
 ok('彈窗比編輯列窄，三欄要會折行', /@media \(max-width: 760px\) \{ \.modal \.edit-make/.test(css));
 
 console.log('\n【3】認得出是什麼組就不要再問');
-const regen = noComments(app.slice(app.indexOf('onRegenGroup={'), app.indexOf('onReviewGroup={')));
+const regen = noComments(app.slice(app.indexOf('const regenGroup = '), app.indexOf('const ewOn = ')));
 ok('⭐ 單字組直接開「一鍵出單字」，不出選單',
    /ws\.length >= 2/.test(regen) && /pick: false/.test(regen) && /setQuickSetOpen\(true\)/.test(regen));
 ok('⭐ 文法組直接開「一鍵出文法」', /reviewGrammarOf/.test(regen) && /setGnGenOpen\(true\)/.test(regen));
 ok('⭐ 真的認不出來才退回選單（不是整個拿掉）', /setRegenFor\(\{ catId, name, pick: true \}\)/.test(regen));
-ok('⭐ 本來把 items 丟掉了（第三個參數收了沒用）', /onRegenGroup=\{\(catId, name, gItems\) =>/.test(app));
+ok('⭐ 本來把 items 丟掉了（第三個參數收了沒用）', /const regenGroup = \(catId, name, gItems\) =>/.test(app));
 
 console.log('\n【4】不要再貼一次單字');
 ok('⭐ 單字照 QuickSetModal 吃的格式組回去（英文 - 中文 - 例句 - 英文定義）',

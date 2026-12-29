@@ -188,6 +188,19 @@ function Header({
 }) {
   // v442：編輯列的「⋯ 更多」預設收起來（其他老師最常用的是三顆一鍵生成）
   const [moreOpen, setMoreOpen] = React.useState(false);
+  /* v835（Alan：「編輯教材很難用以及排版也是」）：工具列本來佔掉半個畫面又黏著不走。
+     → 平常只剩一條；「出題」「學校進度」「更多」按了才展開，而且一次只開一個。 */
+  const [makeOpen, setMakeOpen] = React.useState(false);
+  const [swOpen, setSwOpen] = React.useState(false);
+  const ebOnly = (k) => { if (k !== 'more') setMoreOpen(false); if (k !== 'make') setMakeOpen(false); if (k !== 'sw') setSwOpen(false); };
+  React.useEffect(() => { ebOnly(''); }, [editMode, week && week.id]);
+  React.useEffect(() => {
+    if (!moreOpen && !makeOpen && !swOpen) return;
+    const out = (e) => { if (!(e.target.closest && e.target.closest('.edit-banner'))) ebOnly(''); };
+    const esc = (e) => { if (e.key === 'Escape') ebOnly(''); };
+    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
+  }, [moreOpen, makeOpen, swOpen]);
   /* v489：國慶外觀的開關是寫在 <html> 的 class 上（不是 React state），
      按完 React 不知道要重畫 → 用這個計數器逼它重畫一次按鈕文字。 */
   const [festTick, setFestTick] = React.useState(0);
@@ -340,19 +353,21 @@ function Header({
            其餘（學期、新增一週、備份、封存、刪除）收在「⋯ 更多」裡，需要才打開。
            ⚠ 這個檔案裡有兩個 `{editMode && canEdit &&`（另一個在週次標題旁邊）——
              改這一段一定要從檔案後面找，不要用「第一個符合的」。 */
-        <div className="edit-banner">
+        <div className="edit-banner eb-slim">
           <div className="shell edit-banner-inner">
             <div className="edit-banner-top">
-              <span className="edit-banner-tag">● 老師編輯模式</span>
+              <span className="edit-banner-tag">● 編輯模式</span>
               {weekArchived && <span className="edit-banner-archived">📦 這一週已封存 · 學生看不到</span>}
+              {pace && (() => {
+                const near = nextF && [['外師', nextF.it], ['中師', nextF.lt]].filter(x => x[1] && x[1].in <= 1);
+                const say = near && near.length ? near.map(x => `${x[0]}${x[1].in === 0 ? '這週' : '下週'}考 ${x[1].name}`).join('、') : '';
+                return (
+                  <button type="button" className={'banner-btn eb-sw' + (swOpen ? ' on' : '')} aria-expanded={swOpen}
+                    onClick={() => { ebOnly('sw'); setSwOpen(v => !v); }}>學校進度{say ? `：${say}` : ''} {swOpen ? '▴' : '▾'}</button>
+                );
+              })()}
               <span className="edit-banner-gap"/>
-              <button className="banner-btn" onClick={() => setMoreOpen(v => !v)}>
-                {moreOpen ? '收起其他功能' : '⋯ 更多（學期／備份／封存）'}
-              </button>
-              <button className="banner-btn done" onClick={onToggleEdit}>完成編輯 →</button>
-            </div>
-
-            {/* v446：用名字找回自己做過的單元（做完那一週之後就很難翻） */}
+              {/* v446：用名字找回自己做過的單元（做完那一週之後就很難翻） */}
             <div className="find-unit">
               <input className="find-unit-in" value={findQ} onChange={e => setFindQ(e.target.value)}
                 placeholder="🔍 找單元（打名字就好，例：desert）"/>
@@ -361,7 +376,7 @@ function Header({
                   {findHits.length === 0
                     ? <div className="find-unit-none">這個年級找不到「{findQ.trim()}」——可能在別的年級（右上角切換）</div>
                     : findHits.map((h, i) => (
-                      <button key={i} className="find-unit-row" onClick={() => { setFindQ(''); if (onGoWeek) onGoWeek(h.id, h.cat); }}>
+                      <button key={i} className="find-unit-row" onClick={() => { setFindQ(''); if (onGoWeek) onGoWeek(h.id, h.cat, h.name); }}>
                         <b>{h.name}</b>
                         <span>{h.label}{h.range ? '（' + h.range + '）' : ''} · {h.n} 個單元</span>
                       </button>
@@ -369,12 +384,18 @@ function Header({
                 </div>
               )}
             </div>
+              <button type="button" className={'banner-btn' + (moreOpen ? ' on' : '')} aria-expanded={moreOpen}
+                onClick={() => { ebOnly('more'); setMoreOpen(v => !v); }}>更多 {moreOpen ? '▴' : '▾'}</button>
+              <button type="button" className="banner-btn done" onClick={onToggleEdit}>完成編輯 →</button>
+              <button type="button" className={'banner-btn eb-make' + (makeOpen ? ' on' : '')} aria-expanded={makeOpen}
+                onClick={() => { ebOnly('make'); setMakeOpen(v => !v); }}>＋ 出題</button>
+            </div>
 
             {/* ══ 🏫 v493：學校這週在教什麼 ══════════════════════════════
                 Alan 本來要自己開 Excel 查「這週外師教哪一課、中師的文法作業是哪個主題」。
                 週次已經跟學校 1:1 對上，所以直接長在這裡。
                 ⚠ 沒有匯入進度表的年級就完全不顯示（不要留一條空的）。 */}
-            {pace && (() => {
+            {swOpen && pace && (() => {
               /* v503：跟後台的上課紀錄用同一套顯示規則——
                  拿掉 U1W5／Skill 1 這種編號前綴，頁數一律帶書名（書名來自 Excel 欄位標題）。
                  ⚠ 兩邊顯示規則要一致，不然同一件事在兩個畫面長不一樣。 */
@@ -433,7 +454,7 @@ function Header({
               );
             })()}
 
-            <div className="edit-make">
+            {makeOpen && <div className="edit-make" onClick={() => setMakeOpen(false)}>
               {onQuickSet && (
                 <button className="edit-make-btn quick" onClick={onQuickSet}>
                   <span className="emk-ico">🔤</span>
@@ -480,7 +501,7 @@ function Header({
                   <span className="emk-txt"><b>一鍵出閱讀理解</b><em>貼文章 → 背景知識・選擇・簡答・閱讀技巧</em></span>
                 </button>
               )}
-            </div>
+            </div>}
 
             {moreOpen && (
               <div className="edit-banner-tools">
