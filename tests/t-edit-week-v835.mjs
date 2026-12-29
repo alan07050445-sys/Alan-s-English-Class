@@ -17,7 +17,7 @@ ok('⭐ 整組往下：中間夾著別組的單元也不會掉', F.ewMoveBlock([
 ok('整組往上', F.ewMoveBlock(['x', 'y', 'a', 'b'], ['a', 'b'], ['x', 'y'], -1).join('') === 'abxy');
 ok('⭐ 移動後一定是完整排列', (() => { const ids = ['a', 'b', 'c', 'd', 'e'], r = F.ewMoveBlock(ids, ['b', 'd'], ['e'], 1); return r.slice().sort().join() === ids.join(); })());
 const pg = ed.slice(ed.indexOf('function EditWeekPage('), ed.indexOf('Object.assign(window, { EditWeekPage'));
-ok('⭐ 舊的動作一個都沒少', ['試做看看', '往上移', '往下移', '把幾題搬到別的練習', '複製到其他週', '搬到其他週', '搬到其他類別', '刪除', '改名字', '再出一份', '排一份複習', '參考資料', '整組刪掉', '自己手動新增', '自動配對文章'].every(t => pg.includes(t)));
+ok('⭐ 舊的動作一個都沒少', ['試做看看', '往上移', '往下移', '把幾題搬到別的練習', '複製到其他週', '搬到其他週', '搬到其他類別', '刪除', '改名字', '這組再出題', '排一份複習', '參考資料', '整組刪掉', '自己手動新增', '自動配對文章'].every(t => pg.includes(t)));
 ok('⭐ 刪除前都會先問', (pg.match(/danger: true, on: \(\) => \{ if \(confirm\(/g) || []).length === 2);
 const use = app.slice(app.indexOf('<window.EditWeekPage'), app.indexOf('<window.WeeklyContactBook'));
 const props = pg.slice(pg.indexOf('{') + 1, pg.indexOf('})')).split(',').map(x => x.trim()).filter(Boolean);

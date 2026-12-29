@@ -3296,6 +3296,7 @@ function FillBlankEditor({
   questions,
   onChange
 }) {
+  var [openQ, setOpenQ] = useFC(null); // v836：一題一列，點了才展開
   var [importing, setImporting] = useFC(false);
   var [importText, setImportText] = useFC("");
   var addQ = () => {
@@ -3306,6 +3307,7 @@ function FillBlankEditor({
       answer: "",
       explain: ""
     }]);
+    setOpenQ(id);
   };
   var updateQ = (id, patch) => onChange(questions.map(q => q.id === id ? {
     ...q,
@@ -3441,12 +3443,10 @@ function FillBlankEditor({
     className: "fc-card-empty mono"
   }, "\u5C1A\u672A\u65B0\u589E\u984C\u76EE \u2014 \u9EDE\u9078\u4E0A\u65B9 Add"), questions.map((q, i) => /*#__PURE__*/React.createElement("div", {
     key: q.id,
-    className: "fc-card-row open"
+    className: "fc-card-row" + (openQ === q.id ? " open" : "")
   }, /*#__PURE__*/React.createElement("div", {
     className: "fc-card-row-head",
-    style: {
-      cursor: "default"
-    }
+    onClick: () => setOpenQ(o => o === q.id ? null : q.id)
   }, /*#__PURE__*/React.createElement("span", {
     className: "mono",
     style: {
@@ -3494,7 +3494,7 @@ function FillBlankEditor({
     style: {
       color: "var(--accent)"
     }
-  }, "\u2715"))), /*#__PURE__*/React.createElement("div", {
+  }, "\u2715"))), openQ === q.id && /*#__PURE__*/React.createElement("div", {
     className: "fc-card-row-body",
     style: {
       gridTemplateColumns: "1fr"

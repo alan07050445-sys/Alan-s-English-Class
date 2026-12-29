@@ -96,10 +96,10 @@ ok('⭐ 整組沿用可以順便設成作業', /到了那一週也直接設成�
 ok('app.jsx 有接上三個新 handler', /onSetHomeworkMany=\{handleSetHomeworkMany\}/.test(app) && /onCopyGroupToWeeks=\{\(items/.test(app) && (app.match(/onRegenGroup=\{regenGroup\}/g) || []).length === 2 && /const regenGroup = \(catId, name, gItems\)/.test(app));
 
 console.log('\n【5】在同一組底下再出一份題目');
-ok('有「在這一組再出一份題目」', /在這一組再出一份題目/.test(qm));
+ok('有「這組再出題」', /✨ 這組再出題/.test(qm));
 /* v474（Alan：「這份很明顯就是單字，幹嘛還要選？」）：認得出是單字組／文法組
    就直接開那一個生成視窗；這個選單只留給真的認不出來的組。 */
-ok('⭐ 認不出來時才問要出哪一種', /再出一份題目 <em>加進/.test(app) && /pick: true/.test(app));
+ok('⭐ 認不出來時才問要出哪一種', /這組再出題 <em>加進/.test(app) && /pick: true/.test(app));
 ok('⭐ 認得出來就不要問（而且內容先填好）', /setQuickSetOpen\(true\);\s*\n\s*return;/.test(app));
 ok('⭐ 三個一鍵生成都收得到「標題先填好」', (editor.match(/defaultTitle/g) || []).length >= 6);
 ok('標題就是那一組的名字（出來才會落在同一組）', /defaultTitle=\{regenFor \? regenFor\.name : ''\}/.test(app));

@@ -4522,7 +4522,7 @@ function App() {
             <div className="modal-backdrop" onClick={() => setRegenFor(null)}>
               <div className="modal" onClick={e => e.stopPropagation()}>
                 <div className="modal-head">
-                  <h3>再出一份題目 <em>加進「{regenFor.name}」這一組</em></h3>
+                  <h3>這組再出題 <em>加進「{regenFor.name}」這一組</em></h3>
                   <button className="modal-close" aria-label="關閉" onClick={() => setRegenFor(null)}>✕</button>
                 </div>
                 <div className="modal-body">

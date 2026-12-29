@@ -2469,7 +2469,7 @@ function QuizModeCategoryView({
         }
       }, "\uD83D\uDCCE", (groupRes || {})[`${cat.id}::${g.name}`] ? /*#__PURE__*/React.createElement("i", null) : null), editMode && /*#__PURE__*/React.createElement("button", {
         className: 'qm-ugroup-more' + (grpMenu === g.key ? ' on' : ''),
-        title: "\u6574\u7D44\u4E00\u8D77\u6539\uFF1A\u622A\u6B62\u65E5\u3001\u6CBF\u7528\u5230\u5176\u4ED6\u9031\u3001\u518D\u51FA\u4E00\u4EFD\u984C\u76EE",
+        title: "\u6574\u7D44\u4E00\u8D77\u6539\uFF1A\u622A\u6B62\u65E5\u3001\u6CBF\u7528\u5230\u5176\u4ED6\u9031\u3001\u9019\u7D44\u518D\u51FA\u984C",
         onClick: e => {
           e.stopPropagation();
           setGrpMenu(k => k === g.key ? null : g.key);
@@ -2567,7 +2567,7 @@ function QuizModeCategoryView({
           onRegenGroup(cat.id, g.name, g.items);
         },
         title: "\u7528\u540C\u4E00\u4EFD\u8A2D\u5B9A\u518D\u51FA\u4E00\u4EFD\u65B0\u984C\u76EE\uFF0C\u76F4\u63A5\u52A0\u9032\u9019\u4E00\u7D44\uFF08\u4E0D\u6703\u8B8A\u6210\u53E6\u4E00\u7D44\uFF09"
-      }, "\u2728 \u5728\u9019\u4E00\u7D44\u518D\u51FA\u4E00\u4EFD\u984C\u76EE"), onReviewGroup && (window.reviewWordsOf && window.reviewWordsOf(g.items).length >= 2 || window.reviewGrammarOf && window.reviewGrammarOf(g.items)) && /*#__PURE__*/React.createElement("button", {
+      }, "\u2728 \u9019\u7D44\u518D\u51FA\u984C"), onReviewGroup && (window.reviewWordsOf && window.reviewWordsOf(g.items).length >= 2 || window.reviewGrammarOf && window.reviewGrammarOf(g.items)) && /*#__PURE__*/React.createElement("button", {
         className: "qm-grp-ghost",
         onClick: () => {
           setGrpMenu(null);

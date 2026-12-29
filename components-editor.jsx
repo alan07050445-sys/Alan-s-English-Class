@@ -241,6 +241,8 @@ function edDraftSummary(form) {
 function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOptions, onClose, onSave, onDelete }) {
   const [form, setForm] = useS(draft);
   const [moreTypes, setMoreTypes] = useS(false);
+  const [setOpen, setSetOpen] = useS(false);   // v836：「其他設定」預設收起來
+  useE(() => { setSetOpen(false); }, [open, draft && draft.id]);
   /* v540 📋 貼上整份考卷：null＝沒打開，否則 { text, res } */
   const [pastePaper, setPastePaper] = useS(null);
   /* v607 📚 AI 補上解析：null＝沒在跑，否則 { msg } */
@@ -280,7 +282,7 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
   const updateEmbed = (v) => update("embed", extractSrc(v.trim()));
 
   const handleSave = () => {
-    if (!form.title?.trim()) { alert("Please enter a title"); return; }
+    if (!form.title?.trim()) { if (!form._isNew) setSetOpen(true); alert('還沒有標題，先幫這份練習取個名字。'); return; }
     // v260: 空單元防呆——存檔時 0 題（學生頁不會顯示），先問一聲；upload 例外（本身就是任務）
     if (form.type !== 'upload' && window.getQuizItems && window.getQuizItems([form]).length === 0) {
       if (!window.confirm('⚠ 這個單元目前是 0 題，儲存後學生頁「不會顯示」它。\n\n（題目清單會標「⚠ 沒有題目」提醒你補題）\n\n仍要儲存嗎？')) return;
@@ -290,28 +292,11 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
     onSave(form);
   };
 
-  return (
-    // v261: 點到編輯器外面「不再」直接關閉——出到一半的題目會全部不見（Alan 踩過）。
-    // 要離開請按右上 ✕ 或 Cancel。
-    <div className="modal-backdrop">
-      <div className={"modal " + ((form.type === "quiz" || form.type === "flashcard" || form.type === "fillblank" || form.type === "type-answer" || form.type === "spelling" || form.type === "cloze" || form.type === "circle-answer" || form.type === "guided-reading" || form.type === "def-match" || form.type === "reading-skill" || form.type === "scale-line" || form.type === "exam") ? "wide" : "")} onClick={e => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{isNew ? "Add" : "Edit"} <em>item</em></h3>
-          <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
-        </div>
-
-        <div className="modal-body">
-          {/* v447：上次沒存到的編輯（照片都上傳好了卻沒存成功） */}
-          {recover && (
-            <div className="ed-recover">
-              <div className="ed-recover-tx">
-                <b>⚠ 上次有一份「{TYPE_ZH[recover.form.type] || recover.form.type}」沒有存到</b>
-                <span>{recover.form.title || '（沒有標題）'} · {edDraftSummary(recover.form)} · {new Date(recover.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-              <button type="button" className="btn primary" onClick={() => { setForm({ ...recover.form, _isNew: true }); setRecover(null); }}>接回來繼續改</button>
-              <button type="button" className="btn ghost" onClick={() => { edDraftClear(recover.weekId, recover.form.id); setRecover(null); }}>不要了</button>
-            </div>
-          )}
+  /* ══ v836（Alan：「好，開始改編輯畫面」）：一打開就是題目 ══
+     以前要先滑過題型、標題、中文說明、觀念標籤、分組、時長才看得到題目。
+     現在：改舊的 → 那些全部收進「其他設定」；新增 → 只先問題型、標題、分組。
+     ⚠ 每一欄都還在，只是換位置；存檔的內容完全不變。 */
+  const fType = (
           <div className="field">
             <label className="field-label">題型</label>
             <div className="type-picker">
@@ -341,26 +326,28 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
             )}
             <div className="field-help">{meta.hint}</div>
           </div>
-
+  );
+  const fTitle = (
           <div className="field">
-            <label className="field-label">Title · 英文標題</label>
+            <label className="field-label">標題</label>
             <input
               value={form.title || ""}
               onChange={e => update("title", e.target.value)}
               placeholder="e.g. Animals & Habitats — Set A"
             />
           </div>
-
+  );
+  const fZh = (
           <div className="field">
-            <label className="field-label">中文說明</label>
+            <label className="field-label">中文說明（選填）</label>
             <input
               value={form.zh || ""}
               onChange={e => update("zh", e.target.value)}
               placeholder="例：20 個本週核心單字"
             />
           </div>
-
-          {window.skillsFor && (
+  );
+  const fSkill = window.skillsFor && (
             <div className="field">
               <label className="field-label">觀念標籤（選填）</label>
               {(() => {
@@ -378,8 +365,8 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
               })()}
               <div className="field-help">之後用來看學生哪個觀念比較弱。不選就用「自動」那一個。</div>
             </div>
-          )}
-
+          );
+  const fGroup = (
           <div className="field">
             <label className="field-label">分組 · Group（文章名，選填）</label>
             <input
@@ -401,14 +388,120 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
               {groupOptions && groupOptions.length ? `（目前只列出這位學生的 ${groupOptions.length} 組）` : ''}
             </div>
           </div>
-
+  );
+  const fDur = (
           <div className="field">
-            <label className="field-label">Duration · 預估時長</label>
+            <label className="field-label">大概要多久（選填）</label>
             <input
               value={form.duration || ""}
               onChange={e => update("duration", e.target.value)}
               placeholder="e.g. 15 min"
             />
+          </div>
+  );
+  const canLink = form.type === 'quiz' || form.type === 'fillblank';
+  const fLink = canLink && ((catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0)).length > 0 && (
+                <div className="field">
+                  <label className="field-label">綁定單字卡</label>
+                  <select
+                    value={form.linkedFlashcardId || ""}
+                    onChange={e => update("linkedFlashcardId", e.target.value || undefined)}
+                    style={{width:"100%",padding:"9px 12px",border:"1px solid var(--border)",background:"var(--bg)",color:"var(--ink)",borderRadius:2,fontSize:14}}
+                  >
+                    <option value="">— 不綁定 —</option>
+                    {(catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).map(fc => (
+                      <option key={fc.id} value={fc.id}>{fc.title} ({(fc.cards||[]).length} 張)</option>
+                    ))}
+                  </select>
+                  <div className="field-help">學生進入測驗前會直接看到這組單字卡，不用自己選。</div>
+                </div>
+              );
+  const fShuffle = form.type === 'quiz' && (
+              <div className="field">
+                <label className="toggle-row">
+                  <input
+                    type="checkbox"
+                    checked={form.shuffle !== false}
+                    onChange={e => update("shuffle", e.target.checked)}
+                  />
+                  <span>
+                    <b>每次作答都打散選項</b>
+                    <span style={{display: "block", color: "var(--ink-muted)", fontSize: 12, marginTop: 2}}>
+                      學生沒辦法背「A 是答案」。關掉就照原本的順序。
+                    </span>
+                  </span>
+                </label>
+              </div>
+  );
+  const fSpellZh = form.type === 'spelling' && (
+              <div className="field">
+                <label className="toggle-row">
+                  <input
+                    type="checkbox"
+                    checked={form.spellShowZh !== false}
+                    onChange={e => update("spellShowZh", e.target.checked)}
+                  />
+                  <span>
+                    <b>顯示中文提示 · 聽寫時同時顯示中文意思</b>
+                    <span style={{display: "block", color: "var(--ink-muted)", fontSize: 12, marginTop: 2}}>
+                      關閉＝純聽力拼寫，難度更高。
+                    </span>
+                  </span>
+                </label>
+              </div>
+  );
+  const typeZh = TYPE_ZH[form.type] || '練習';   // pdf／youtube 等舊類型沒有中文名
+  const sum = edDraftSummary(form);
+
+  return (
+    // v261: 點到編輯器外面「不再」直接關閉——出到一半的題目會全部不見（Alan 踩過）。
+    // 要離開請按右上 ✕ 或 Cancel。
+    <div className="modal-backdrop">
+      <div className={"modal " + ((form.type === "quiz" || form.type === "flashcard" || form.type === "fillblank" || form.type === "type-answer" || form.type === "spelling" || form.type === "cloze" || form.type === "circle-answer" || form.type === "guided-reading" || form.type === "def-match" || form.type === "reading-skill" || form.type === "scale-line" || form.type === "exam") ? "wide" : "")} onClick={e => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="edx-h">
+            <h3>{isNew ? '新增練習' : `編輯${/^[A-Z]/.test(typeZh) ? ' ' : ''}${typeZh}`}</h3>
+            {!isNew && <div className="edx-sub">{form.title || '（沒有標題）'}{sum !== '還沒有題目' ? ` · ${sum}` : ''}</div>}
+          </div>
+          <button className="modal-close" aria-label="關閉" onClick={onClose}><Icon name="close" size={14}/></button>
+        </div>
+
+        <div className="modal-body">
+          {/* v447：上次沒存到的編輯（照片都上傳好了卻沒存成功） */}
+          {recover && (
+            <div className="ed-recover">
+              <div className="ed-recover-tx">
+                <b>⚠ 上次有一份「{TYPE_ZH[recover.form.type] || recover.form.type}」沒有存到</b>
+                <span>{recover.form.title || '（沒有標題）'} · {edDraftSummary(recover.form)} · {new Date(recover.t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+              <button type="button" className="btn primary" onClick={() => { setForm({ ...recover.form, _isNew: true }); setRecover(null); }}>接回來繼續改</button>
+              <button type="button" className="btn ghost" onClick={() => { edDraftClear(recover.weekId, recover.form.id); setRecover(null); }}>不要了</button>
+            </div>
+          )}
+          {isNew && fType}
+          {isNew && fTitle}
+          {isNew && fGroup}
+
+          <div className={'edx-set' + (setOpen ? ' open' : '')}>
+            <button type="button" className="edx-set-h" aria-expanded={setOpen} onClick={() => setSetOpen(v => !v)}>
+              <b>其他設定</b>
+              <span>{isNew ? '中文說明、觀念標籤、時間' : '標題、分組、題型'}</span>
+              <i aria-hidden="true">{setOpen ? '▾' : '▸'}</i>
+            </button>
+            {setOpen && (
+              <div className="edx-set-b">
+                {!isNew && fTitle}
+                {!isNew && fGroup}
+                {fLink}
+                {fShuffle}
+                {fSpellZh}
+                {fZh}
+                {fSkill}
+                {fDur}
+                {!isNew && fType}
+                {!isNew && <div className="field-help">⚠ 換了題型，原本的題目不會跟著轉過去。</div>}
+              </div>
+            )}
           </div>
 
           {form.type === "flashcard" ? (
@@ -418,22 +511,6 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
             />
           ) : form.type === "fillblank" ? (
             <>
-              {((catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0)).length > 0 && (
-                <div className="field">
-                  <label className="field-label">Linked Flashcard · 綁定單字卡</label>
-                  <select
-                    value={form.linkedFlashcardId || ""}
-                    onChange={e => update("linkedFlashcardId", e.target.value || undefined)}
-                    style={{width:"100%",padding:"9px 12px",border:"1px solid var(--border)",background:"var(--bg)",color:"var(--ink)",borderRadius:2,fontSize:14}}
-                  >
-                    <option value="">— 不綁定 (None) —</option>
-                    {(catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).map(fc => (
-                      <option key={fc.id} value={fc.id}>{fc.title} ({(fc.cards||[]).length} 張)</option>
-                    ))}
-                  </select>
-                  <div className="field-help">學生進入測驗前會直接看到這組單字卡，不用自己選。</div>
-                </div>
-              )}
               <window.FillBlankEditor
                 questions={form.questions || []}
                 onChange={questions => update("questions", questions)}
@@ -450,22 +527,7 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
           ) : form.type === "spelling" ? (
             <>
               <div className="field">
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
-                    checked={form.spellShowZh !== false}
-                    onChange={e => update("spellShowZh", e.target.checked)}
-                  />
-                  <span>
-                    <b>顯示中文提示 · 聽寫時同時顯示中文意思</b>
-                    <span style={{display: "block", color: "var(--ink-muted)", fontSize: 12, marginTop: 2}}>
-                      關閉＝純聽力拼寫，難度更高。
-                    </span>
-                  </span>
-                </label>
-              </div>
-              <div className="field">
-                <label className="field-label">Words · 聽寫單字</label>
+                <label className="field-label">聽寫單字</label>
                 <SpellingEditor
                   words={form.spellWords || []}
                   onChange={ws => update("spellWords", ws)}
@@ -999,39 +1061,6 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
           ) : form.type === "quiz" ? (
             <>
               <div className="field">
-                <label className="field-label">Options · 設定</label>
-                <label className="toggle-row">
-                  <input
-                    type="checkbox"
-                    checked={form.shuffle !== false}
-                    onChange={e => update("shuffle", e.target.checked)}
-                  />
-                  <span>
-                    <b>Shuffle options each time · 每次作答随機打亂選項</b>
-                    <span style={{display: "block", color: "var(--ink-muted)", fontSize: 12, marginTop: 2}}>
-                      學生沒辦法背 「A 是答案」。關闭則保持原始順序。
-                    </span>
-                  </span>
-                </label>
-              </div>
-              {((catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0)).length > 0 && (
-                <div className="field">
-                  <label className="field-label">Linked Flashcard · 綁定單字卡</label>
-                  <select
-                    value={form.linkedFlashcardId || ""}
-                    onChange={e => update("linkedFlashcardId", e.target.value || undefined)}
-                    style={{width:"100%",padding:"9px 12px",border:"1px solid var(--border)",background:"var(--bg)",color:"var(--ink)",borderRadius:2,fontSize:14}}
-                  >
-                    <option value="">— 不綁定 (None) —</option>
-                    {(catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).map(fc => (
-                      <option key={fc.id} value={fc.id}>{fc.title} ({(fc.cards||[]).length} 張)</option>
-                    ))}
-                  </select>
-                  <div className="field-help">學生進入測驗前會直接看到這組單字卡，不用自己選。</div>
-                </div>
-              )}
-              <div className="field">
-                <label className="field-label">Questions · 題目</label>
                 <window.QuizEditor
                   questions={form.questions || []}
                   onChange={(qs) => update("questions", qs)}
@@ -1091,13 +1120,13 @@ function EditorModal({ open, draft, weekId, cat, catItems,weekItems, groupOption
         <div className="modal-foot">
           {!isNew ? (
             <button className="btn danger" onClick={() => onDelete(form.id)}>
-              Delete
+              刪除這份練習
             </button>
           ) : <span/>}
           <div style={{display: "flex", gap: 10}}>
-            <button className="btn ghost" onClick={onClose}>Cancel</button>
+            <button className="btn ghost" onClick={onClose}>取消</button>
             <button className="btn primary" onClick={handleSave}>
-              {isNew ? "Add Item" : "Save"}
+              {isNew ? '新增' : '儲存'}
             </button>
           </div>
         </div>
@@ -10111,7 +10140,7 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
             <span><b>{g.name}</b><em>{g.items.length} 個練習{(groupRes || {})[`${c.id}::${g.name}`] ? ' · 有參考資料' : ''}</em></span>
           </button>
           <button type="button" className={'ew-due' + (d.kind !== 'none' ? ' on' : '')} onClick={() => setDueFor(dueFor === dkey ? '' : dkey)}>{ewDueText(d, g.items.length, today)}</button>
-          <button type="button" className="ew-btn" onClick={() => onRegenGroup(c.id, g.name, g.items)}>再出一份</button>
+          <button type="button" className="ew-btn" onClick={() => onRegenGroup(c.id, g.name, g.items)}>這組再出題</button>
           <EwMenu label={`${g.name} 的其他動作`} items={[
             { t: '改名字…', on: () => { const b = prompt(`這一組（${g.items.length} 個練習）要改叫什麼？`, g.name); if (b == null) return; if (!b.trim()) { alert('名字不能是空的。'); return; } onRenameGroup(c.id, g.name, b.trim()); } },
             gi > 0 && { t: '整組往上移', on: () => put(c, ewMoveBlock(ids(c), gids, entry(gs[gi - 1]), -1)) },

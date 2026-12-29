@@ -3410,6 +3410,14 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
   .ew-head { flex-wrap: wrap; padding: 8px 10px; }
 }
 
+.qe-row { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: flex-start; gap: 12px; padding: 6px 0; background: none; border: none; cursor: pointer; text-align: left; font-family: var(--sans); color: var(--ink, #15130e); }
+.qe-row-n { flex: none; min-width: 20px; font-size: 14.5px; line-height: 1.5; color: var(--ink-3, #6b6350); }
+.qe-row-tx { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.qe-row-tx b { display: block; font-size: 16px; font-weight: 700; line-height: 1.45; }
+.qe-row-tx em { display: block; margin-top: 2px; font-style: normal; font-size: 14px; color: var(--ink-3, #6b6350); }
+.quiz-editor .qe-block:not(.open) { padding-top: 10px; padding-bottom: 10px; }
+.quiz-editor .qe-block:not(.open) .qe-block-head { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+
 /* v444：找出來答錯時，除了正確答案也把解說寫出來 */
 .circle-explain { color: var(--ink-muted); font-weight: 600; }
 

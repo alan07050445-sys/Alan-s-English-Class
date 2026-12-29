@@ -402,6 +402,10 @@ function EditorModal({
 }) {
   var [form, setForm] = useS(draft);
   var [moreTypes, setMoreTypes] = useS(false);
+  var [setOpen, setSetOpen] = useS(false); // v836：「其他設定」預設收起來
+  useE(() => {
+    setSetOpen(false);
+  }, [open, draft && draft.id]);
   /* v540 📋 貼上整份考卷：null＝沒打開，否則 { text, res } */
   var [pastePaper, setPastePaper] = useS(null);
   /* v607 📚 AI 補上解析：null＝沒在跑，否則 { msg } */
@@ -444,7 +448,8 @@ function EditorModal({
   var updateEmbed = v => update("embed", extractSrc(v.trim()));
   var handleSave = () => {
     if (!form.title?.trim()) {
-      alert("Please enter a title");
+      if (!form._isNew) setSetOpen(true);
+      alert('還沒有標題，先幫這份練習取個名字。');
       return;
     }
     // v260: 空單元防呆——存檔時 0 題（學生頁不會顯示），先問一聲；upload 例外（本身就是任務）
@@ -455,6 +460,162 @@ function EditorModal({
        以前這裡一按存檔就清，雲端寫失敗的話內容就兩邊都沒有了。 */
     onSave(form);
   };
+
+  /* ══ v836（Alan：「好，開始改編輯畫面」）：一打開就是題目 ══
+     以前要先滑過題型、標題、中文說明、觀念標籤、分組、時長才看得到題目。
+     現在：改舊的 → 那些全部收進「其他設定」；新增 → 只先問題型、標題、分組。
+     ⚠ 每一欄都還在，只是換位置；存檔的內容完全不變。 */
+  var fType = /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u984C\u578B"), /*#__PURE__*/React.createElement("div", {
+    className: "type-picker"
+  }, TYPE_OPTIONS.filter(o => TYPE_COMMON.indexOf(o.id) >= 0).sort((a, b) => TYPE_COMMON.indexOf(a.id) - TYPE_COMMON.indexOf(b.id)).map(opt => /*#__PURE__*/React.createElement("button", {
+    key: opt.id,
+    className: 'tp-big' + (form.type === opt.id ? " active" : ""),
+    onClick: () => update("type", opt.id)
+  }, TYPE_ZH[opt.id] || opt.label))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "tp-more-toggle",
+    onClick: () => setMoreTypes(v => !v)
+  }, moreTypes ? '▾ 收起其他題型' : '▸ 更多題型（12 種）'), moreTypes && /*#__PURE__*/React.createElement("div", {
+    className: "type-picker tp-more"
+  }, TYPE_OPTIONS.filter(o => TYPE_COMMON.indexOf(o.id) < 0).map(opt => /*#__PURE__*/React.createElement("button", {
+    key: opt.id,
+    className: form.type === opt.id ? "active" : "",
+    onClick: () => update("type", opt.id)
+  }, TYPE_ZH[opt.id] || opt.label))), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, meta.hint));
+  var fTitle = /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u6A19\u984C"), /*#__PURE__*/React.createElement("input", {
+    value: form.title || "",
+    onChange: e => update("title", e.target.value),
+    placeholder: "e.g. Animals & Habitats \u2014 Set A"
+  }));
+  var fZh = /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u4E2D\u6587\u8AAA\u660E\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
+    value: form.zh || "",
+    onChange: e => update("zh", e.target.value),
+    placeholder: "\u4F8B\uFF1A20 \u500B\u672C\u9031\u6838\u5FC3\u55AE\u5B57"
+  }));
+  var fSkill = window.skillsFor && /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u89C0\u5FF5\u6A19\u7C64\uFF08\u9078\u586B\uFF09"), (() => {
+    /* v792：沒選的時候顯示系統猜的那一個（交卷記紀錄時會自動用它）；
+       已經標了、但不在這一類清單裡的（例：字詞分類裡的單字卡標「字義」）也要列出來，不然看起來像沒標 */
+    var auto = window.suggestSkill ? window.suggestSkill(cat, {
+      ...form,
+      skill: ''
+    }) : '';
+    var list = window.skillsFor(cat);
+    var extra = form.skill && !list.some(([id]) => id === form.skill) ? [[form.skill, window.skillName && window.skillName(form.skill) || form.skill]] : [];
+    return /*#__PURE__*/React.createElement("select", {
+      value: form.skill || "",
+      onChange: e => update("skill", e.target.value)
+    }, /*#__PURE__*/React.createElement("option", {
+      value: ""
+    }, auto ? `— 自動：${window.skillName && window.skillName(auto) || auto} —` : '— 不標 —'), extra.concat(list).map(([id, zh]) => /*#__PURE__*/React.createElement("option", {
+      key: id,
+      value: id
+    }, zh)));
+  })(), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, "\u4E4B\u5F8C\u7528\u4F86\u770B\u5B78\u751F\u54EA\u500B\u89C0\u5FF5\u6BD4\u8F03\u5F31\u3002\u4E0D\u9078\u5C31\u7528\u300C\u81EA\u52D5\u300D\u90A3\u4E00\u500B\u3002"));
+  var fGroup = /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u5206\u7D44 \xB7 Group\uFF08\u6587\u7AE0\u540D\uFF0C\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
+    value: form.group || "",
+    onChange: e => update("group", e.target.value),
+    placeholder: "\u4F8B\uFF1AEmotional Blackmail \u2014 \u540C\u7D44\u55AE\u5143\u6703\u6536\u5728\u4E00\u8D77",
+    list: "qm-group-datalist"
+  }), /*#__PURE__*/React.createElement("datalist", {
+    id: "qm-group-datalist"
+  }, (groupOptions && groupOptions.length ? groupOptions : Array.from(new Set((catItems || []).map(it => String(it.group || '').trim()).filter(Boolean)))).map(g => /*#__PURE__*/React.createElement("option", {
+    key: g,
+    value: g
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, "\u5B78\u751F\u4EFB\u52D9\u6E05\u55AE\u8207\u984C\u5EAB\u5074\u6B04\u6703\u4F9D\u9019\u500B\u540D\u5B57\u5206\u7D44\uFF1B\u7559\u7A7A\uFF1D\u4F9D\u6A19\u984C\u81EA\u52D5\u6B78\u6236\u3002", groupOptions && groupOptions.length ? `（目前只列出這位學生的 ${groupOptions.length} 組）` : ''));
+  var fDur = /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u5927\u6982\u8981\u591A\u4E45\uFF08\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
+    value: form.duration || "",
+    onChange: e => update("duration", e.target.value),
+    placeholder: "e.g. 15 min"
+  }));
+  var canLink = form.type === 'quiz' || form.type === 'fillblank';
+  var fLink = canLink && (catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "field-label"
+  }, "\u7D81\u5B9A\u55AE\u5B57\u5361"), /*#__PURE__*/React.createElement("select", {
+    value: form.linkedFlashcardId || "",
+    onChange: e => update("linkedFlashcardId", e.target.value || undefined),
+    style: {
+      width: "100%",
+      padding: "9px 12px",
+      border: "1px solid var(--border)",
+      background: "var(--bg)",
+      color: "var(--ink)",
+      borderRadius: 2,
+      fontSize: 14
+    }
+  }, /*#__PURE__*/React.createElement("option", {
+    value: ""
+  }, "\u2014 \u4E0D\u7D81\u5B9A \u2014"), (catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).map(fc => /*#__PURE__*/React.createElement("option", {
+    key: fc.id,
+    value: fc.id
+  }, fc.title, " (", (fc.cards || []).length, " \u5F35)"))), /*#__PURE__*/React.createElement("div", {
+    className: "field-help"
+  }, "\u5B78\u751F\u9032\u5165\u6E2C\u9A57\u524D\u6703\u76F4\u63A5\u770B\u5230\u9019\u7D44\u55AE\u5B57\u5361\uFF0C\u4E0D\u7528\u81EA\u5DF1\u9078\u3002"));
+  var fShuffle = form.type === 'quiz' && /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "toggle-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: form.shuffle !== false,
+    onChange: e => update("shuffle", e.target.checked)
+  }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u6BCF\u6B21\u4F5C\u7B54\u90FD\u6253\u6563\u9078\u9805"), /*#__PURE__*/React.createElement("span", {
+    style: {
+      display: "block",
+      color: "var(--ink-muted)",
+      fontSize: 12,
+      marginTop: 2
+    }
+  }, "\u5B78\u751F\u6C92\u8FA6\u6CD5\u80CC\u300CA \u662F\u7B54\u6848\u300D\u3002\u95DC\u6389\u5C31\u7167\u539F\u672C\u7684\u9806\u5E8F\u3002"))));
+  var fSpellZh = form.type === 'spelling' && /*#__PURE__*/React.createElement("div", {
+    className: "field"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "toggle-row"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: form.spellShowZh !== false,
+    onChange: e => update("spellShowZh", e.target.checked)
+  }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u986F\u793A\u4E2D\u6587\u63D0\u793A \xB7 \u807D\u5BEB\u6642\u540C\u6642\u986F\u793A\u4E2D\u6587\u610F\u601D"), /*#__PURE__*/React.createElement("span", {
+    style: {
+      display: "block",
+      color: "var(--ink-muted)",
+      fontSize: 12,
+      marginTop: 2
+    }
+  }, "\u95DC\u9589\uFF1D\u7D14\u807D\u529B\u62FC\u5BEB\uFF0C\u96E3\u5EA6\u66F4\u9AD8\u3002"))));
+  var typeZh = TYPE_ZH[form.type] || '練習'; // pdf／youtube 等舊類型沒有中文名
+  var sum = edDraftSummary(form);
   return (
     /*#__PURE__*/
     // v261: 點到編輯器外面「不再」直接關閉——出到一半的題目會全部不見（Alan 踩過）。
@@ -466,7 +627,11 @@ function EditorModal({
       onClick: e => e.stopPropagation()
     }, /*#__PURE__*/React.createElement("div", {
       className: "modal-head"
-    }, /*#__PURE__*/React.createElement("h3", null, isNew ? "Add" : "Edit", " ", /*#__PURE__*/React.createElement("em", null, "item")), /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "edx-h"
+    }, /*#__PURE__*/React.createElement("h3", null, isNew ? '新增練習' : `編輯${/^[A-Z]/.test(typeZh) ? ' ' : ''}${typeZh}`), !isNew && /*#__PURE__*/React.createElement("div", {
+      className: "edx-sub"
+    }, form.title || '（沒有標題）', sum !== '還沒有題目' ? ` · ${sum}` : '')), /*#__PURE__*/React.createElement("button", {
       className: "modal-close",
       "aria-label": "\u95DC\u9589",
       onClick: onClose
@@ -501,119 +666,23 @@ function EditorModal({
         edDraftClear(recover.weekId, recover.form.id);
         setRecover(null);
       }
-    }, "\u4E0D\u8981\u4E86")), /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "\u984C\u578B"), /*#__PURE__*/React.createElement("div", {
-      className: "type-picker"
-    }, TYPE_OPTIONS.filter(o => TYPE_COMMON.indexOf(o.id) >= 0).sort((a, b) => TYPE_COMMON.indexOf(a.id) - TYPE_COMMON.indexOf(b.id)).map(opt => /*#__PURE__*/React.createElement("button", {
-      key: opt.id,
-      className: 'tp-big' + (form.type === opt.id ? " active" : ""),
-      onClick: () => update("type", opt.id)
-    }, TYPE_ZH[opt.id] || opt.label))), /*#__PURE__*/React.createElement("button", {
+    }, "\u4E0D\u8981\u4E86")), isNew && fType, isNew && fTitle, isNew && fGroup, /*#__PURE__*/React.createElement("div", {
+      className: 'edx-set' + (setOpen ? ' open' : '')
+    }, /*#__PURE__*/React.createElement("button", {
       type: "button",
-      className: "tp-more-toggle",
-      onClick: () => setMoreTypes(v => !v)
-    }, moreTypes ? '▾ 收起其他題型' : '▸ 更多題型（12 種）'), moreTypes && /*#__PURE__*/React.createElement("div", {
-      className: "type-picker tp-more"
-    }, TYPE_OPTIONS.filter(o => TYPE_COMMON.indexOf(o.id) < 0).map(opt => /*#__PURE__*/React.createElement("button", {
-      key: opt.id,
-      className: form.type === opt.id ? "active" : "",
-      onClick: () => update("type", opt.id)
-    }, TYPE_ZH[opt.id] || opt.label))), /*#__PURE__*/React.createElement("div", {
+      className: "edx-set-h",
+      "aria-expanded": setOpen,
+      onClick: () => setSetOpen(v => !v)
+    }, /*#__PURE__*/React.createElement("b", null, "\u5176\u4ED6\u8A2D\u5B9A"), /*#__PURE__*/React.createElement("span", null, isNew ? '中文說明、觀念標籤、時間' : '標題、分組、題型'), /*#__PURE__*/React.createElement("i", {
+      "aria-hidden": "true"
+    }, setOpen ? '▾' : '▸')), setOpen && /*#__PURE__*/React.createElement("div", {
+      className: "edx-set-b"
+    }, !isNew && fTitle, !isNew && fGroup, fLink, fShuffle, fSpellZh, fZh, fSkill, fDur, !isNew && fType, !isNew && /*#__PURE__*/React.createElement("div", {
       className: "field-help"
-    }, meta.hint)), /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "Title \xB7 \u82F1\u6587\u6A19\u984C"), /*#__PURE__*/React.createElement("input", {
-      value: form.title || "",
-      onChange: e => update("title", e.target.value),
-      placeholder: "e.g. Animals & Habitats \u2014 Set A"
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "\u4E2D\u6587\u8AAA\u660E"), /*#__PURE__*/React.createElement("input", {
-      value: form.zh || "",
-      onChange: e => update("zh", e.target.value),
-      placeholder: "\u4F8B\uFF1A20 \u500B\u672C\u9031\u6838\u5FC3\u55AE\u5B57"
-    })), window.skillsFor && /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "\u89C0\u5FF5\u6A19\u7C64\uFF08\u9078\u586B\uFF09"), (() => {
-      /* v792：沒選的時候顯示系統猜的那一個（交卷記紀錄時會自動用它）；
-         已經標了、但不在這一類清單裡的（例：字詞分類裡的單字卡標「字義」）也要列出來，不然看起來像沒標 */
-      var auto = window.suggestSkill ? window.suggestSkill(cat, {
-        ...form,
-        skill: ''
-      }) : '';
-      var list = window.skillsFor(cat);
-      var extra = form.skill && !list.some(([id]) => id === form.skill) ? [[form.skill, window.skillName && window.skillName(form.skill) || form.skill]] : [];
-      return /*#__PURE__*/React.createElement("select", {
-        value: form.skill || "",
-        onChange: e => update("skill", e.target.value)
-      }, /*#__PURE__*/React.createElement("option", {
-        value: ""
-      }, auto ? `— 自動：${window.skillName && window.skillName(auto) || auto} —` : '— 不標 —'), extra.concat(list).map(([id, zh]) => /*#__PURE__*/React.createElement("option", {
-        key: id,
-        value: id
-      }, zh)));
-    })(), /*#__PURE__*/React.createElement("div", {
-      className: "field-help"
-    }, "\u4E4B\u5F8C\u7528\u4F86\u770B\u5B78\u751F\u54EA\u500B\u89C0\u5FF5\u6BD4\u8F03\u5F31\u3002\u4E0D\u9078\u5C31\u7528\u300C\u81EA\u52D5\u300D\u90A3\u4E00\u500B\u3002")), /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "\u5206\u7D44 \xB7 Group\uFF08\u6587\u7AE0\u540D\uFF0C\u9078\u586B\uFF09"), /*#__PURE__*/React.createElement("input", {
-      value: form.group || "",
-      onChange: e => update("group", e.target.value),
-      placeholder: "\u4F8B\uFF1AEmotional Blackmail \u2014 \u540C\u7D44\u55AE\u5143\u6703\u6536\u5728\u4E00\u8D77",
-      list: "qm-group-datalist"
-    }), /*#__PURE__*/React.createElement("datalist", {
-      id: "qm-group-datalist"
-    }, (groupOptions && groupOptions.length ? groupOptions : Array.from(new Set((catItems || []).map(it => String(it.group || '').trim()).filter(Boolean)))).map(g => /*#__PURE__*/React.createElement("option", {
-      key: g,
-      value: g
-    }))), /*#__PURE__*/React.createElement("div", {
-      className: "field-help"
-    }, "\u5B78\u751F\u4EFB\u52D9\u6E05\u55AE\u8207\u984C\u5EAB\u5074\u6B04\u6703\u4F9D\u9019\u500B\u540D\u5B57\u5206\u7D44\uFF1B\u7559\u7A7A\uFF1D\u4F9D\u6A19\u984C\u81EA\u52D5\u6B78\u6236\u3002", groupOptions && groupOptions.length ? `（目前只列出這位學生的 ${groupOptions.length} 組）` : '')), /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "Duration \xB7 \u9810\u4F30\u6642\u9577"), /*#__PURE__*/React.createElement("input", {
-      value: form.duration || "",
-      onChange: e => update("duration", e.target.value),
-      placeholder: "e.g. 15 min"
-    })), form.type === "flashcard" ? /*#__PURE__*/React.createElement(window.FlashcardEditor, {
+    }, "\u26A0 \u63DB\u4E86\u984C\u578B\uFF0C\u539F\u672C\u7684\u984C\u76EE\u4E0D\u6703\u8DDF\u8457\u8F49\u904E\u53BB\u3002"))), form.type === "flashcard" ? /*#__PURE__*/React.createElement(window.FlashcardEditor, {
       cards: form.cards || [],
       onChange: cards => update("cards", cards)
-    }) : form.type === "fillblank" ? /*#__PURE__*/React.createElement(React.Fragment, null, (catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).length > 0 && /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "Linked Flashcard \xB7 \u7D81\u5B9A\u55AE\u5B57\u5361"), /*#__PURE__*/React.createElement("select", {
-      value: form.linkedFlashcardId || "",
-      onChange: e => update("linkedFlashcardId", e.target.value || undefined),
-      style: {
-        width: "100%",
-        padding: "9px 12px",
-        border: "1px solid var(--border)",
-        background: "var(--bg)",
-        color: "var(--ink)",
-        borderRadius: 2,
-        fontSize: 14
-      }
-    }, /*#__PURE__*/React.createElement("option", {
-      value: ""
-    }, "\u2014 \u4E0D\u7D81\u5B9A (None) \u2014"), (catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).map(fc => /*#__PURE__*/React.createElement("option", {
-      key: fc.id,
-      value: fc.id
-    }, fc.title, " (", (fc.cards || []).length, " \u5F35)"))), /*#__PURE__*/React.createElement("div", {
-      className: "field-help"
-    }, "\u5B78\u751F\u9032\u5165\u6E2C\u9A57\u524D\u6703\u76F4\u63A5\u770B\u5230\u9019\u7D44\u55AE\u5B57\u5361\uFF0C\u4E0D\u7528\u81EA\u5DF1\u9078\u3002")), /*#__PURE__*/React.createElement(window.FillBlankEditor, {
+    }) : form.type === "fillblank" ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(window.FillBlankEditor, {
       questions: form.questions || [],
       onChange: questions => update("questions", questions)
     })) : form.type === "writing-practice" ? /*#__PURE__*/React.createElement(WritingPracticeEditor, {
@@ -625,23 +694,8 @@ function EditorModal({
     }) : form.type === "spelling" ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
       className: "field"
     }, /*#__PURE__*/React.createElement("label", {
-      className: "toggle-row"
-    }, /*#__PURE__*/React.createElement("input", {
-      type: "checkbox",
-      checked: form.spellShowZh !== false,
-      onChange: e => update("spellShowZh", e.target.checked)
-    }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "\u986F\u793A\u4E2D\u6587\u63D0\u793A \xB7 \u807D\u5BEB\u6642\u540C\u6642\u986F\u793A\u4E2D\u6587\u610F\u601D"), /*#__PURE__*/React.createElement("span", {
-      style: {
-        display: "block",
-        color: "var(--ink-muted)",
-        fontSize: 12,
-        marginTop: 2
-      }
-    }, "\u95DC\u9589\uFF1D\u7D14\u807D\u529B\u62FC\u5BEB\uFF0C\u96E3\u5EA6\u66F4\u9AD8\u3002")))), /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
       className: "field-label"
-    }, "Words \xB7 \u807D\u5BEB\u55AE\u5B57"), /*#__PURE__*/React.createElement(SpellingEditor, {
+    }, "\u807D\u5BEB\u55AE\u5B57"), /*#__PURE__*/React.createElement(SpellingEditor, {
       words: form.spellWords || [],
       onChange: ws => update("spellWords", ws)
     }))) : form.type === "type-answer" ? /*#__PURE__*/React.createElement(TypeAnswerEditor, {
@@ -1308,49 +1362,7 @@ function EditorModal({
       rows: 6
     })) : form.type === "quiz" ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
       className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "Options \xB7 \u8A2D\u5B9A"), /*#__PURE__*/React.createElement("label", {
-      className: "toggle-row"
-    }, /*#__PURE__*/React.createElement("input", {
-      type: "checkbox",
-      checked: form.shuffle !== false,
-      onChange: e => update("shuffle", e.target.checked)
-    }), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "Shuffle options each time \xB7 \u6BCF\u6B21\u4F5C\u7B54\u968F\u6A5F\u6253\u4E82\u9078\u9805"), /*#__PURE__*/React.createElement("span", {
-      style: {
-        display: "block",
-        color: "var(--ink-muted)",
-        fontSize: 12,
-        marginTop: 2
-      }
-    }, "\u5B78\u751F\u6C92\u8FA6\u6CD5\u80CC \u300CA \u662F\u7B54\u6848\u300D\u3002\u95DC\u95ED\u5247\u4FDD\u6301\u539F\u59CB\u9806\u5E8F\u3002")))), (catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).length > 0 && /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "Linked Flashcard \xB7 \u7D81\u5B9A\u55AE\u5B57\u5361"), /*#__PURE__*/React.createElement("select", {
-      value: form.linkedFlashcardId || "",
-      onChange: e => update("linkedFlashcardId", e.target.value || undefined),
-      style: {
-        width: "100%",
-        padding: "9px 12px",
-        border: "1px solid var(--border)",
-        background: "var(--bg)",
-        color: "var(--ink)",
-        borderRadius: 2,
-        fontSize: 14
-      }
-    }, /*#__PURE__*/React.createElement("option", {
-      value: ""
-    }, "\u2014 \u4E0D\u7D81\u5B9A (None) \u2014"), (catItems || []).filter(it => it.type === 'flashcard' && (it.cards || []).length > 0).map(fc => /*#__PURE__*/React.createElement("option", {
-      key: fc.id,
-      value: fc.id
-    }, fc.title, " (", (fc.cards || []).length, " \u5F35)"))), /*#__PURE__*/React.createElement("div", {
-      className: "field-help"
-    }, "\u5B78\u751F\u9032\u5165\u6E2C\u9A57\u524D\u6703\u76F4\u63A5\u770B\u5230\u9019\u7D44\u55AE\u5B57\u5361\uFF0C\u4E0D\u7528\u81EA\u5DF1\u9078\u3002")), /*#__PURE__*/React.createElement("div", {
-      className: "field"
-    }, /*#__PURE__*/React.createElement("label", {
-      className: "field-label"
-    }, "Questions \xB7 \u984C\u76EE"), /*#__PURE__*/React.createElement(window.QuizEditor, {
+    }, /*#__PURE__*/React.createElement(window.QuizEditor, {
       questions: form.questions || [],
       onChange: qs => update("questions", qs)
     }))) : form.type === "pdf" ? /*#__PURE__*/React.createElement(PdfUpload, {
@@ -1393,7 +1405,7 @@ function EditorModal({
     }, !isNew ? /*#__PURE__*/React.createElement("button", {
       className: "btn danger",
       onClick: () => onDelete(form.id)
-    }, "Delete") : /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("div", {
+    }, "\u522A\u9664\u9019\u4EFD\u7DF4\u7FD2") : /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("div", {
       style: {
         display: "flex",
         gap: 10
@@ -1401,10 +1413,10 @@ function EditorModal({
     }, /*#__PURE__*/React.createElement("button", {
       className: "btn ghost",
       onClick: onClose
-    }, "Cancel"), /*#__PURE__*/React.createElement("button", {
+    }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
       className: "btn primary",
       onClick: handleSave
-    }, isNew ? "Add Item" : "Save")))))
+    }, isNew ? '新增' : '儲存')))))
   );
 }
 
@@ -16859,7 +16871,7 @@ function EditWeekPage({
       type: "button",
       className: "ew-btn",
       onClick: () => onRegenGroup(c.id, g.name, g.items)
-    }, "\u518D\u51FA\u4E00\u4EFD"), /*#__PURE__*/React.createElement(EwMenu, {
+    }, "\u9019\u7D44\u518D\u51FA\u984C"), /*#__PURE__*/React.createElement(EwMenu, {
       label: `${g.name} 的其他動作`,
       items: [{
         t: '改名字…',

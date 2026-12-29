@@ -1914,7 +1914,7 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
                   {/* v454：整組一起改（截止日／沿用到其他週／再出一次題目） */}
                   {editMode && (
                     <button className={'qm-ugroup-more' + (grpMenu === g.key ? ' on' : '')}
-                      title="整組一起改：截止日、沿用到其他週、再出一份題目"
+                      title="整組一起改：截止日、沿用到其他週、這組再出題"
                       onClick={(e) => { e.stopPropagation(); setGrpMenu(k => (k === g.key ? null : g.key)); setGrpDue(''); }}>
                       ⋯ 整組
                     </button>
@@ -1995,7 +1995,7 @@ function QuizModeCategoryView({ guideNext, backLabel, openUnitOf, cat, items, we
                         <button className="qm-grp-ghost"
                           onClick={() => { setGrpMenu(null); onRegenGroup(cat.id, g.name, g.items); }}
                           title="用同一份設定再出一份新題目，直接加進這一組（不會變成另一組）">
-                          ✨ 在這一組再出一份題目
+                          ✨ 這組再出題
                         </button>
                       )}
                       {/* v466（Alan：「單字那一課只會在那一週出現，我想每隔一週就讓他們複習；

@@ -2317,12 +2317,14 @@ function FlashcardEditor({ cards, onChange }) {
    STANDALONE FILL-IN-BLANK EDITOR
 ══════════════════════════════════════════════════════ */
 function FillBlankEditor({ questions, onChange }) {
+  const [openQ, setOpenQ] = useFC(null);   // v836：一題一列，點了才展開
   const [importing, setImporting] = useFC(false);
   const [importText, setImportText] = useFC("");
 
   const addQ = () => {
     const id = "q" + Date.now() + Math.random().toString(36).slice(2,5);
     onChange([...questions, { id, sentence: "", answer: "", explain: "" }]);
+    setOpenQ(id);
   };
   const updateQ = (id, patch) => onChange(questions.map(q => q.id === id ? {...q, ...patch} : q));
   const deleteQ = (id) => onChange(questions.filter(q => q.id !== id));
@@ -2388,8 +2390,8 @@ function FillBlankEditor({ questions, onChange }) {
       <div className="fc-card-list">
         {questions.length === 0 && !importing && <div className="fc-card-empty mono">尚未新增題目 — 點選上方 Add</div>}
         {questions.map((q, i) => (
-          <div key={q.id} className="fc-card-row open">
-            <div className="fc-card-row-head" style={{cursor:"default"}}>
+          <div key={q.id} className={"fc-card-row" + (openQ === q.id ? " open" : "")}>
+            <div className="fc-card-row-head" onClick={() => setOpenQ(o => (o === q.id ? null : q.id))}>
               <span className="mono" style={{color:"var(--ink-faint)",fontSize:10,minWidth:18,flexShrink:0}}>{i+1}</span>
               <span className="fc-row-term" style={{fontSize:13}}>{q.sentence||<em style={{color:"var(--ink-faint)"}}>未填寫</em>}</span>
               <span style={{fontWeight:700,fontSize:13,flexShrink:0,marginRight:8,color:"var(--ink)"}}>{q.answer}</span>
@@ -2399,7 +2401,7 @@ function FillBlankEditor({ questions, onChange }) {
                 <button onClick={()=>{if(confirm("Delete?"))deleteQ(q.id);}} style={{color:"var(--accent)"}}>✕</button>
               </div>
             </div>
-            <div className="fc-card-row-body" style={{gridTemplateColumns:"1fr"}}>
+            {openQ === q.id && <div className="fc-card-row-body" style={{gridTemplateColumns:"1fr"}}>
               <div className="fc-card-fields">
                 <div className="field">
                   <label className="field-label">句子 Sentence <span style={{fontWeight:400,textTransform:"none"}}>(空格處輸入 ___)</span></label>
@@ -2414,7 +2416,7 @@ function FillBlankEditor({ questions, onChange }) {
                   <input value={q.explain||""} onChange={e=>updateQ(q.id,{explain:e.target.value})} placeholder="disaster = 災難🌊  The flood was a terrible disaster！大洪水造成了嚴重的災難。"/>
                 </div>
               </div>
-            </div>
+            </div>}
           </div>
         ))}
       </div>

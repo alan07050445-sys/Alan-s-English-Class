@@ -350,6 +350,7 @@ function QuizEditor({
   var list = questions || [];
   var [importOpen, setImportOpen] = useQS(false);
   var [importText, setImportText] = useQS("");
+  var [openQ, setOpenQ] = useQS(-1); // v836：一題一列，點了才展開（原本一個畫面只看得到一題）
   var [importMode, setImportMode] = useQS("append"); // append | replace
 
   var importPreview;
@@ -398,10 +399,12 @@ function QuizEditor({
       answer: 0,
       explain: ""
     }]);
+    setOpenQ(list.length);
   };
   var removeQ = idx => {
-    if (!confirm("Delete this question?")) return;
+    if (!confirm(`刪掉第 ${idx + 1} 題？`)) return;
     onChange(list.filter((_, i) => i !== idx));
+    setOpenQ(o => o === idx ? -1 : o > idx ? o - 1 : o);
   };
   var moveQ = (idx, dir) => {
     var j = idx + dir;
@@ -409,6 +412,7 @@ function QuizEditor({
     var next = [...list];
     [next[idx], next[j]] = [next[j], next[idx]];
     onChange(next);
+    setOpenQ(o => o === idx ? j : o === j ? idx : o); // 展開的那一題跟著走
   };
   return /*#__PURE__*/React.createElement("div", {
     className: "quiz-editor"
@@ -418,7 +422,7 @@ function QuizEditor({
     type: "button",
     className: "qe-import-btn",
     onClick: () => setImportOpen(o => !o)
-  }, importOpen ? "✕ CLOSE" : "↓ IMPORT")), importOpen && /*#__PURE__*/React.createElement("div", {
+  }, importOpen ? "✕ 收起來" : "↓ 從試算表貼上")), importOpen && /*#__PURE__*/React.createElement("div", {
     className: "qe-import-panel"
   }, /*#__PURE__*/React.createElement("div", {
     className: "qe-import-help"
@@ -488,42 +492,49 @@ function QuizEditor({
       setImportOpen(false);
       setImportText("");
     }
-  }, "CANCEL"), /*#__PURE__*/React.createElement("button", {
+  }, "\u53D6\u6D88"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "qe-import-confirm",
     onClick: applyImport,
     disabled: !previewQs || previewQs.length === 0
-  }, "IMPORT ", previewQs && previewQs.length > 0 ? `${previewQs.length} QUESTIONS` : ''))), list.length === 0 && !importOpen && /*#__PURE__*/React.createElement("div", {
+  }, "\u532F\u5165", previewQs && previewQs.length > 0 ? ` ${previewQs.length} 題` : ''))), list.length === 0 && !importOpen && /*#__PURE__*/React.createElement("div", {
     className: "quiz-editor-empty"
-  }, "No questions yet. Add one below or import."), list.map((q, qi) => /*#__PURE__*/React.createElement("div", {
+  }, "\u9084\u6C92\u6709\u984C\u76EE\u3002\u6309\u4E0B\u9762\u7684\u300C\uFF0B \u52A0\u4E00\u984C\u300D\uFF0C\u6216\u5F9E\u8A66\u7B97\u8868\u8CBC\u4E0A\u3002"), list.map((q, qi) => /*#__PURE__*/React.createElement("div", {
     key: qi,
-    className: "qe-block"
+    className: 'qe-block' + (openQ === qi ? ' open' : '')
   }, /*#__PURE__*/React.createElement("div", {
     className: "qe-block-head"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "qe-row",
+    "aria-expanded": openQ === qi,
+    onClick: () => setOpenQ(o => o === qi ? -1 : qi)
   }, /*#__PURE__*/React.createElement("span", {
-    className: "mono"
-  }, "Question ", qi + 1), /*#__PURE__*/React.createElement("div", {
+    className: "qe-row-n"
+  }, qi + 1), /*#__PURE__*/React.createElement("span", {
+    className: "qe-row-tx"
+  }, /*#__PURE__*/React.createElement("b", null, q.q || '（還沒填題目）'), openQ !== qi && /*#__PURE__*/React.createElement("em", null, (q.options || [])[q.answer] ? `答案：${(q.options || [])[q.answer]}` : '⚠ 還沒有答案'))), /*#__PURE__*/React.createElement("div", {
     className: "qe-block-tools"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => moveQ(qi, -1),
     disabled: qi === 0,
-    title: "Move up"
+    title: "\u5F80\u4E0A\u79FB"
   }, "\u2191"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => moveQ(qi, 1),
     disabled: qi === list.length - 1,
-    title: "Move down"
+    title: "\u5F80\u4E0B\u79FB"
   }, "\u2193"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => removeQ(qi),
-    title: "Delete",
+    title: "\u522A\u6389\u9019\u4E00\u984C",
     className: "danger"
-  }, "\xD7"))), /*#__PURE__*/React.createElement("div", {
+  }, "\xD7"))), openQ === qi && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
-  }, "Question \xB7 \u984C\u76EE"), /*#__PURE__*/React.createElement("input", {
+  }, "\u984C\u76EE"), /*#__PURE__*/React.createElement("input", {
     value: q.q || "",
     onChange: e => update(qi, {
       q: e.target.value
@@ -533,7 +544,7 @@ function QuizEditor({
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
-  }, "Options \xB7 \u9078\u9805\uFF08\u9EDE\u5713\u5708\u8A2D\u70BA\u6B63\u89E3\uFF09"), /*#__PURE__*/React.createElement("div", {
+  }, "\u9078\u9805\uFF08\u9EDE\u5713\u5708\u8A2D\u70BA\u6B63\u89E3\uFF09"), /*#__PURE__*/React.createElement("div", {
     className: "qe-options"
   }, (q.options || ["", "", "", ""]).map((opt, oi) => /*#__PURE__*/React.createElement("div", {
     key: oi,
@@ -544,7 +555,7 @@ function QuizEditor({
     onClick: () => update(qi, {
       answer: oi
     }),
-    title: "Mark as correct answer"
+    title: "\u8A2D\u6210\u6B63\u78BA\u7B54\u6848"
   }, q.answer === oi && "✓"), /*#__PURE__*/React.createElement("span", {
     className: "qe-letter mono"
   }, String.fromCharCode(65 + oi)), /*#__PURE__*/React.createElement("input", {
@@ -555,18 +566,18 @@ function QuizEditor({
     className: "field"
   }, /*#__PURE__*/React.createElement("label", {
     className: "field-label"
-  }, "Explanation \xB7 \u8A73\u89E3\uFF08\u5B78\u751F\u4EA4\u5377\u5F8C\u6703\u770B\u5230\uFF09"), /*#__PURE__*/React.createElement("textarea", {
+  }, "\u8A73\u89E3\uFF08\u5B78\u751F\u4EA4\u5377\u5F8C\u6703\u770B\u5230\uFF09"), /*#__PURE__*/React.createElement("textarea", {
     value: q.explain || "",
     onChange: e => update(qi, {
       explain: e.target.value
     }),
     placeholder: "\u8AAA\u660E\u70BA\u4EC0\u9EBC\u9019\u662F\u6B63\u78BA\u7B54\u6848\uFF0C\u53EF\u4E2D\u82F1\u6587\u6DF7\u7528\u3002",
     rows: 3
-  })))), /*#__PURE__*/React.createElement("button", {
+  }))))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "qe-add",
     onClick: addQ
-  }, "+ Add Question \xB7 \u65B0\u589E\u984C\u76EE"));
+  }, "\uFF0B \u52A0\u4E00\u984C"));
 }
 Object.assign(window, {
   QuizPlayer,

@@ -293,6 +293,7 @@ function QuizEditor({ questions, onChange }) {
   const list = questions || [];
   const [importOpen, setImportOpen] = useQS(false);
   const [importText, setImportText] = useQS("");
+  const [openQ, setOpenQ] = useQS(-1);   // v836：一題一列，點了才展開（原本一個畫面只看得到一題）
   const [importMode, setImportMode] = useQS("append"); // append | replace
 
   let importPreview;
@@ -329,10 +330,12 @@ function QuizEditor({ questions, onChange }) {
   };
   const addQ = () => {
     onChange([...list, { q: "", options: ["", "", "", ""], answer: 0, explain: "" }]);
+    setOpenQ(list.length);
   };
   const removeQ = (idx) => {
-    if (!confirm("Delete this question?")) return;
+    if (!confirm(`刪掉第 ${idx + 1} 題？`)) return;
     onChange(list.filter((_, i) => i !== idx));
+    setOpenQ(o => (o === idx ? -1 : o > idx ? o - 1 : o));
   };
   const moveQ = (idx, dir) => {
     const j = idx + dir;
@@ -340,13 +343,14 @@ function QuizEditor({ questions, onChange }) {
     const next = [...list];
     [next[idx], next[j]] = [next[j], next[idx]];
     onChange(next);
+    setOpenQ(o => (o === idx ? j : o === j ? idx : o));   // 展開的那一題跟著走
   };
 
   return (
     <div className="quiz-editor">
       <div className="qe-toolbar">
         <button type="button" className="qe-import-btn" onClick={() => setImportOpen(o => !o)}>
-          {importOpen ? "✕ CLOSE" : "↓ IMPORT"}
+          {importOpen ? "✕ 收起來" : "↓ 從試算表貼上"}
         </button>
       </div>
 
@@ -393,31 +397,38 @@ function QuizEditor({ questions, onChange }) {
           )}
           <div className="qe-import-foot2">
             <button type="button" className="qe-import-cancel" onClick={() => { setImportOpen(false); setImportText(""); }}>
-              CANCEL
+              取消
             </button>
             <button type="button" className="qe-import-confirm" onClick={applyImport} disabled={!previewQs || previewQs.length === 0}>
-              IMPORT {previewQs && previewQs.length > 0 ? `${previewQs.length} QUESTIONS` : ''}
+              匯入{previewQs && previewQs.length > 0 ? ` ${previewQs.length} 題` : ''}
             </button>
           </div>
         </div>
       )}
 
       {list.length === 0 && !importOpen && (
-        <div className="quiz-editor-empty">No questions yet. Add one below or import.</div>
+        <div className="quiz-editor-empty">還沒有題目。按下面的「＋ 加一題」，或從試算表貼上。</div>
       )}
       {list.map((q, qi) => (
-        <div key={qi} className="qe-block">
+        <div key={qi} className={'qe-block' + (openQ === qi ? ' open' : '')}>
           <div className="qe-block-head">
-            <span className="mono">Question {qi + 1}</span>
+            <button type="button" className="qe-row" aria-expanded={openQ === qi} onClick={() => setOpenQ(o => (o === qi ? -1 : qi))}>
+              <span className="qe-row-n">{qi + 1}</span>
+              <span className="qe-row-tx">
+                <b>{q.q || '（還沒填題目）'}</b>
+                {openQ !== qi && <em>{(q.options || [])[q.answer] ? `答案：${(q.options || [])[q.answer]}` : '⚠ 還沒有答案'}</em>}
+              </span>
+            </button>
             <div className="qe-block-tools">
-              <button type="button" onClick={() => moveQ(qi, -1)} disabled={qi === 0} title="Move up">↑</button>
-              <button type="button" onClick={() => moveQ(qi, 1)} disabled={qi === list.length - 1} title="Move down">↓</button>
-              <button type="button" onClick={() => removeQ(qi)} title="Delete" className="danger">×</button>
+              <button type="button" onClick={() => moveQ(qi, -1)} disabled={qi === 0} title="往上移">↑</button>
+              <button type="button" onClick={() => moveQ(qi, 1)} disabled={qi === list.length - 1} title="往下移">↓</button>
+              <button type="button" onClick={() => removeQ(qi)} title="刪掉這一題" className="danger">×</button>
             </div>
           </div>
 
+          {openQ === qi && <>
           <div className="field">
-            <label className="field-label">Question · 題目</label>
+            <label className="field-label">題目</label>
             <input
               value={q.q || ""}
               onChange={e => update(qi, { q: e.target.value })}
@@ -426,7 +437,7 @@ function QuizEditor({ questions, onChange }) {
           </div>
 
           <div className="field">
-            <label className="field-label">Options · 選項（點圓圈設為正解）</label>
+            <label className="field-label">選項（點圓圈設為正解）</label>
             <div className="qe-options">
               {(q.options || ["", "", "", ""]).map((opt, oi) => (
                 <div key={oi} className="qe-option-row">
@@ -434,7 +445,7 @@ function QuizEditor({ questions, onChange }) {
                     type="button"
                     className={"qe-radio " + (q.answer === oi ? "checked" : "")}
                     onClick={() => update(qi, { answer: oi })}
-                    title="Mark as correct answer"
+                    title="設成正確答案"
                   >
                     {q.answer === oi && "✓"}
                   </button>
@@ -450,7 +461,7 @@ function QuizEditor({ questions, onChange }) {
           </div>
 
           <div className="field">
-            <label className="field-label">Explanation · 詳解（學生交卷後會看到）</label>
+            <label className="field-label">詳解（學生交卷後會看到）</label>
             <textarea
               value={q.explain || ""}
               onChange={e => update(qi, { explain: e.target.value })}
@@ -458,11 +469,12 @@ function QuizEditor({ questions, onChange }) {
               rows={3}
             />
           </div>
+          </>}
         </div>
       ))}
 
       <button type="button" className="qe-add" onClick={addQ}>
-        + Add Question · 新增題目
+        ＋ 加一題
       </button>
     </div>
   );

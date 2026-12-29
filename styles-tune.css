@@ -3896,6 +3896,27 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
   .ew-head .ew-due { flex: 1 1 auto; }
 }
 
+/* ══ v836 編輯練習：一打開就是題目，其他設定收起來 ══ */
+.modal-head .edx-h { min-width: 0; flex: 1; }
+.edx-sub { margin-top: 5px; font-size: 14.5px; line-height: 1.5; color: var(--ink-3, #6b6350); overflow-wrap: anywhere; }
+.edx-set { border: 1px solid var(--border, #e5dfc8); border-radius: 12px; background: var(--bg, #f3efe6); }
+.edx-set-h {
+  width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; background: none; border: none; cursor: pointer; text-align: left;
+  font-family: var(--sans); font-size: 15px; color: var(--ink, #15130e);
+}
+.edx-set-h span { flex: 1; min-width: 0; font-size: 14px; color: var(--ink-3, #6b6350); }
+.edx-set-h i { font-style: normal; color: var(--ink-3, #6b6350); }
+.edx-set-b { display: flex; flex-direction: column; gap: 20px; padding: 14px 16px 18px; border-top: 1px solid var(--border, #e5dfc8); }
+
+.qe-row { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: flex-start; gap: 12px; padding: 6px 0; background: none; border: none; cursor: pointer; text-align: left; font-family: var(--sans); color: var(--ink, #15130e); }
+.qe-row-n { flex: none; min-width: 20px; font-size: 14.5px; line-height: 1.5; color: var(--ink-3, #6b6350); }
+.qe-row-tx { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.qe-row-tx b { display: block; font-size: 16px; font-weight: 700; line-height: 1.45; }
+.qe-row-tx em { display: block; margin-top: 2px; font-style: normal; font-size: 14px; color: var(--ink-3, #6b6350); }
+.quiz-editor .qe-block:not(.open) { padding-top: 10px; padding-bottom: 10px; }
+.quiz-editor .qe-block:not(.open) .qe-block-head { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+
 /* v442：一鍵出單字的難度分級（G1–G2／G3–G4／G5–G6） */
 .qs-band { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
 .qs-band-l { font-size: 12.5px; font-weight: 700; color: var(--ink-2, #5c554a); }

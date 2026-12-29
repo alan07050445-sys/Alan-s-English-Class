@@ -6368,7 +6368,7 @@ function App() {
     onClick: e => e.stopPropagation()
   }, /*#__PURE__*/React.createElement("div", {
     className: "modal-head"
-  }, /*#__PURE__*/React.createElement("h3", null, "\u518D\u51FA\u4E00\u4EFD\u984C\u76EE ", /*#__PURE__*/React.createElement("em", null, "\u52A0\u9032\u300C", regenFor.name, "\u300D\u9019\u4E00\u7D44")), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("h3", null, "\u9019\u7D44\u518D\u51FA\u984C ", /*#__PURE__*/React.createElement("em", null, "\u52A0\u9032\u300C", regenFor.name, "\u300D\u9019\u4E00\u7D44")), /*#__PURE__*/React.createElement("button", {
     className: "modal-close",
     "aria-label": "\u95DC\u9589",
     onClick: () => setRegenFor(null)
