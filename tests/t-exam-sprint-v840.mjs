@@ -26,8 +26,15 @@ ok('⭐ 單字卡的例句不是等一下要考的那一句', ES.words('g3', 'it
 const T = (x) => Date.parse(x + '+08:00');
 ok('⭐ 12/30 到 1/6（三）整天；只有 G3、G4', ES.isOn('g3', T('2026-12-30T00:00:00')) && ES.isOn('g4', T('2027-01-06T23:59:00')) && !ES.isOn('g4', T('2027-01-07T00:00:00')) && !ES.isOn('g6', T('2027-01-01T00:00:00')));
 const at = T('2027-01-02T12:00:00'), k = ES.keyOf('g4', 'it', at);
-ok('⭐ 外師過了才輪中師，隔天重新一輪', ES.nextSide({}, 'g4', at) === 'it' && ES.nextSide({ [k]: { done: 0 } }, 'g4', at) === 'it' && ES.nextSide({ [k]: { done: 20 } }, 'g4', at) === 'lt' && ES.nextSide({ [k]: { done: 20 } }, 'g4', at + 864e5) === 'it');
+ok('⭐ 外師過了才輪中師；不同天過關也算，兩邊都過就完成', ES.nextSide({}, 'g4', at) === 'it' && ES.nextSide({ [k]: { done: 0 } }, 'g4', at) === 'it' && ES.nextSide({ [k]: { done: 20 } }, 'g4', at) === 'lt' && ES.nextSide({ [k]: { done: 20 }, [ES.keyOf('g4', 'lt', at + 864e5)]: { done: 20 } }, 'g4') === null);
 const app = R('app.jsx'), qm = R('components-quiz-mode.jsx');
-ok('⭐ 進入課程直接開始；老師不會被擋、不存紀錄', /user && !isTeacher && window\.ExamSprint\.nextSide\(qmProgress, g\)\) \{ handleSelectGrade\(g\); setSprint\(g\); \}/.test(app) && /if \(!isTeacher\) \{\n\s*const key = ES\.keyOf/.test(qm));
+ok('⭐ 進入課程直接開始；老師不會被擋、不存紀錄', /user && !isTeacher && window\.ExamSprint\.nextSide\(qmProgress, g\)\) \{ handleSelectGrade\(g\); sprintAutoRef\.current = true; setSprint\(g\); \}/.test(app) && /if \(!isTeacher\) \{\n\s*const key = ES\.keyOf/.test(qm));
+const w3 = p2.slice(0, 3).map(q => ({ ...q })), rd = ES.redo('g3', 'it', w3);
+ok('⭐ v841 錯題再練：錯幾個字就幾題，換另一句', rd.length === 3 && rd.every(x => w3.some(q => q.w === x.w && q.id !== x.id) && x.opts.length === 4));
+ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對才往下', /all\.filter\(w => !ks\.has/.test(qm) && /if \(w\.length\) startFix\(w\)/.test(qm));
+{ const mk = R('components-mistakes.jsx'), a = mk.indexOf('function mkFromSaved'), f = new Function(mk.slice(a, mk.indexOf('\n}\n', a) + 2) + '; return mkFromSaved;')();
+  const id = 'g4-2026F-W18_chal-feit-20261230', r = f({ q: 'Q', answer: 'b', itemId: id, itemTitle: id }, { itemTitle: '總複習', wrongQuestions: [{ q: 'Q', answer: 'b', choices: 'a / b / c / d' }] });
+  ok('⭐ v841 錯題本：有名字、重練有原本四個選項', r.itemTitle === '總複習' && r.options.join() === 'a,b,c,d' && r.correct === 1 && f({ q: 'Q', itemId: 'x' }, undefined).q === 'Q'); }
+ok('v841 考到一半離開可以接著考；老師預覽不留', /saveRun\(\{ qs, at: at \+ 1/.test(qm) && /const saveRun = \(x\) => \{ if \(isTeacher\) return/.test(qm));
 ok('網頁和離線快取都有這個檔', /exam-sprint\.js\?v=/.test(R('index.html')) && /\/exam-sprint\.js/.test(R('sw.js')));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

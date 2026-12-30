@@ -590,6 +590,7 @@ function App() {
   //       不再從 sessionStorage 還原上次停在哪頁（推翻 v301 的「停在原本那頁」）。
   const [viewLanding,     setViewLanding]     = useAppState(true);
   const [santaCue, setSantaCue] = useAppState(false);   // v823：封面按「進入課程」→ 聖誕老人先送禮盒
+  const sprintAutoRef = useAppRef(false);   // 自己跳出來的（不是從大廳按的）
   const [sprint, setSprint] = useAppState('');   // v840 🎯 期末單字總複習：開著的時候＝年級
   const [farewell,        setFarewell]        = useAppState(false); // v301: 登出「期待下次見面」過場（別太突兀）
   const [myProgressItems, setMyProgressItems] = useAppState({}); // raw Firestore items (incl. wrongQuestions)
@@ -3622,7 +3623,7 @@ function App() {
     if (/^g\d$/.test(target)) { try { localStorage.setItem(homeGradeKey(), target); } catch(e) {} }
     setEntered(true);
     try { sessionStorage.setItem('alan-entered', '1'); } catch(e) {}
-    if (sprintDue(target)) setSprint(target);   // v840：考前這幾天，學生一進教室就直接開始單字總複習
+    if (sprintDue(target)) { sprintAutoRef.current = true; setSprint(target); }   // v840：考前這幾天，學生一進教室就直接開始單字總複習
   };
   const sprintDue = (g) => !!(window.ExamSprint && user && !isTeacher && window.ExamSprint.isOn(g) && window.ExamSprint.nextSide(qmProgress, g)
     && !(window.santaReady && window.santaReady(user, myTreat, isTeacher)));
@@ -3702,7 +3703,7 @@ function App() {
       const goCourse = () => runWave(() => {
         setSantaCue(false); setViewLanding(false);
         const g = boundGrade || readHomeGrade();   // v840：總複習期間，學生按「進入課程」不經過門口頁，直接開始
-        if (g && window.ExamSprint && window.ExamSprint.isOn(g) && user && !isTeacher && window.ExamSprint.nextSide(qmProgress, g)) { handleSelectGrade(g); setSprint(g); }
+        if (g && window.ExamSprint && window.ExamSprint.isOn(g) && user && !isTeacher && window.ExamSprint.nextSide(qmProgress, g)) { handleSelectGrade(g); sprintAutoRef.current = true; setSprint(g); }
       });
       appContent = (
         <React.Fragment>
@@ -4006,7 +4007,7 @@ function App() {
             </div>
           )}
 
-          {!ewOn && !catView && window.ExamSprintBar && <window.ExamSprintBar grade={grade} qmProg={qmProgress} isTeacher={isTeacher} onOpen={() => setSprint(grade)}/>}
+          {!ewOn && !catView && window.ExamSprintBar && <window.ExamSprintBar grade={grade} qmProg={qmProgress} isTeacher={isTeacher} onOpen={() => { sprintAutoRef.current = false; setSprint(grade); }}/>}
           {!ewOn && !catView && window.ExamGrammarBar && <window.ExamGrammarBar grade={grade} qmProg={qmProgress} isTeacher={isTeacher}/>}
           {/* ── QUIZ MODE ── */}
           <div key={weekId} className={slideDir ? `week-slide-${slideDir}` : ''}>
@@ -4690,7 +4691,7 @@ function App() {
             <window.SantaGift user={user} treat={myTreat} isTeacher={isTeacher}/>
           )}
           {sprint && sprint === grade && window.ExamSprintPlayer && (
-            <window.ExamSprintPlayer key={sprint} grade={sprint} qmProg={qmProgress} isTeacher={isTeacher} onClose={() => { setSprint(''); scrollPageToTop(); }}/>
+            <window.ExamSprintPlayer key={sprint} grade={sprint} qmProg={qmProgress} isTeacher={isTeacher} auto={sprintAutoRef.current} onClose={() => { setSprint(''); scrollPageToTop(); }}/>
           )}
           {starsOpen && user && (
             <window.StarsPanel user={user} onClose={() => setStarsOpen(false)}

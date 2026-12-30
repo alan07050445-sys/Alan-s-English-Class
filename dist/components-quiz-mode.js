@@ -9281,7 +9281,7 @@ function ChallengePlayer({
   }, body)), document.body);
 }
 
-/* ══ v840 🎯 期末單字總複習（Alan：「按進入課程就直接開始外師的總複習，做完再做中師；80 分以上往下，不到就再 20 題或再看單字卡」）══
+/* ══ v840/v841 🎯 期末單字總複習：全部單字卡背過 → 隨機考 20 題 → 80 分過關 → 錯的練到對 → 中師 ══
    題目與規則在 exam-sprint.js。老師打開是預覽：不存紀錄、不給星星。 */
 var esMemKey = (g, side) => {
   var u = window._currentUser;
@@ -9315,13 +9315,15 @@ function ExamSprintPlayer({
   grade,
   qmProg,
   isTeacher,
-  onClose
+  onClose,
+  auto
 }) {
   var ES = window.ExamSprint;
   var [side, setSide] = useQM(() => ES.nextSide(isTeacher ? {} : qmProg, grade) || 'it');
   var [phase, setPhase] = useQM('start'); // start → cards → quiz → result → end
   var [qs, setQs] = useQM(() => ES.pick(grade, side, esMem(grade, side)));
-  var [cards, setCards] = useQM([]);
+  var [cards, setCards] = useQM([]); // 還要背的卡（還不熟的會排到最後面再出現）
+  var [fix, setFix] = useQM(false); // 正在把錯的練到對（不算分數）
   var [at, setAt] = useQM(0);
   var [picked, setPicked] = useQM(null);
   var [right, setRight] = useQM(0);
@@ -9342,14 +9344,75 @@ function ExamSprintPlayer({
   var sfx = n => {
     if (window.playSound) window.playSound(n);
   };
-  var cardsFor = (list, used) => {
-    var s = new Set(list.map(q => q.w));
-    return ES.words(grade, side, used.map(q => q.id)).filter(w => s.has(w.w));
+  /* 考到一半關掉／重新整理 → 記在這台裝置，回來從同一題接著考（也免得考不好就重開一份） */
+  var runKey = esMemKey(grade, side) + ':run';
+  var loadRun = () => {
+    try {
+      var x = JSON.parse(localStorage.getItem(runKey) || 'null');
+      return x && Array.isArray(x.qs) && x.qs.length && x.at < x.qs.length ? x : null;
+    } catch (e) {
+      return null;
+    }
   };
-  var goCards = (list, used) => {
-    setCards(cardsFor(list, used || list));
-    setAt(0);
+  var saveRun = x => {
+    if (isTeacher) return;
+    try {
+      if (x) localStorage.setItem(runKey, JSON.stringify(x));else localStorage.removeItem(runKey);
+    } catch (e) {}
+  };
+  var paused = phase === 'start' && !isTeacher ? loadRun() : null;
+  var resume = () => {
+    setQs(paused.qs);
+    setAt(paused.at);
+    setRight(paused.right);
+    setWrong(paused.wrong || []);
+    setCombo(0);
+    setPicked(null);
+    setFix(false);
+    lock.current = false;
+    setPhase('quiz');
+  };
+  /* 背單字：全部的字。按過「會了」的記在這台裝置，中途離開回來接著背；全部會了再打開＝從頭 */
+  var all = useQMM(() => ES.words(grade, side, qs.map(q => q.id)), [grade, side, qs]);
+  var knowKey = esMemKey(grade, side) + ':know';
+  var [know, setKnow] = useQM([]);
+  var saveKnow = l => {
+    setKnow(l);
+    try {
+      localStorage.setItem(knowKey, JSON.stringify(l));
+    } catch (e) {}
+  };
+  var goCards = first => {
+    // first＝剛剛錯的字，排最前面
+    var l = [];
+    if (!first) {
+      try {
+        l = JSON.parse(localStorage.getItem(knowKey) || '[]') || [];
+      } catch (e) {}
+    }
+    if (l.length >= all.length) {
+      setKnow(l);
+      setPhase('ready');
+      return;
+    } // 上次已經全部背完 → 直接問要不要考
+    saveKnow(l);
+    var ks = new Set(l),
+      fs = new Set((first || []).map(x => x.w));
+    setCards(all.filter(w => !ks.has(w.w)).sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0)));
     setPhase('cards');
+  };
+  var card = yes => {
+    var c = cards[0],
+      rest = cards.slice(1);
+    if (yes) saveKnow(know.concat([c.w]));else rest.push({
+      ...c,
+      again: true
+    });
+    setCards(rest);
+    if (!rest.length) {
+      sfx('complete');
+      setPhase('ready');
+    }
   };
   var goQuiz = () => {
     setAt(0);
@@ -9357,6 +9420,7 @@ function ExamSprintPlayer({
     setRight(0);
     setWrong([]);
     setCombo(0);
+    setFix(false);
     lock.current = false;
     setPhase('quiz');
   };
@@ -9365,14 +9429,29 @@ function ExamSprintPlayer({
     setSide(s);
     setQs(ES.pick(grade, s, esMem(grade, s)));
     setRound(1);
+    setFix(false);
     setPhase('start');
   };
   /* 換一台裝置：雲端的紀錄晚一點才到，外師今天已經過了 → 還在開場就直接換中師 */
   useQME(() => {
-    if (!isTeacher && phase === 'start' && side === 'it' && ES.nextSide(qmProg, grade) === 'lt') begin('lt');
+    if (isTeacher || phase !== 'start') return;
+    var n = ES.nextSide(qmProg, grade);
+    if (auto && !n) onClose(); // 自己跳出來的，結果兩邊早就過關了 → 收起來，不要叫他重考
+    else if (side === 'it' && n === 'lt') begin('lt');
   }, [qmProg]);
   var q = qs[at];
   var finish = (r, w) => {
+    if (!fix) saveRun(null);
+    if (fix) {
+      if (w.length) startFix(w);else {
+        sfx('complete');
+        setWrong([]);
+        setFix(false);
+        setRound(n => n + 1);
+        setPhase('fixed');
+      }
+      return;
+    }
     try {
       localStorage.setItem(esMemKey(grade, side), JSON.stringify(ES.remember(esMem(grade, side), qs, w.map(x => x.id))));
     } catch (e) {}
@@ -9397,6 +9476,18 @@ function ExamSprintPlayer({
     sfx(pct >= ES.PASS ? 'complete' : 'wrong');
     setPhase('result');
   };
+  var startFix = w => {
+    setQs(ES.redo(grade, side, w));
+    setAt(0);
+    setPicked(null);
+    setRight(0);
+    setWrong([]);
+    setCombo(0);
+    setFix(true);
+    lock.current = false;
+    setRound(n => n + 1);
+    setPhase('quiz');
+  };
   var next = (r, w) => {
     lock.current = false;
     if (at + 1 < qs.length) {
@@ -9408,6 +9499,18 @@ function ExamSprintPlayer({
     if (lock.current || picked != null) return;
     lock.current = true;
     setPicked(o);
+    if (!fix) {
+      var good = o === q.ans;
+      if (at + 1 < qs.length) saveRun({
+        qs,
+        at: at + 1,
+        right: right + (good ? 1 : 0),
+        wrong: good ? wrong : wrong.concat([{
+          ...q,
+          picked: o
+        }])
+      });
+    }
     if (o === q.ans) {
       var r = right + 1;
       setRight(r);
@@ -9425,18 +9528,19 @@ function ExamSprintPlayer({
   };
   var again = withCards => {
     // 換 20 題：剛剛錯的先，再來是沒出過的
-    var list = ES.pick(grade, side, esMem(grade, side));
-    setQs(list);
+    setQs(ES.pick(grade, side, esMem(grade, side)));
     setRound(n => n + 1);
-    if (withCards) goCards(wrong.concat(list), list);else goQuiz();
+    if (withCards) goCards(wrong);else goQuiz();
   };
+  var goNext = () => side === 'it' ? begin('lt') : setPhase('end');
+  var nextZh = side === 'it' ? '繼續中師單字 →' : '完成 →';
   var pct = Math.round(right / qs.length * 100),
     ok = pct >= ES.PASS;
   var steps = /*#__PURE__*/React.createElement("ol", {
     className: "es-steps",
     "aria-label": "\u4ECA\u5929\u7684\u9032\u5EA6"
   }, ES.SIDES.map(s => {
-    var done = s.id === side ? phase === 'end' || phase === 'result' && ok : side === 'lt' || phase === 'end';
+    var done = s.id === side ? phase === 'end' || phase === 'fixed' || phase === 'result' && ok : side === 'lt' || phase === 'end';
     return /*#__PURE__*/React.createElement("li", {
       key: s.id,
       className: done ? 'done' : s.id === side ? 'now' : ''
@@ -9453,64 +9557,99 @@ function ExamSprintPlayer({
     className: "es-kick"
   }, "\u671F\u672B\u55AE\u5B57\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("h2", null, side === 'it' ? '先從外師單字開始！' : '換中師單字！'), /*#__PURE__*/React.createElement("p", {
     className: "es-lead"
-  }, "\u5148\u770B\u4E00\u904D\u55AE\u5B57\u5361\uFF0C\u518D\u505A ", ES.N, " \u984C\u586B\u7A7A\u3002", /*#__PURE__*/React.createElement("br", null), ES.PASS, " \u5206\u4EE5\u4E0A\u5C31\u904E\u95DC\u3002"), /*#__PURE__*/React.createElement("button", {
+  }, "\u5148\u628A ", all.length, " \u500B\u55AE\u5B57\u80CC\u904E\u4E00\u904D\uFF0C\u6E96\u5099\u597D\u4E86\u518D\u8003 ", ES.N, " \u984C\u586B\u7A7A\u3002", /*#__PURE__*/React.createElement("br", null), "\u8003\u54EA\u4E9B\u5B57\u662F\u96A8\u6A5F\u7684\uFF0C", ES.PASS, " \u5206\u4EE5\u4E0A\u904E\u95DC\u3002"), paused ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-go",
+    autoFocus: true,
+    onClick: resume
+  }, "\u63A5\u8457\u8003\uFF08\u7B2C ", paused.at + 1, " \u984C\uFF09"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-link",
+    onClick: () => goCards([])
+  }, "\u5148\u56DE\u53BB\u80CC\u55AE\u5B57")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-go",
     autoFocus: true,
     onClick: () => {
       sfx('tap');
-      goCards(qs);
+      goCards();
     }
-  }, "\u958B\u59CB"), /*#__PURE__*/React.createElement("button", {
+  }, "\u958B\u59CB\u80CC\u55AE\u5B57"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-link",
     onClick: goQuiz
-  }, "\u6211\u90FD\u6703\u4E86\uFF0C\u76F4\u63A5\u505A\u586B\u7A7A"));else if (phase === 'cards') {
-    var c = cards[at],
-      last = at + 1 >= cards.length;
-    body = /*#__PURE__*/React.createElement("div", {
+  }, "\u6211\u90FD\u80CC\u597D\u4E86\uFF0C\u76F4\u63A5\u8003")));else if (phase === 'cards') {
+    var c = cards[0];
+    body = !c ? null : /*#__PURE__*/React.createElement("div", {
       className: "es-play"
     }, /*#__PURE__*/React.createElement("div", {
       className: "es-meta"
-    }, /*#__PURE__*/React.createElement("span", null, "\u55AE\u5B57\u5361 ", at + 1, " / ", cards.length), /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("span", null, "\u6703\u4E86 ", know.length, " / ", all.length, " \u500B"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-link",
       onClick: goQuiz
-    }, "\u76F4\u63A5\u505A\u586B\u7A7A")), /*#__PURE__*/React.createElement("div", {
+    }, "\u80CC\u597D\u4E86\uFF0C\u76F4\u63A5\u8003")), /*#__PURE__*/React.createElement("div", {
       className: "es-bar"
     }, /*#__PURE__*/React.createElement("i", {
       style: {
-        width: (at + 1) / cards.length * 100 + '%'
+        width: know.length / all.length * 100 + '%'
       }
     })), /*#__PURE__*/React.createElement("div", {
       className: "es-card",
-      key: c.w
+      key: c.w + know.length + cards.length + (c.again ? 'a' : '')
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-say",
       onClick: () => esSay(c.w),
       "aria-label": '聽 ' + c.w
     }, "\uD83D\uDD0A"), /*#__PURE__*/React.createElement("strong", null, c.w), /*#__PURE__*/React.createElement("em", null, c.zh), /*#__PURE__*/React.createElement("p", null, c.ex)), /*#__PURE__*/React.createElement("div", {
-      className: "es-row"
+      className: "es-row es-two"
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-btn",
-      disabled: !at,
-      onClick: () => setAt(at - 1)
-    }, "\u2190 \u4E0A\u4E00\u500B"), /*#__PURE__*/React.createElement("button", {
+      onClick: () => card(false)
+    }, "\u9084\u4E0D\u719F\uFF0C\u7B49\u7B49\u518D\u770B"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-btn main",
-      onClick: () => {
-        if (last) goQuiz();else setAt(at + 1);
-      }
-    }, last ? '開始填空 →' : '下一個 →')));
-  } else if (phase === 'quiz') {
+      onClick: () => card(true)
+    }, "\u6703\u4E86 \u2192")));
+  } else if (phase === 'ready') body = /*#__PURE__*/React.createElement("div", {
+    className: "es-mid es-boom",
+    key: 'ready' + side
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "es-cup",
+    "aria-hidden": "true"
+  }, "\uD83D\uDCAA"), /*#__PURE__*/React.createElement("h2", null, all.length, " \u500B\u55AE\u5B57\u90FD\u80CC\u904E\u4E86\uFF01"), /*#__PURE__*/React.createElement("p", {
+    className: "es-lead"
+  }, "\u6E96\u5099\u597D\u4E86\u55CE\uFF1F\u96A8\u6A5F\u8003 ", ES.N, " \u984C\uFF0C", ES.PASS, " \u5206\u4EE5\u4E0A\u904E\u95DC\u3002"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-go",
+    autoFocus: true,
+    onClick: goQuiz
+  }, "\u6E96\u5099\u597D\u4E86\uFF0C\u958B\u59CB\u8003"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-link",
+    onClick: () => goCards([])
+  }, "\u518D\u80CC\u4E00\u904D"));else if (phase === 'fixed') body = /*#__PURE__*/React.createElement("div", {
+    className: "es-mid es-boom",
+    key: 'fixed' + side
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "es-cup",
+    "aria-hidden": "true"
+  }, "\uD83C\uDF89"), /*#__PURE__*/React.createElement("h2", null, "\u932F\u7684\u4E5F\u7DF4\u6703\u4E86\uFF01"), /*#__PURE__*/React.createElement("p", {
+    className: "es-lead"
+  }, zh, "\u55AE\u5B57\u5B8C\u6210\u3002"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-go",
+    autoFocus: true,
+    onClick: goNext
+  }, nextZh));else if (phase === 'quiz') {
     var good = picked === q.ans;
     body = /*#__PURE__*/React.createElement("div", {
       className: "es-play"
     }, /*#__PURE__*/React.createElement("div", {
       className: "es-meta"
-    }, /*#__PURE__*/React.createElement("span", null, zh, "\u586B\u7A7A ", at + 1, " / ", qs.length), combo >= 3 && /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement("span", null, fix ? '錯題再練' : zh + '填空', " ", at + 1, " / ", qs.length), combo >= 3 && /*#__PURE__*/React.createElement("span", {
       className: "es-combo",
       key: combo
     }, "\uD83D\uDD25 \u9023\u5C0D ", combo, " \u984C"), /*#__PURE__*/React.createElement("span", null, "\u7B54\u5C0D ", right)), /*#__PURE__*/React.createElement("div", {
@@ -9548,7 +9687,7 @@ function ExamSprintPlayer({
       className: "es-btn main",
       autoFocus: true,
       onClick: () => next(right, wrong)
-    }, at + 1 < qs.length ? '下一題 →' : '看成績 →'))));
+    }, at + 1 < qs.length ? '下一題 →' : fix ? '繼續 →' : '看成績 →'))));
   } else if (phase === 'result') {
     var miss = Array.from(new Map(wrong.map(x => [x.w, x])).values());
     body = /*#__PURE__*/React.createElement("div", {
@@ -9562,31 +9701,38 @@ function ExamSprintPlayer({
       className: "es-miss"
     }, miss.map(x => /*#__PURE__*/React.createElement("li", {
       key: x.w
-    }, /*#__PURE__*/React.createElement("b", null, x.w), x.zh))), ok ? /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("b", null, x.w), x.zh))), ok && miss.length > 0 && /*#__PURE__*/React.createElement("p", {
+      className: "es-lead"
+    }, "\u9019 ", miss.length, " \u500B\u5B57\u653E\u9032\u932F\u984C\u672C\u4E86\uFF0C\u73FE\u5728\u518D\u7DF4\u4E00\u6B21\uFF0C\u7DF4\u5230\u5C0D\u70BA\u6B62\u3002"), ok ? miss.length ? /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-go",
       autoFocus: true,
-      onClick: () => side === 'it' ? begin('lt') : setPhase('end')
-    }, side === 'it' ? '繼續中師單字 →' : '完成 →') : /*#__PURE__*/React.createElement("div", {
+      onClick: () => startFix(wrong)
+    }, "\u7DF4\u932F\u7684 ", miss.length, " \u984C \u2192") : /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-go",
+      autoFocus: true,
+      onClick: goNext
+    }, nextZh) : /*#__PURE__*/React.createElement("div", {
       className: "es-row"
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-btn",
       onClick: () => again(true)
-    }, "\u5148\u770B\u55AE\u5B57\u5361"), /*#__PURE__*/React.createElement("button", {
+    }, "\u5148\u56DE\u53BB\u80CC\u55AE\u5B57"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-btn main",
       onClick: () => again(false)
-    }, "\u518D\u505A ", ES.N, " \u984C \u2192")));
+    }, "\u518D\u8003 ", ES.N, " \u984C \u2192")));
   } else body = /*#__PURE__*/React.createElement("div", {
     className: "es-mid es-boom",
     key: "end"
   }, /*#__PURE__*/React.createElement("div", {
     className: "es-cup",
     "aria-hidden": "true"
-  }, "\uD83C\uDFC6"), /*#__PURE__*/React.createElement("h2", null, "\u4ECA\u5929\u7684\u7E3D\u8907\u7FD2\u5B8C\u6210\uFF01"), /*#__PURE__*/React.createElement("p", {
+  }, "\uD83C\uDFC6"), /*#__PURE__*/React.createElement("h2", null, "\u7E3D\u8907\u7FD2\u5B8C\u6210\uFF01"), /*#__PURE__*/React.createElement("p", {
     className: "es-lead"
-  }, "\u5916\u5E2B\u548C\u4E2D\u5E2B\u90FD\u904E\u95DC\u4E86\u3002\u660E\u5929\u518D\u4F86\uFF0C\u6703\u6709\u4E0D\u4E00\u6A23\u7684\u984C\u76EE\u3002"), /*#__PURE__*/React.createElement("button", {
+  }, "\u5916\u5E2B\u548C\u4E2D\u5E2B\u90FD\u904E\u95DC\u4E86\u3002", /*#__PURE__*/React.createElement("br", null), "\u8003\u8A66\u524D\u60F3\u518D\u7DF4\uFF0C\u6559\u5BA4\u6700\u4E0A\u9762\u53EF\u4EE5\u518D\u8003\u4E00\u6B21\uFF0C\u984C\u76EE\u6703\u4E0D\u4E00\u6A23\u3002"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-go",
     autoFocus: true,
@@ -9621,11 +9767,11 @@ function ExamSprintBar({
     className: "shell"
   }, /*#__PURE__*/React.createElement("div", {
     className: "es-strip"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "\u671F\u672B\u55AE\u5B57\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, isTeacher ? '學生按「進入課程」就會直接開始。你試做不會存紀錄。' : n ? `今天還有${n === 'it' ? '外師、中師' : '中師'}單字` : '今天完成了 ✓')), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "\u671F\u672B\u55AE\u5B57\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, isTeacher ? '學生按「進入課程」就會直接開始。你試做不會存紀錄。' : n ? `還有${n === 'it' ? '外師、中師' : '中師'}單字` : '外師、中師都過關了 ✓')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-btn main",
     onClick: onOpen
-  }, isTeacher ? '試做' : n ? '繼續' : '再練一次')));
+  }, isTeacher ? '試做' : n ? '繼續' : '再考一次')));
 }
 window.ExamSprintPlayer = ExamSprintPlayer;
 window.ExamSprintBar = ExamSprintBar;
