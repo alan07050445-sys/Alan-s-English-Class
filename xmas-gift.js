@@ -22,28 +22,37 @@
   /* [點數, 權重]（合計 100）→ 平均約 479 */
   const TABLE = [[300, 26], [350, 16], [400, 14], [450, 10], [500, 10], [600, 8], [700, 5], [800, 4], [900, 2.5], [1000, 2], [1200, 1.2], [1500, .8], [2000, .5]];
 
-  function unit(str) {   // 字串 → 0~1 固定的數
+  /* v838（Alan 2026-12-30）：有兩位學生聖誕那三天沒打開，補開一天，只給他們。
+     who＝tagOf(uid)，不放名字和帳號。⚠ 這段以後也不能拿掉，不然他們那天領的星星會消失。 */
+  const EXTRA = { from: Date.parse('2026-12-30T00:00:00+08:00'), to: Date.parse('2026-12-31T00:00:00+08:00'), who: ['1koj9n7', 'lcv3ab'] };
+
+  function hash(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
     h ^= h >>> 16; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
+    return h >>> 0;
   }
+  const unit = (str) => hash(str) / 4294967296;   // 字串 → 0~1 固定的數
+  const tagOf = (uid) => hash('xmas2026b:' + uid).toString(36);
   function pick(u) {
     let left = u * TABLE.reduce((n, t) => n + t[1], 0);
     for (const [v, w] of TABLE) { left -= w; if (left < 0) return v; }
     return TABLE[0][0];
   }
   const prize = (uid) => (uid ? pick(unit(KEY + ':' + uid)) : 0);
-  const isOpen = (at) => { const t = at === undefined ? Date.now() : at; return typeof t === 'number' && t >= OPEN && t < END; };
-  const claimedAt = (treat) => { const t = treat && treat[KEY]; return isOpen(t === undefined ? null : t) ? t : 0; };
+  const isOpen = (at, uid) => {
+    const t = at === undefined ? Date.now() : at;
+    return typeof t === 'number' && ((t >= OPEN && t < END) || (!!uid && t >= EXTRA.from && t < EXTRA.to && EXTRA.who.includes(tagOf(uid))));
+  };
+  const claimedAt = (treat, uid) => { const t = treat && treat[KEY]; return isOpen(t === undefined ? null : t, uid) ? t : 0; };
 
   /* v829（Alan：「星星魔法棒當作禮物的附贈，延續整個 Christmas」）：打開過禮盒的人，魔法棒用到 12/31 晚上。
      不另外存東西——有領取時間就是有魔法棒。開關存在各自的裝置。 */
   const WAND_END = Date.parse('2027-01-01T00:00:00+08:00');
-  const wandOn = (treat, at) => !!claimedAt(treat) && (at === undefined ? Date.now() : at) < WAND_END;
+  const wandOn = (treat, at, uid) => !!claimedAt(treat, uid) && (at === undefined ? Date.now() : at) < WAND_END;
 
   function stars(treat, uid) {
-    const at = claimedAt(treat);
+    const at = claimedAt(treat, uid);
     if (!at || !uid) return { total: 0, entries: [] };
     const d = new Date(at), p2 = (n) => String(n).padStart(2, '0');
     const amount = prize(uid);
@@ -52,12 +61,12 @@
 
   /* 只寫領取時間。先跟伺服器確認有沒有領過，所以沒網路會直接失敗（畫面請他再點一次），不會假裝領到。 */
   async function claim(db, uid) {
-    if (!db || !uid || !isOpen()) throw new Error('not-open');
+    if (!db || !uid || !isOpen(undefined, uid)) throw new Error('not-open');
     const ref = db.collection('progress').doc(uid);
     const slow = new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 12000));
     const work = (async () => {
       const snap = await ref.get({ source: 'server' });
-      if (claimedAt(snap.exists && (snap.data() || {}).treat)) return false;
+      if (claimedAt(snap.exists && (snap.data() || {}).treat, uid)) return false;
       await ref.set({ treat: { [KEY]: Date.now() } }, { merge: true });
       return true;
     })();
@@ -93,5 +102,5 @@
     both._xmas = true;
     w.computeTreatStars = both;
   }
-  return { KEY, OPEN, END, TABLE, prize, pick, isOpen, doubleAt, doubleOn, doubled, claimedAt, WAND_END, wandOn, stars, claim, install };
+  return { KEY, OPEN, END, EXTRA, tagOf, TABLE, prize, pick, isOpen, doubleAt, doubleOn, doubled, claimedAt, WAND_END, wandOn, stars, claim, install };
 });

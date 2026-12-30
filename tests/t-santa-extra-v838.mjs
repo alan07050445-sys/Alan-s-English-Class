@@ -1,0 +1,21 @@
+/* v838：兩位沒打開禮盒的學生，12/30 補開一天；別人不能領 */
+import fs from 'fs';
+import { createRequire } from 'module';
+const X = createRequire(import.meta.url)('../xmas-gift.js');
+let pass = 0, fail = 0; const ok = (m, c) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + m); };
+const T = (s) => Date.parse(s + '+08:00'), day = T('2026-12-30T18:00:00');
+ok('名單是兩個人、存的是代碼', X.EXTRA.who.length === 2 && X.EXTRA.who.every(t => /^[a-z0-9]{5,8}$/.test(t)));
+X.EXTRA.who.push(X.tagOf('kid'));
+ok('⭐ 名單上的人 12/30 整天可以領，前後都不行', X.isOpen(T('2026-12-30T00:00:00'), 'kid') && X.isOpen(T('2026-12-30T23:59:59'), 'kid') && !X.isOpen(T('2026-12-31T00:00:00'), 'kid') && !X.isOpen(T('2026-12-29T23:59:59'), 'kid'));
+ok('⭐ 其他人 12/30 不能領，亂寫時間也不算', !X.isOpen(day, 'other') && !X.isOpen(day) && X.stars({ xmas2026: day }, 'other').total === 0);
+ok('⭐ 領了就算數（之後也一直在），魔法棒也有', X.stars({ xmas2026: day }, 'kid').total === X.prize('kid') && X.prize('kid') >= 300 && X.wandOn({ xmas2026: day }, T('2026-12-31T20:00:00'), 'kid'));
+ok('聖誕那三天領的照舊', X.stars({ xmas2026: T('2026-12-25T09:00:00') }, 'other').total === X.prize('other'));
+const mk = (doc) => { const wr = []; return { wr, collection: () => ({ doc: () => ({ get: async () => ({ exists: !!doc, data: () => doc }), set: async (d) => { wr.push(d); } }) }) }; };
+const real = Date.now; Date.now = () => day;
+let db = mk({}); ok('⭐ 可以領一次', await X.claim(db, 'kid') === true && db.wr[0].treat.xmas2026 === day);
+db = mk({ treat: { xmas2026: day - 9 } }); ok('⭐ 不能領第二次', await X.claim(db, 'kid') === false && !db.wr.length);
+db = mk({}); ok('⭐ 別人硬按也不會寫', await X.claim(db, 'other').then(() => false, () => !db.wr.length));
+Date.now = real;
+const sh = fs.readFileSync(new URL('../components-shell.jsx', import.meta.url), 'utf8');
+ok('畫面有把帳號帶進去判斷', !/X\.isOpen\(\)|X\.claimedAt\(treat\)/.test(sh));
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

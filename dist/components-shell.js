@@ -4243,7 +4243,7 @@ function SantaSparkle({
 /* v829 🪄 星星魔法棒：禮盒裡的第二個禮物。拿到之後全站都能用，用到 12/31。
    做題的時候只在點下去的地方冒幾顆小星星，不拉尾巴、不換游標，題目和答案才不會被蓋住。 */
 var WAND_OFF = 'alan-wand-off';
-var wandHas = treat => !!(window.__wandDemo || window.XmasGift && window.XmasGift.wandOn(treat));
+var wandHas = treat => !!(window.__wandDemo || window.XmasGift && window.XmasGift.wandOn(treat, undefined, (window._currentUser || {}).uid));
 var wandMuted = () => {
   try {
     return localStorage.getItem(WAND_OFF) === '1';
@@ -4383,7 +4383,7 @@ var santaLater = () => {
 function santaReady(user, treat, isTeacher) {
   var X = window.XmasGift;
   if (!X || !user || window.__santaDone || santaLater()) return false;
-  return santaPreview(isTeacher) || X.isOpen() && treat !== undefined && !X.claimedAt(treat);
+  return santaPreview(isTeacher) || X.isOpen(undefined, user.uid) && treat !== undefined && !X.claimedAt(treat, user.uid);
 }
 /* v824（Alan：「直接說 ho ho ho merry christmas 比較好聽」）：真人錄音。
    santa-hoho.m4a＝Freesound #536245「Ho Ho Ho, Merry Christmas!」by Cloud-10，CC0（可自由使用、不必標註）。
@@ -4410,7 +4410,7 @@ function santaVoice() {
 try {
   var X = window.XmasGift,
     n = Date.now();
-  if (X && (n > X.OPEN - 864e5 && n < X.END || /[?&]santa=1\b/.test(window.location.search))) santaLoad();
+  if (X && (n > X.OPEN - 864e5 && n < X.END || n >= X.EXTRA.from && n < X.EXTRA.to || /[?&]santa=1\b/.test(window.location.search))) santaLoad();
 } catch (e) {}
 var XG_PHASE = {
   talk: 'xg-talk',
@@ -4457,8 +4457,8 @@ function SantaGift({
     t: (2.4 + Math.random() * 2).toFixed(2)
   })), []);
   var prize = !X ? 0 : preview ? demo : X.prize(user && user.uid);
-  var claimed = !!(X && X.claimedAt(treat));
-  var open = !!(X && user && !closed && !window.__santaDone && (preview || X.isOpen() && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal' || phase === 'wand')));
+  var claimed = !!(X && X.claimedAt(treat, user && user.uid));
+  var open = !!(X && user && !closed && !window.__santaDone && (preview || X.isOpen(undefined, user.uid) && treat !== undefined && (!claimed || phase === 'shake' || phase === 'reveal' || phase === 'wand')));
   var showing = open && !mini;
 
   /* 倒數歸零的那一秒要自己出現：只在活動結束前、還沒領的時候才走秒 */
