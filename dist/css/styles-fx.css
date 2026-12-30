@@ -1367,7 +1367,7 @@
 .es-cz { width: min(820px, 100%); } .es-cz h2 { margin: 18px 0 8px; font: 700 26px/1.3 'Lora', serif; color: #1B1914; }
 .es-wb { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; padding: 12px; border-radius: 14px; background: #F3DFB4; }
 .es-wb button { min-height: 44px; padding: 6px 14px; border: 1.5px solid #CDB27A; border-radius: 10px; font: inherit; font-size: 17px; font-weight: 700; color: #1B1914; background: #FFFDF7; cursor: pointer; } .es-wb button.used { color: #6A6250; background: transparent; text-decoration: line-through; }
-.es-tx { margin: 0 0 20px; font-size: 20px; line-height: 2.25; color: #1B1914; } .es-tx mark { color: inherit; background: linear-gradient(transparent 62%, #FFDF7E 62%); }
+.es-tx { margin: 0 0 20px; font-size: 22px; line-height: 2.25; color: #1B1914; } .es-tx mark { color: inherit; background: linear-gradient(transparent 62%, #FFDF7E 62%); }
 .es-tx .gap { display: inline-block; min-width: 104px; min-height: 40px; margin: 0 3px; padding: 2px 10px; border: 0; border-bottom: 3px solid #7E2F22; border-radius: 6px 6px 0 0; font: inherit; line-height: 1.6; text-align: center; color: #7E6A4C; background: #FFFDF7; } .es-tx button.gap { cursor: pointer; } .es-tx .gap.full { font-weight: 700; color: #1B1914; } .es-tx .gap.on { background: #FFE9A8; box-shadow: 0 0 0 2px #C98B3C; }
 .es-tx .gap.good { color: #174A2F; border-color: #2F7A50; background: #DDF0E1; } .es-tx .gap.bad { color: #7E1D12; border-color: #B23A2A; background: #F8DFDA; } .es-tx .gap s { margin-right: 8px; font-weight: 400; }
 .es-go:disabled { opacity: .45; cursor: default; }
@@ -1382,16 +1382,16 @@
 .es-opts button.good { border-color: #2F7A50; color: #174A2F; background: #DDF0E1; }
 .es-opts button.bad { border-color: #B23A2A; color: #7E1D12; background: #F8DFDA; }
 .es-opts button.off { opacity: .5; }
-.es-fb { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 84px; margin-top: 14px; font-size: 18px; color: #1B1914; }
-.es-fb p { margin: 0; } .es-fb small { display: block; margin-top: 4px; font-size: 15px; color: #4E483B; }
+.es-fb { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 150px; margin-top: 18px; font-size: 24px; line-height: 1.55; color: #1B1914; }
+.es-fb p { flex: 1; margin: 0; } .es-fb b { font-size: 28px; } .es-fb small { display: block; margin-top: 8px; font-size: 22px; line-height: 1.6; color: #2F2A20; } .es-fb .es-btn { min-height: 60px; font-size: 20px; } .es-cz .es-lead { font-size: 22px; color: #2F2A20; }
 .es-score { color: #A0400F; } .es-score.ok { color: #1F5A3C; }
 .es-score b { font-family: 'Lora', serif; font-size: 104px; line-height: 1; } .es-score span { margin-left: 6px; font-size: 24px; }
 .es-miss { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 24px; padding: 0; list-style: none; }
-.es-miss li { padding: 7px 14px; border-radius: 10px; font-size: 16px; color: #4E483B; background: #EAE2D0; } .es-miss b { margin-right: 8px; color: #1B1914; }
+.es-miss li { padding: 7px 14px; border-radius: 10px; font-size: 20px; color: #4E483B; background: #EAE2D0; } .es-miss b { margin-right: 8px; color: #1B1914; }
 .es-cup { font-size: 96px; line-height: 1.1; }
 @media (max-width: 560px) {
   .es-top { padding: 10px 12px; } .es-steps li { padding-right: 10px; font-size: 13px; } .es-x { font-size: 14px; padding: 8px 4px; white-space: nowrap; }
-  .es-body { padding: 4px 16px 28px; } .es-opts button { font-size: 17px; min-height: 58px; } .es-fb { flex-direction: column; align-items: stretch; }
+  .es-body { padding: 4px 16px 28px; } .es-opts button { font-size: 17px; min-height: 58px; } .es-fb { flex-direction: column; align-items: stretch; gap: 14px; font-size: 21px; } .es-fb b { font-size: 24px; } .es-fb small { font-size: 19px; } .es-cz .es-lead { font-size: 19px; }
   .es-btn { padding: 10px 16px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .es-ov, .es-ov * { animation: none !important; } }

@@ -9325,7 +9325,7 @@ function ExamSprintPlayer({
   var isDone = s => !!mine[s] || !isTeacher && ES.passed(qmProg, grade, s);
   var [phase, setPhase] = useQM('start'); // start → cards → quiz → result → end
   var [qs, setQs] = useQM(() => ES.pick(grade, side, esMem(grade, side)));
-  var [cards, setCards] = useQM([]); // 還要背的卡（還不熟的會排到最後面再出現）
+  var [cards, setCards] = useQM([]); // 這一輪的單字卡
   var [fix, setFix] = useQM(false); // 正在把錯的練到對（不算分數）
   var [at, setAt] = useQM(0);
   var [picked, setPicked] = useQM(null);
@@ -9392,47 +9392,39 @@ function ExamSprintPlayer({
     setChk(false);
     setPhase('cloze');
   };
-  /* 背單字：全部的字。按過「會了」的記在這台裝置，中途離開回來接著背；全部會了再打開＝從頭 */
   var all = useQMM(() => ES.words(grade, side, qs.map(q => q.id)), [grade, side, qs]);
   var knowKey = esMemKey(grade, side) + ':know';
-  var [know, setKnow] = useQM([]);
-  var saveKnow = l => {
-    setKnow(l);
-    try {
-      localStorage.setItem(knowKey, JSON.stringify(l));
-    } catch (e) {}
-  };
+  /* v849（Alan：「還不熟／會了」改成上一個／下一個，比較直覺）：照順序翻，翻完最後一個就問要不要考。翻到第幾個記在這台裝置 */
+  var [ci, setCi] = useQM(0);
   var goCards = first => {
-    // first＝剛剛錯的字，排最前面
-    var l = [];
+    // first＝剛剛錯的字，排最前面；[]＝從頭；沒給＝接著上次翻到的地方
+    var n = 0;
     if (!first) {
       try {
-        l = JSON.parse(localStorage.getItem(knowKey) || '[]') || [];
+        var v = JSON.parse(localStorage.getItem(knowKey) || '0');
+        n = Array.isArray(v) ? v.length : +v || 0;
       } catch (e) {}
     }
-    l = l.filter(w => all.some(x => x.w === w)); // 拿掉的字不算
-    if (l.length >= all.length) {
-      setKnow(l);
+    if (n >= all.length) {
       setPhase('ready');
       return;
-    } // 上次已經全部背完 → 直接問要不要考
-    saveKnow(l);
-    var ks = new Set(l),
-      fs = new Set((first || []).map(x => x.w));
-    setCards(all.filter(w => !ks.has(w.w)).sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0)));
+    } // 上次已經全部翻完 → 直接問要不要考
+    var fs = new Set((first || []).map(x => x.w));
+    setCards(all.slice().sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0)));
+    setCi(n);
     setPhase('cards');
   };
-  var card = yes => {
-    var c = cards[0],
-      rest = cards.slice(1);
-    if (yes) saveKnow(know.concat([c.w]));else rest.push({
-      ...c,
-      again: true
-    });
-    setCards(rest);
-    if (!rest.length) {
+  var flip = d => {
+    var n = Math.max(0, ci + d);
+    try {
+      localStorage.setItem(knowKey, JSON.stringify(n));
+    } catch (e) {}
+    if (n >= cards.length) {
       sfx('complete');
       setPhase('ready');
+    } else {
+      sfx('tap');
+      setCi(n);
     }
   };
   /* v846（Alan：「點進去就複習單字卡，複習完直接做練習，不要跳來跳去」）：沒有考到一半的 → 不再多一頁開場，直接背 */
@@ -9656,12 +9648,12 @@ function ExamSprintPlayer({
     className: "es-link",
     onClick: () => goCards([])
   }, "\u5148\u56DE\u53BB\u80CC\u55AE\u5B57")));else if (phase === 'cards') {
-    var c = cards[0];
+    var c = cards[ci];
     body = !c ? null : /*#__PURE__*/React.createElement("div", {
       className: "es-play"
     }, /*#__PURE__*/React.createElement("div", {
       className: "es-meta"
-    }, /*#__PURE__*/React.createElement("span", null, "\u6703\u4E86 ", know.length, " / ", all.length, " \u500B"), /*#__PURE__*/React.createElement("button", {
+    }, /*#__PURE__*/React.createElement("span", null, "\u7B2C ", ci + 1, " / ", cards.length, " \u500B"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-link",
       onClick: goQuiz
@@ -9669,11 +9661,11 @@ function ExamSprintPlayer({
       className: "es-bar"
     }, /*#__PURE__*/React.createElement("i", {
       style: {
-        width: know.length / all.length * 100 + '%'
+        width: (ci + 1) / cards.length * 100 + '%'
       }
     })), /*#__PURE__*/React.createElement("div", {
       className: "es-card",
-      key: c.w + know.length + cards.length + (c.again ? 'a' : '')
+      key: c.w
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-say",
@@ -9684,12 +9676,13 @@ function ExamSprintPlayer({
     }, /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-btn",
-      onClick: () => card(false)
-    }, "\u9084\u4E0D\u719F\uFF0C\u7B49\u7B49\u518D\u770B"), /*#__PURE__*/React.createElement("button", {
+      disabled: ci === 0,
+      onClick: () => flip(-1)
+    }, "\u2190 \u4E0A\u4E00\u500B"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-btn main",
-      onClick: () => card(true)
-    }, "\u6703\u4E86 \u2192")));
+      onClick: () => flip(1)
+    }, ci + 1 < cards.length ? '下一個 →' : '看完了 →')));
   } else if (phase === 'ready') body = /*#__PURE__*/React.createElement("div", {
     className: "es-mid es-boom",
     key: 'ready' + side

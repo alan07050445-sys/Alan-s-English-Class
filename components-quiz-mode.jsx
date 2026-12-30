@@ -7185,7 +7185,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
   const isDone = (s) => !!mine[s] || (!isTeacher && ES.passed(qmProg, grade, s));
   const [phase, setPhase] = useQM('start');   // start → cards → quiz → result → end
   const [qs, setQs] = useQM(() => ES.pick(grade, side, esMem(grade, side)));
-  const [cards, setCards] = useQM([]);   // 還要背的卡（還不熟的會排到最後面再出現）
+  const [cards, setCards] = useQM([]);   // 這一輪的單字卡
   const [fix, setFix] = useQM(false);    // 正在把錯的練到對（不算分數）
   const [at, setAt] = useQM(0);
   const [picked, setPicked] = useQM(null);
@@ -7209,22 +7209,19 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
   const paused = phase === 'start' && !isTeacher ? loadRun() : null;
   const resume = () => { setQs(paused.qs); setAt(paused.at); setRight(paused.right); setWrong(paused.wrong || []); setCombo(0); setPicked(null); setFix(false); lock.current = false; setCz(paused.cz); if (paused.at < paused.qs.length) setPhase('quiz'); else openCz(paused.ca || 0); };
   const openCz = (i) => { setCa(i); setFill([]); setOn(0); setChk(false); setPhase('cloze'); };
-  /* 背單字：全部的字。按過「會了」的記在這台裝置，中途離開回來接著背；全部會了再打開＝從頭 */
   const all = useQMM(() => ES.words(grade, side, qs.map(q => q.id)), [grade, side, qs]);
   const knowKey = esMemKey(grade, side) + ':know';
-  const [know, setKnow] = useQM([]);
-  const saveKnow = (l) => { setKnow(l); try { localStorage.setItem(knowKey, JSON.stringify(l)); } catch (e) {} };
-  const goCards = (first) => {   // first＝剛剛錯的字，排最前面
-    let l = []; if (!first) { try { l = JSON.parse(localStorage.getItem(knowKey) || '[]') || []; } catch (e) {} }
-    l = l.filter(w => all.some(x => x.w === w));   // 拿掉的字不算
-    if (l.length >= all.length) { setKnow(l); setPhase('ready'); return; }   // 上次已經全部背完 → 直接問要不要考
-    saveKnow(l); const ks = new Set(l), fs = new Set((first || []).map(x => x.w));
-    setCards(all.filter(w => !ks.has(w.w)).sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0))); setPhase('cards');
+  /* v849（Alan：「還不熟／會了」改成上一個／下一個，比較直覺）：照順序翻，翻完最後一個就問要不要考。翻到第幾個記在這台裝置 */
+  const [ci, setCi] = useQM(0);
+  const goCards = (first) => {   // first＝剛剛錯的字，排最前面；[]＝從頭；沒給＝接著上次翻到的地方
+    let n = 0; if (!first) { try { const v = JSON.parse(localStorage.getItem(knowKey) || '0'); n = Array.isArray(v) ? v.length : +v || 0; } catch (e) {} }
+    if (n >= all.length) { setPhase('ready'); return; }   // 上次已經全部翻完 → 直接問要不要考
+    const fs = new Set((first || []).map(x => x.w));
+    setCards(all.slice().sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0))); setCi(n); setPhase('cards');
   };
-  const card = (yes) => {
-    const c = cards[0], rest = cards.slice(1);
-    if (yes) saveKnow(know.concat([c.w])); else rest.push({ ...c, again: true });
-    setCards(rest); if (!rest.length) { sfx('complete'); setPhase('ready'); }
+  const flip = (d) => {
+    const n = Math.max(0, ci + d); try { localStorage.setItem(knowKey, JSON.stringify(n)); } catch (e) {}
+    if (n >= cards.length) { sfx('complete'); setPhase('ready'); } else { sfx('tap'); setCi(n); }
   };
   /* v846（Alan：「點進去就複習單字卡，複習完直接做練習，不要跳來跳去」）：沒有考到一半的 → 不再多一頁開場，直接背 */
   React.useLayoutEffect(() => { if (phase === 'start' && !paused) goCards(); }, [phase, side]);
@@ -7291,17 +7288,17 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
       <><button type="button" className="es-go" autoFocus onClick={resume}>接著考</button>
         <button type="button" className="es-link" onClick={() => goCards([])}>先回去背單字</button></>
     </div>);
-  else if (phase === 'cards') { const c = cards[0]; body = !c ? null : (
+  else if (phase === 'cards') { const c = cards[ci]; body = !c ? null : (
     <div className="es-play">
-      <div className="es-meta"><span>會了 {know.length} / {all.length} 個</span><button type="button" className="es-link" onClick={goQuiz}>背好了，直接考</button></div>
-      <div className="es-bar"><i style={{ width: know.length / all.length * 100 + '%' }}/></div>
-      <div className="es-card" key={c.w + know.length + cards.length + (c.again ? 'a' : '')}>
+      <div className="es-meta"><span>第 {ci + 1} / {cards.length} 個</span><button type="button" className="es-link" onClick={goQuiz}>背好了，直接考</button></div>
+      <div className="es-bar"><i style={{ width: (ci + 1) / cards.length * 100 + '%' }}/></div>
+      <div className="es-card" key={c.w}>
         <button type="button" className="es-say" onClick={() => esSay(c.w)} aria-label={'聽 ' + c.w}>🔊</button>
         <strong>{c.w}</strong><em>{c.zh}</em><p>{c.ex}</p>
       </div>
       <div className="es-row es-two">
-        <button type="button" className="es-btn" onClick={() => card(false)}>還不熟，等等再看</button>
-        <button type="button" className="es-btn main" onClick={() => card(true)}>會了 →</button>
+        <button type="button" className="es-btn" disabled={ci === 0} onClick={() => flip(-1)}>← 上一個</button>
+        <button type="button" className="es-btn main" onClick={() => flip(1)}>{ci + 1 < cards.length ? '下一個 →' : '看完了 →'}</button>
       </div>
     </div>); }
   else if (phase === 'ready') body = (

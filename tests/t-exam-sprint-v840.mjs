@@ -42,7 +42,7 @@ const app = R('app.jsx'), qm = R('components-quiz-mode.jsx');
 ok('⭐ v846 不自動跳出來：選練習那頁自己點；老師不存紀錄', !/sprint|ExamSprint|ExamReviewCard/i.test(app) && /<window\.GuideFlow grade=\{grade\} isTeacher/.test(app) && /if \(!isTeacher\) \{\n\s*const key = ES\.keyOf/.test(qm));
 const w3 = p2.slice(0, 3).map(q => ({ ...q })), rd = ES.redo('g3', 'it', w3);
 ok('⭐ v841 錯題再練：錯幾個字就幾題，換另一句', rd.length === 3 && rd.every(x => w3.some(q => q.w === x.w && q.id !== x.id) && x.opts.length === 4));
-ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對才往下', /all\.filter\(w => !ks\.has/.test(qm) && /if \(w\.length\) startFix\(w\)/.test(qm));
+ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對才往下', /setCards\(all\.slice\(\)/.test(qm) && /flip\(-1\)\}>← 上一個/.test(qm) && /'下一個 →'/.test(qm) && /if \(w\.length\) startFix\(w\)/.test(qm));
 { const mk = R('components-mistakes.jsx'), a = mk.indexOf('function mkFromSaved'), f = new Function(mk.slice(a, mk.indexOf('\n}\n', a) + 2) + '; return mkFromSaved;')();
   const id = 'g4-2026F-W18_chal-feit-20261230', r = f({ q: 'Q', answer: 'b', itemId: id, itemTitle: id }, { itemTitle: '總複習', wrongQuestions: [{ q: 'Q', answer: 'b', choices: 'a / b / c / d' }] });
   ok('⭐ v841 錯題本：有名字、重練有原本四個選項', r.itemTitle === '總複習' && r.options.join() === 'a,b,c,d' && r.correct === 1 && f({ q: 'Q', itemId: 'x' }, undefined).q === 'Q'); }
