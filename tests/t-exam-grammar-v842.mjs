@@ -12,6 +12,8 @@ all.forEach(q => { if (q.opts && (new Set(q.opts).size !== q.opts.length || !q.o
   const c = G.choicesOf(q); if (!c.includes(q.ans) || c.some(x => x.includes(' / '))) bad.push('choices ' + q.id); });
 ok('⭐ 每題選項不重複、有正解、有解釋、點字題只有一個對的字', !bad.length); if (bad.length) console.log(bad);
 ok('⭐ 連接詞只有老師要考的 7 個，每個至少 3 題選字、2 題合併', Object.keys(G.CONJ).sort().join() === 'after,before,if,unless,until,when,while' && Object.keys(G.CONJ).every(c => B[0].filter(q => q.g === 'cj' && q.c === c).length >= 3 && B[0].filter(q => q.g === 'cb' && q.c === c).length >= 2));
+const wh = B[0].filter(q => /\bwhile\b/i.test(q.ans + ' ' + q.s) || q.c === 'while').map(q => q.g === 'cj' ? q.s.replace('___', q.ans) : q.kind === 'mc' && q.g === 'cb' ? q.ans : q.s).concat(G.NOTES[0][1].rows.find(r => r[0] === 'while')[2]);
+ok('⭐ v843 when、while 中文一樣；while 後面都是進行式；兩個不會同時當選項', G.CONJ.when === G.CONJ.while && G.NOTES[0][1].rows.filter(r => /^wh/.test(r[0])).every(r => r[1] === '當…的時候') && wh.length >= 8 && wh.every(s => /\bwhile\b [^,.]*\b(is|was|are|were) \w+ing\b/i.test(s)) && B[0].filter(q => q.g === 'cj').every(q => !['when', 'while'].every(w => q.opts.map(o => o.toLowerCase()).includes(w))));
 const cm = B[0].filter(q => q.g === 'cm');
 ok('⭐ 逗號：連接詞放第一個字要加，放中間不用', cm.every(q => /^(When|Before|After|While|Until|If|Unless) /.test(q.s) === (q.at >= 0) && q.ans.includes(',') === (q.at >= 0)) && cm.filter(q => q.at >= 0).length >= 10);
 const irr = ['hard', 'fast', 'straight', 'early', 'wide', 'late', 'near', 'far', 'high'];
@@ -30,4 +32,5 @@ const T = (x) => Date.parse(x + '+08:00'), k = G.keyOf(0, T('2027-01-02T12:00:00
 ok('⭐ 只有 G4、12/30～1/6；過了一關換下一關（隔天不用重來）', G.isOn('g4', T('2026-12-30T00:00:00')) && !G.isOn('g4', T('2027-01-07T00:00:00')) && !G.isOn('g3', T('2027-01-01T00:00:00')) && G.nextStage({}) === 0 && G.nextStage({ [k]: { done: 0 } }) === 0 && G.nextStage({ [k]: { done: 20 } }) === 1);
 const qm = R('components-quiz-mode.jsx');
 ok('接線：大廳有入口、離線快取有檔、老師不存紀錄', /ExamGrammarBar grade=/.test(R('app.jsx')) && /exam-grammar\.js\?v=/.test(R('index.html')) && /\/exam-grammar\.js/.test(R('sw.js')) && /if \(!isTeacher\) \{\n\s*egStore\('run'/.test(qm));
+ok('⭐ v843 老師考到一半也能直接換關，學生不行', /onClick=\{\(\) => go\(i\)\} disabled=\{phase === 'quiz' && !isTeacher\}/.test(qm));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

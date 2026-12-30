@@ -9709,6 +9709,7 @@ function ExamGrammarPlayer({
     lock.current = false;
     setPhase('quiz');
   };
+  /* v843：老師試做，考到一半也能直接點別關；學生考試中不能換關 */
   var go = n => {
     clearTimeout(timer.current);
     setSt(n);
@@ -9790,7 +9791,7 @@ function ExamGrammarPlayer({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => go(i),
-    disabled: phase === 'quiz',
+    disabled: phase === 'quiz' && !isTeacher,
     "aria-current": i === st ? 'step' : undefined
   }, /*#__PURE__*/React.createElement("span", null, isDone(i) ? '✓' : i + 1), s.zh))));
   var body;
@@ -9999,7 +10000,7 @@ function ExamGrammarBar({
     className: "shell"
   }, /*#__PURE__*/React.createElement("div", {
     className: "es-strip eg-strip"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "\u671F\u672B\u6587\u6CD5\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, isTeacher ? '你試做不會存紀錄。' : n === 3 ? '三關都過了 ✓' : '複合句、副詞、副詞比較級' + (n ? `　過了 ${n} / 3 關` : ''))), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "\u671F\u672B\u6587\u6CD5\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, isTeacher ? '你試做不會存紀錄，三關隨時可以直接點。' : n === 3 ? '三關都過了 ✓' : '複合句、副詞、副詞比較級' + (n ? `　過了 ${n} / 3 關` : ''))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-btn main",
     onClick: () => setOpen(true)

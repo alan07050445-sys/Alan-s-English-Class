@@ -3,6 +3,7 @@
  * 三關：① Complex Sentences ② Adverbs ③ Comparative & Superlative。每關先看重點，再考 20 題，80 分過關，錯的練到對。
  * 範圍是 Alan 指定的：
  *   · 連接詞只考 7 個：before after when while until（時間）、if unless（條件）
+ *   · when 和 while 中文都教「當…的時候」（Alan 12/30）；while 後面一律用進行式，兩個不會放在同一題的選項裡
  *   · 逗號老師必考：連接詞放第一個字 → 後面那句前面要加逗號；放中間不用
  *   · 副詞：是不是副詞、在句子裡找出來、分 How／Where／When
  *   · 比較級：-ly 的用 more／the most；hard fast straight early wide late near far high 加 -er／-est；一定要有情境題
@@ -14,7 +15,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const FROM = Date.parse('2026-12-30T00:00:00+08:00'), TO = Date.parse('2027-01-07T00:00:00+08:00');   // 1/6（三）整天都還在
   const N = 20, PASS = 80, WEEK = 'g4-2026F-W18';
-  const CONJ = { when: '當…的時候', while: '當…的同時（兩件事一起發生）', before: '在…之前', after: '在…之後', until: '直到…為止', if: '如果', unless: '除非' };
+  const CONJ = { when: '當…的時候', while: '當…的時候', before: '在…之前', after: '在…之後', until: '直到…為止', if: '如果', unless: '除非' };
 
   /* ① 子句：D＝有連接詞、話還沒說完；I＝自己就是完整的句子。大小寫和句點都拿掉，不然看標點就知道答案 */
   const ID = `
@@ -78,7 +79,7 @@ While the baby was sleeping/ everyone was quiet.
 We ran inside when it started to rain.
 Brush your teeth before you go to bed.
 They cleaned the classroom after the party ended.
-I read a book while my brother took a nap.
+I read a book while my brother was taking a nap.
 Wait here until the light turns green.
 You can join us if you finish your work.
 He will not come unless you call him.`;
@@ -86,8 +87,8 @@ He will not come unless you call him.`;
   const CB = `
 I opened the door. The cat ran out. (when)|When I opened the door, the cat ran out.|When I opened the door the cat ran out.|When I opened the door. The cat ran out.
 The bell rang. The students stood up. (when)|The students stood up when the bell rang.|The students stood up, when the bell rang.|The students stood up. When the bell rang.
-Dad drove the car. Mom read the map. (while)|While Dad drove the car, Mom read the map.|While Dad drove the car Mom read the map.|Dad drove the car. While Mom read the map.
-I set the table. My sister made a salad. (while)|I set the table while my sister made a salad.|I set the table, while, my sister made a salad.|I set the table. While my sister made a salad.
+Dad was driving the car. Mom read the map. (while)|While Dad was driving the car, Mom read the map.|While Dad was driving the car Mom read the map.|While Dad was driving the car. Mom read the map.
+I set the table. My sister was making a salad. (while)|I set the table while my sister was making a salad.|I set the table, while, my sister was making a salad.|I set the table. While my sister was making a salad.
 We put on our coats. We went outside. (before)|Before we went outside, we put on our coats.|Before we put on our coats, we went outside.|Before we went outside we put on our coats.
 She knocked on the door. She went in. (before)|She knocked on the door before she went in.|She went in before she knocked on the door.|She knocked on the door. Before she went in.
 The movie ended. We went home. (after)|After the movie ended, we went home.|After we went home, the movie ended.|After the movie ended we went home.
@@ -270,7 +271,7 @@ Judy got every note right on the piano. Alex played many wrong notes.|Judy playe
   /* 每關的重點（考前先看） */
   const NOTES = [
     [{ t: '兩種子句', rows: [['Independent', '意思完整，可以自己當一句', 'The rain stopped.'], ['Dependent', '開頭有連接詞，話還沒說完', 'when the rain stopped']] },
-      { t: '時間的連接詞', rows: [['before', '在…之前', 'Wash your hands before you eat.'], ['after', '在…之後', 'We went home after the movie ended.'], ['when', '當…的時候', 'When the bell rang, we stood up.'], ['while', '兩件事同時發生', 'Dad cooked while I set the table.'], ['until', '直到…為止', 'We waited until the bus came.']] },
+      { t: '時間的連接詞', rows: [['before', '在…之前', 'Wash your hands before you eat.'], ['after', '在…之後', 'We went home after the movie ended.'], ['when', '當…的時候', 'When the bell rang, we stood up.'], ['while', '當…的時候', 'Dad cooked while I was setting the table.'], ['until', '直到…為止', 'We waited until the bus came.']] },
       { t: '條件的連接詞', rows: [['if', '如果', 'If it rains, we will stay home.'], ['unless', '除非（＝如果不…）', 'You will be late unless you hurry.']] },
       { t: '逗號（老師必考！）', star: true, rows: [['連接詞放第一個字', '後面那句前面，要加逗號', 'When I got home, it was dark.'], ['連接詞放中間', '不用加逗號', 'It was dark when I got home.']] }],
     [{ t: '副詞描述誰', rows: [['動詞', '怎麼做、在哪、什麼時候', 'She sings beautifully.'], ['形容詞', '多…', 'The box is very heavy.']] },

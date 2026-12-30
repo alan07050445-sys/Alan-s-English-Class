@@ -7330,6 +7330,7 @@ function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
   const start = (list, isFix) => { clearTimeout(timer.current); setQs(list); setFix(!!isFix); setAt(0); setPicked(null); setTyped(''); setRight(0); setWrong([]); lock.current = false; setPhase('quiz'); };
   const exam = () => start(EG.pick(st, egStore('mem' + st)));
   const resume = () => { setQs(paused.qs); setFix(false); setAt(paused.at); setRight(paused.right); setWrong(paused.wrong); setPicked(null); setTyped(''); lock.current = false; setPhase('quiz'); };
+  /* v843：老師試做，考到一半也能直接點別關；學生考試中不能換關 */
   const go = (n) => { clearTimeout(timer.current); setSt(n); setPhase('start'); };
   const finish = (r, w) => {
     if (fix) { if (w.length) { setWrong(w); start(EG.redo(st, w), true); } else { sfx('complete'); setPhase('fixed'); } return; }
@@ -7353,7 +7354,7 @@ function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
     if (good) timer.current = setTimeout(() => next(r, w), 1300);
   };
   const steps = (<ol className="es-steps eg-steps" aria-label="三個關卡">{EG.STAGES.map((s, i) => (
-    <li key={s.id} className={i === st ? 'now' : isDone(i) ? 'done' : ''}><button type="button" onClick={() => go(i)} disabled={phase === 'quiz'} aria-current={i === st ? 'step' : undefined}><span>{isDone(i) ? '✓' : i + 1}</span>{s.zh}</button></li>))}</ol>);
+    <li key={s.id} className={i === st ? 'now' : isDone(i) ? 'done' : ''}><button type="button" onClick={() => go(i)} disabled={phase === 'quiz' && !isTeacher} aria-current={i === st ? 'step' : undefined}><span>{isDone(i) ? '✓' : i + 1}</span>{s.zh}</button></li>))}</ol>);
   let body;
   if (phase === 'start') body = (
     <div className="es-mid es-boom" key={'s' + st}>
@@ -7411,7 +7412,7 @@ function ExamGrammarBar({ grade, qmProg, isTeacher }) {
   const [open, setOpen] = useQM(false);
   const EG = window.ExamGrammar; if (!EG || (!open && !EG.isOn(grade)) || grade !== 'g4') return null;
   const n = EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length;
-  return (<div className="shell"><div className="es-strip eg-strip"><div><b>期末文法總複習</b><span>{isTeacher ? '你試做不會存紀錄。' : n === 3 ? '三關都過了 ✓' : '複合句、副詞、副詞比較級' + (n ? `　過了 ${n} / 3 關` : '')}</span></div>
+  return (<div className="shell"><div className="es-strip eg-strip"><div><b>期末文法總複習</b><span>{isTeacher ? '你試做不會存紀錄，三關隨時可以直接點。' : n === 3 ? '三關都過了 ✓' : '複合句、副詞、副詞比較級' + (n ? `　過了 ${n} / 3 關` : '')}</span></div>
     <button type="button" className="es-btn main" onClick={() => setOpen(true)}>{isTeacher ? '試做' : n === 3 ? '再練一次' : n ? '繼續' : '開始'}</button></div>
     {open && <ExamGrammarPlayer qmProg={qmProg} isTeacher={isTeacher} onClose={() => setOpen(false)}/>}</div>);
 }
