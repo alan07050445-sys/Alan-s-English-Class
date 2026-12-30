@@ -590,6 +590,7 @@ function App() {
   //       不再從 sessionStorage 還原上次停在哪頁（推翻 v301 的「停在原本那頁」）。
   const [viewLanding,     setViewLanding]     = useAppState(true);
   const [santaCue, setSantaCue] = useAppState(false);   // v823：封面按「進入課程」→ 聖誕老人先送禮盒
+  const [sprint, setSprint] = useAppState('');   // v840 🎯 期末單字總複習：開著的時候＝年級
   const [farewell,        setFarewell]        = useAppState(false); // v301: 登出「期待下次見面」過場（別太突兀）
   const [myProgressItems, setMyProgressItems] = useAppState({}); // raw Firestore items (incl. wrongQuestions)
   // v362: 每日簽到
@@ -3621,7 +3622,10 @@ function App() {
     if (/^g\d$/.test(target)) { try { localStorage.setItem(homeGradeKey(), target); } catch(e) {} }
     setEntered(true);
     try { sessionStorage.setItem('alan-entered', '1'); } catch(e) {}
+    if (sprintDue(target)) setSprint(target);   // v840：考前這幾天，學生一進教室就直接開始單字總複習
   };
+  const sprintDue = (g) => !!(window.ExamSprint && user && !isTeacher && window.ExamSprint.isOn(g) && window.ExamSprint.nextSide(qmProgress, g)
+    && !(window.santaReady && window.santaReady(user, myTreat, isTeacher)));
 
   /* v839（Alan：「我到 G3、G4、G5 全部都要重新開，是不是有點麻煩」）：
      老師在教室裡直接換班——不回門口頁、編輯模式不關、停在同一週。學生沒有這個。 */
@@ -3695,7 +3699,11 @@ function App() {
   if (authReady) {
     if (viewLanding) {
       // "回首頁" from inside the app — show the landing again, with a way back.
-      const goCourse = () => runWave(() => { setSantaCue(false); setViewLanding(false); });
+      const goCourse = () => runWave(() => {
+        setSantaCue(false); setViewLanding(false);
+        const g = boundGrade || readHomeGrade();   // v840：總複習期間，學生按「進入課程」不經過門口頁，直接開始
+        if (g && window.ExamSprint && window.ExamSprint.isOn(g) && user && !isTeacher && window.ExamSprint.nextSide(qmProgress, g)) { handleSelectGrade(g); setSprint(g); }
+      });
       appContent = (
         <React.Fragment>
         <window.LoginScreen
@@ -3998,6 +4006,7 @@ function App() {
             </div>
           )}
 
+          {!ewOn && !catView && window.ExamSprintBar && <window.ExamSprintBar grade={grade} qmProg={qmProgress} isTeacher={isTeacher} onOpen={() => setSprint(grade)}/>}
           {/* ── QUIZ MODE ── */}
           <div key={weekId} className={slideDir ? `week-slide-${slideDir}` : ''}>
           {/* v839：剛換年級、這一班的雲端資料還沒到 → 先不給編輯，免得拿裝置裡的舊副本改 */}
@@ -4678,6 +4687,9 @@ function App() {
           {/* 🎅 v822：聖誕倒數歸零（12/25）之後，聖誕老人從右上角下來送禮盒 */}
           {user && window.SantaGift && (
             <window.SantaGift user={user} treat={myTreat} isTeacher={isTeacher}/>
+          )}
+          {sprint && sprint === grade && window.ExamSprintPlayer && (
+            <window.ExamSprintPlayer key={sprint} grade={sprint} qmProg={qmProgress} isTeacher={isTeacher} onClose={() => { setSprint(''); scrollPageToTop(); }}/>
           )}
           {starsOpen && user && (
             <window.StarsPanel user={user} onClose={() => setStarsOpen(false)}
