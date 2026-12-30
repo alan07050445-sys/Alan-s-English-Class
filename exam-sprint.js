@@ -4,7 +4,7 @@
  *   外師「全部」單字卡背過（還不熟的會再出現）→ 開始考：隨機 20 題填空＋兩篇文章填空（v847，各 6 格）→ 80 分以上過關 → 錯的再出，練到對 → 中師一樣。
  *   不到 80 分 → 再考 20 題，或先回去背單字。
  *   · 只有填空（Alan：不用配對）。範圍＝期中考之後的單字（2026F W11 起）。
- *     ⚠ 只放 Alan 指定的課：G4 中師＝Echidna 8 字＋Platypus 8 字，「中師額外單字」不考（v845，也不當選項）；G3 中師＝Wolves 16 字。字單鎖在 tests/t-exam-sprint-v840.mjs。
+ *     ⚠ 只放 Alan 指定的課：G4 中師＝Echidna 8 字＋Platypus 8 字，「中師額外單字」不考（v845，也不當選項）；G3 中師＝Wolves 16 字；G6（v848）＝Week 17 整合好的外師 30 字、中師 20 字（W14「額外單字」不考）。字單鎖在 tests/t-exam-sprint-v840.mjs。
  *   · 題目一題一題寫好放在這裡，不是 AI 現場出的：每題都有明確線索（方括號那段，答完會標出來），另外三個選項放進去一定不通。
  *   · 每個字兩句；上次錯的字先，再來是沒出過的字；同一回合不會出現同一句，重練時優先換另一句。
  *   · v846（學生說一進來就被帶去考試很麻煩）：不自動跳出來，「選練習」那頁直接放期末單字、期末文法兩張大卡。每一邊過關一次就算完成；想再考可以再進去，每天各拿一次星星（挑戰題的規則：80 分以上 3 顆）。
@@ -20,7 +20,7 @@
   /* 12/31 Alan：「全部都不要給學生用，我要全部測試一遍，只有我的老師帳號可以用」→ false＝只有老師看得到（信、單字、文法都是）。
      Alan 說可以開放了才改成 true。 */
   const OPEN = false;
-  const WEEK = { g3: '2026F-W18', g4: 'g4-2026F-W18' };
+  const WEEK = { g3: '2026F-W18', g4: 'g4-2026F-W18', g6: 'g6-2026F-W18' };
   const SIDES = [{ id: 'it', zh: '外師' }, { id: 'lt', zh: '中師' }];
   /* 單字|中文|句子（___＝空格，[ ]＝線索）|三個錯的選項 */
   const RAW = {
@@ -294,6 +294,109 @@ survival|生存|Water is important for ___. [Without it, animals will die].|coll
 survival|生存|The hikers were lost in the snow. Finding food and a warm place was important for their ___, [or they could die].|burrow, collection, specimen
 sense|感官|Dogs have a great ___ [of smell].|burrow, specimen, collection
 sense|感官|People who cannot see use their ___ [of touch to read with their fingers].|burrow, specimen, collection` },
+    g6: { it: String.raw`
+vanished|消失；不見|The magician waved his hand, and the rabbit ___. [No one could see it anymore].|shouted, multiplied, arrived
+vanished|消失；不見|My keys were on the table a minute ago, but now they have ___. [I cannot find them anywhere].|spoken, grown, laughed
+miserable|悲慘的；痛苦的|It rained all day, his tent broke, and he was cold and hungry. He felt ___ [and wanted to cry].|beneficial, therapeutic, cheerful
+miserable|悲慘的；痛苦的|The lost puppy looked so ___ that [everyone felt sorry for it].|equestrian, beneficial, cheerful
+irritable|易怒的；煩躁的|When my brother does not sleep enough, he is ___ [and gets angry at small things].|cheerful, patient, generous
+irritable|易怒的；煩躁的|Dad was hungry and tired, so he was ___. [Even a small noise made him shout].|calm, delighted, patient
+threateningly|威脅地|The dog [showed its teeth and growled] ___ at the stranger.|kindly, happily, gently
+threateningly|威脅地|["Give me your money, or you will be sorry,"] the thief said ___.|politely, joyfully, gratefully
+impetuous|衝動的；魯莽的|Leo is ___. He [jumps into things quickly without thinking first].|careful, patient, wise
+impetuous|衝動的；魯莽的|It was the most ___ decision of her life: she [bought the car in two minutes without asking anyone].|careful, hesitant, thoughtful
+dominate|支配；控制|The biggest male chimpanzee wants to ___ the group and [control all the others].|obey, thank, forget
+dominate|支配；控制|One strong team can ___ the game when [it controls the ball the whole time].|lose, ignore, forget
+ravine|峽谷；深谷|The river cut deep into the land and made a ___ [with steep walls on both sides].|meadow, desert, beach
+ravine|峽谷；深谷|The hikers needed a rope bridge to cross the ___, because [it was very deep and narrow].|meadow, foliage, classroom
+foliage|葉子；枝葉|In fall, the ___ turns [red and yellow, and then the leaves drop to the ground].|ravine, frost, clamor
+foliage|葉子；枝葉|The monkey hid in the thick ___. We could only see [leaves and branches].|frost, clamor, motivation
+retreated|撤退；退縮|The soldiers saw that they were losing, so they ___ [and went back to their camp].|attacked, celebrated, advanced
+retreated|撤退；退縮|When the fire got too hot, the firefighters ___ [to a safer place behind the wall].|melted, slept, exploded
+community|群體；社群|The people in this ___ [live in the same area and help one another].|ravine, foliage, frost
+community|群體；社群|Everyone in our ___ [came together to clean the park near our homes].|motivation, clamor, foliage
+therapeutic|有療效的|Riding horses is ___ for sick children. [It helps them heal and feel better].|miserable, impetuous, harmful
+therapeutic|有療效的|After her injury, she took ___ baths in warm water [to make her leg heal faster].|miserable, impetuous, dangerous
+strength|力量|She lifts weights every day to build her ___. [Now she can carry very heavy boxes].|frost, foliage, vexation
+strength|力量|An elephant has the ___ [to pull down a whole tree].|foliage, frost, vexation
+beneficial|有益的|Vegetables are ___ to your body. [They help you stay healthy].|harmful, miserable, hesitant
+beneficial|有益的|The new playground was ___ to everyone: [children got exercise, and parents made new friends].|harmful, impetuous, irritable
+motivation|動力|His ___ for practicing every day is [that he really wants to win the race].|foliage, ravine, frost
+motivation|動力|When I feel like giving up, my coach's kind words give me the ___ [to keep trying].|vexation, clamor, frost
+hesitant|猶豫的|She was ___ to jump into the pool. [She was not sure, so she stood at the edge for a long time].|beneficial, therapeutic, equestrian
+hesitant|猶豫的|The new student gave a ___ answer. [He spoke slowly because he was not sure].|confident, therapeutic, paralyzed
+paralyzed|癱瘓的|After the accident, his legs were ___. [He could not move them at all], so he used a wheelchair.|beneficial, hesitant, engrossed
+paralyzed|癱瘓的|The spider's poison left the insect ___. [It was alive, but it could not move at all].|energetic, impetuous, generous
+dressage|馬術盛裝舞步|In ___, [the horse and rider perform graceful steps, almost like dancing].|archery, swimming, soccer
+dressage|馬術盛裝舞步|The judges gave the horse a high score in ___ because [every careful step matched the music].|archery, chess, swimming
+equestrian|馬術的|Horse jumping is an Olympic ___ sport, because [the athletes ride horses].|water, winter, ball
+equestrian|馬術的|She wears a helmet and boots to her ___ lessons, where [she learns to ride a horse].|piano, cooking, swimming
+independence|獨立|Grandpa wants to keep his ___. [He cooks, shops, and does everything by himself without help].|vexation, clamor, foliage
+independence|獨立|The country won its ___ [and was no longer ruled by another country].|foliage, vexation, dressage
+stability|穩定性|A chair with four strong legs has good ___. [It does not shake or fall over].|motivation, clamor, independence
+stability|穩定性|The rider tried to keep her ___ on the horse [so that she would not fall off].|foliage, frost, clamor
+stray|流浪的|The ___ cat [has no home and no owner], so it sleeps in the street.|wealthy, equestrian, therapeutic
+stray|流浪的|We took the ___ dog to the shelter because [nobody owned it].|wooden, beneficial, equestrian
+trespass|擅自闖入|The sign says "Private Land." Do not ___. [You cannot go in without permission].|intercede, vanish, sneeze
+trespass|擅自闖入|The farmer was angry because people often ___ [on his field without asking him].|intercede, dominate, forgive
+disappear|消失|When the sun comes out, the snow will slowly ___ [until there is nothing left].|trespass, intercede, dominate
+disappear|消失|The plane flew into the clouds, and we watched it ___. [Then we could not see it anymore].|trespass, intercede, whisper
+mongrel|雜種狗|My dog is a ___. [Its mother is a poodle, and its father is a mix of many different kinds of dogs].|goldfish, ravine, parrot
+mongrel|雜種狗|It was not an expensive dog. It was just a ___, [a mix of many kinds of dogs].|ravine, kitten, parrot
+frost|霜|On the cold winter morning, [a thin layer of white ice covered the grass]. It was ___.|foliage, clamor, sunshine
+frost|霜|The ___ on the window [was white and icy, and it melted] when the sun came up.|foliage, ravine, clamor
+engrossed|全神貫注的|He was so ___ in his book that [he did not hear the phone ring].|paralyzed, hesitant, beneficial
+engrossed|全神貫注的|The children were ___ in the movie. [They did not look away even once].|uninterested, therapeutic, hesitant
+intercede|替人求情|Two boys were in trouble, so their friend tried to ___ for them. [He asked the teacher not to punish them].|trespass, vanish, retreat
+intercede|替人求情|Please ___ for me! [Talk to the king and ask him to let me go].|trespass, disappear, compete
+waifs|流浪兒|The ___ [had no homes and no parents], so they slept in the street.|ravines, teachers, judges
+waifs|流浪兒|The kind woman gave food and beds to the ___, [poor children who lived alone on the street].|ravines, kings, riders
+vexation|惱怒|Mom sighed in ___ when [we broke the same window for the third time].|delight, independence, foliage
+vexation|惱怒|His face showed his ___. [He was annoyed because the bus was late again].|joy, independence, dressage
+clamor|喧鬧聲|There was a great ___ in the hall. [Everyone was shouting at the same time].|silence, frost, foliage
+clamor|喧鬧聲|The ___ of [car horns, loud music, and shouting people] kept me awake all night.|silence, foliage, stability
+`, lt: String.raw`
+companion|夥伴；同伴|Grandma's dog is her best ___. [It goes everywhere with her and keeps her from feeling lonely].|hurdle, enemy, ravine
+companion|夥伴；同伴|I do not like to travel alone, so I always take a ___ [to go with me].|hurdle, bluff, corral
+anxiety|焦慮；不安|Before the big test, she was full of ___. [Her hands were shaking, and she could not stop worrying].|joy, confidence, pride
+anxiety|焦慮；不安|Speaking in front of the class gives him ___. [He feels worried and scared].|confidence, pleasure, relief
+illustrate|說明；舉例解釋|The teacher drew a picture to ___ her idea, [so everyone could understand it].|exclude, forget, hide
+illustrate|說明；舉例解釋|Let me ___ my point [with an example].|exclude, forget, ignore
+hurdle|障礙；困難|Learning to read was a big ___ for Tim. [It was very difficult, but he worked hard and got past it].|benefit, companion, gift
+hurdle|障礙；困難|Not having enough money was the biggest ___ [that stopped them from finishing the new school].|benefit, reward, companion
+handler|動物訓練員|The dog's ___ [trains it and gives it commands].|whinny, corral, hurdle
+handler|動物訓練員|At the zoo, the elephant's ___ [feeds it and teaches it what to do].|hurdle, bluff, ravine
+exclude|排除；不包括|It is not kind to ___ someone from the game. [Everyone should be able to play].|benefit, illustrate, praise
+exclude|排除；不包括|Please ___ the broken toys. [Do not put them in the box with the good ones].|include, illustrate, benefit
+objective|目標；目的|Our ___ is [to collect 500 books by June]. We will work hard to reach it.|anxiety, companion, corral
+objective|目標；目的|The main ___ of the game is [to get the ball into the net].|companion, handler, stallion
+benefit|好處；使受益|One ___ of reading with a dog is [that children feel calm and read better].|hurdle, danger, corral
+benefit|好處；使受益|Exercise can ___ your health. [It makes your heart stronger].|harm, exclude, corral
+elaborate|詳細說明；精心設計的|Your answer is too short. Can you ___ [and give us more details]?|whinny, exclude, skitter
+elaborate|詳細說明；精心設計的|The queen's dress was very ___, [with hundreds of tiny flowers, beads, and gold lines].|plain, empty, hungry
+volunteer|志工；自願做|She works at the animal shelter as a ___. [She helps for free because she wants to].|hurdle, stallion, customer
+volunteer|志工；自願做|Who will ___ to clean the classroom? [Raise your hand if you want to help].|refuse, forget, skitter
+mill|原地打轉|The cows had no place to go, so they began to ___ around, [walking in circles in the same place].|fly, elaborate, illustrate
+mill|原地打轉|Before the gate opened, the horses could only ___ around in the pen. [They moved in circles and went nowhere].|swim, illustrate, volunteer
+skitter|輕快地跑動|We turned on the light and saw the little mice ___ [quickly across the floor on their tiny feet].|whinny, elaborate, volunteer
+skitter|輕快地跑動|Small lizards ___ [over the rocks with quick, light steps].|elaborate, whinny, illustrate
+quivering|顫抖|The horse's ___ showed that she was afraid. [Her whole body was shaking].|sleeping, laughing, singing
+quivering|顫抖|I felt the ___ of the little bird in my hand. [It could not stop shaking] because it was cold.|singing, corral, bluff
+bluff|懸崖|He stood at the edge of the ___ and looked down. [The ground was far, far below him].|corral, hurdle, puddle
+bluff|懸崖|The horses could not go any further. They were on top of a ___, [a high, steep cliff].|stallion, corral, companion
+corral|畜欄|The cowboy led the horses into the ___ [and closed the gate so that they could not run away].|bluff, whinny, hurdle
+corral|畜欄|They built a ___ [with a wooden fence all around it to keep the horses inside].|bluff, stallion, mustang
+mustang|野馬|The ___ is [a wild horse that lives free on the plains]. No one owns it.|corral, handler, companion
+mustang|野馬|It took many weeks for the cowboy to tame the ___, because [the wild horse had never had a rider].|bluff, corral, ravine
+stallion|公馬|The ___ is [a male horse, and he protects the mares in his herd].|corral, handler, bluff
+stallion|公馬|The foal's mother is a mare, and its father is a big black ___. [He is the male horse that leads the herd].|corral, bluff, ravine
+ravine|峽谷|The horses ran down into the ___, [a deep, narrow valley with steep sides].|corral, stallion, hurdle
+ravine|峽谷|Long ago, a river cut through the rock and left a deep ___ [between the two hills].|companion, stallion, mustang
+whinny|嘶鳴|Horses ___ [to call to each other]. It is [a loud, high sound].|elaborate, illustrate, volunteer
+whinny|嘶鳴|I heard the mare ___ [in a high voice when she saw her baby].|elaborate, volunteer, illustrate
+triumphantly|得意洋洋地|"We won! We won!" the players shouted ___ [and held up the gold cup].|sadly, nervously, silently
+triumphantly|得意洋洋地|After he finally caught the wild horses, the cowboy rode home ___, [proud that he had won].|angrily, sadly, fearfully
+` }
   };
   const memo = {};
   function bank(g, side) {
@@ -350,6 +453,15 @@ sense|感官|People who cannot see use their ___ [of touch to read with their fi
   /* v847 文章填空（Alan：20 題後面再兩篇；word bank 10 個字、填 6 個、4 個用不到；每一格只能有一個字說得通）
      {字}＝空格，[ ]＝線索（對完答案會標黃線），x＝用不到的 4 個字。改文章一定要重新檢查「其他 9 個字放進去都不通」。 */
   const CLOZE = {
+    g6it: [
+      { t: 'In the Forest', x: 'dressage, frost, hesitant, motivation', s: 'Anna went into the forest to study chimpanzees. The {foliage} was so thick that [she could see only green leaves above her]. She walked along a deep {ravine} [with steep walls of rock on both sides]. Suddenly, a big male chimpanzee stared at her. He [shook a branch and showed his teeth] {threateningly}. Anna slowly {retreated} [and went back to a safe place behind a tree]. This male wanted to {dominate} the group. [All the others were afraid of him and did what he wanted]. Anna watched them every day. The chimpanzees [shared food, cleaned each other, and took care of the babies together]. They lived in a close {community}.' },
+      { t: 'Riding Again', x: 'mongrel, clamor, trespass, foliage', s: 'After a car accident, the legs of a girl named Emma were {paralyzed}. [She could not move them], so she had to use a wheelchair. It was the most {miserable} time of her life. [She cried every night, and nothing made her happy]. Then a doctor told her about {therapeutic} riding, which [uses horses to help sick people get better]. At first, Emma was {hesitant} to get on the horse. [She was not sure that it was safe, so she waited a long time]. But she kept trying. She slowly built {strength} in her arms, [and soon she could pull her whole body up]. Today Emma [goes to school, cooks, and gets dressed all by herself]. She is proud of her {independence}.' },
+      { t: 'The Dog and Mr. Lee', x: 'dressage, ravine, engrossed, waifs', s: 'It was a cold morning, and [thin white ice covered the grass]. Ben stepped on the {frost} and saw a {stray} dog. [It had no home and no owner]. Ben took it home, but the dog loved to run. It often ran into the garden of Mr. Lee, [even though the sign said "Do Not Enter"]. "Your dog must not {trespass} [on my land]!" said Mr. Lee. His {vexation} grew [every time he saw his broken flowers, and he shouted angrily]. He wanted to send the dog away. So Ben asked his sister to {intercede} for the dog. [She asked Mr. Lee to give it one more chance]. He said yes. Ben fixed the fence, and the dog stayed home. Soon the anger of Mr. Lee began to {disappear}, [and one day it was all gone].' },
+      { t: 'A Day at the Horse Show', x: 'waifs, frost, foliage, ravine', s: 'Lily went to the {equestrian} show in the city. [All the athletes there ride horses]. First, she watched the {dressage}. [The horses moved with slow, beautiful steps, as if they were dancing]. Lily was so {engrossed} in the show that [she forgot to eat her lunch]. Next, a new rider came out. He was young and {impetuous}. [He started before the bell rang and rode too fast without thinking]. His horse jumped, and he lost his {stability} [and almost fell off]. There was a great {clamor}. [Everyone in the crowd shouted at the same time]. Luckily, no one was hurt.' }],
+    g6lt: [
+      { t: 'Reading to Rusty', x: 'corral, stallion, whinny, bluff', s: 'Reading was a big {hurdle} for Max. [It was very hard for him, and he made many mistakes]. When he had to read aloud in class, he was full of {anxiety}. [His hands shook, and he worried all day]. Then he heard about Rusty, a dog that listens to children read. Many people {volunteer} at the library with their dogs. [They help for free because they want to]. "We do not {exclude} anyone," they say. ["Every child can join us."] Their {objective} is [to help every child finish one book a month]. Rusty never laughs at mistakes. He [sits next to Max every time, like a good friend], so Max calls him his best {companion}.' },
+      { t: 'The Cowboy and the Wild Horses', x: 'objective, hurdle, anxiety, elaborate', s: 'A cowboy followed a group of wild horses. Their leader was a big black {stallion}, [the strongest male horse in the group]. The horses ran down into a deep {ravine}, [a narrow valley with steep walls]. Then a storm came. The horses were afraid, and the cowboy could hear them {whinny}. [They cried out in high, loud voices]. After the rain, he rode behind them and led them into the {corral}. [It had a strong wooden fence, so they could not get out]. The horses had nowhere to go, so they began to {mill} around, [walking in circles in the same place]. The cowboy raised his hat {triumphantly} [and shouted, "I did it!"]' },
+      { t: 'The Animal Talk', x: 'corral, bluff, ravine, triumphantly', s: 'Mei gave a talk about animals. She was scared, and everyone could hear the {quivering} in her voice. [It would not stop shaking]. First, she [drew a picture on the board] to {illustrate} [what a lizard looks like]. "Small lizards {skitter} [over the hot sand with quick, light steps]," she said. Her teacher asked her to {elaborate} on this. ["Please tell us more details,"] he said. Next, Mei talked about the {mustang}, [a wild horse that lives free and has no owner]. At the end, she explained one {benefit} of learning about animals: [it helps us take better care of them].' }],
     g3it: [
       { t: 'The Lake Trip', x: 'seasons, symmetry, blind, numbers', s: 'Sam and his sister wanted to cross the lake. They [tied six logs together] to make a {raft}, and it floated on the water. They sailed to a small {island}. It had trees, white sand, and [water on every side]. Soon they were very {hungry} because [they had not eaten any lunch]. Sam had only one sandwich, so he [cut it in half] to {share} it [with his sister]. Then dark clouds came. A bird cried loudly to {warn} them [that a storm was coming]. They quickly went home. The next morning, the rain stopped, and they saw a {rainbow} with [seven colors across the sky].' },
       { t: 'Helping Grandma', x: 'hunt, danger, colony, blind', s: 'Grandma [grows tomatoes and roses] in her {garden}. I love to help her [water the plants]. One morning, a {butterfly} [opened its wings and flew] onto a red rose. Its wings had orange and black stripes. "Look!" said Grandma. "The stripes {repeat} [again and again]: orange, black, orange, black." The [left wing looked exactly the same as the right wing], so the wings had {symmetry}. Grandma told me that her plants change in all four {seasons}, [from spring to winter]. A few months later, it was very cold. I stood outside, and a tiny white {snowflake} [fell from the sky and melted on my hand].' },
