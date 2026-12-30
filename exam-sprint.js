@@ -1,7 +1,7 @@
 /* exam-sprint.js — v840 🎯 期末單字總複習（Alan 2026-12-30：「一登入按進入課程，就直接開始做外師的總複習，做完再做中師」）
  *
  * 流程（v841，Alan：「每一個單字都要背到，但是考試只考 20 題，比較像真正的考試」）：
- *   外師「全部」單字卡背過（還不熟的會再出現）→ 開始考：隨機 20 題填空 → 80 分以上過關 → 錯的再出，練到對 → 中師一樣。
+ *   外師「全部」單字卡背過（還不熟的會再出現）→ 開始考：隨機 20 題填空＋兩篇文章填空（v847，各 6 格）→ 80 分以上過關 → 錯的再出，練到對 → 中師一樣。
  *   不到 80 分 → 再考 20 題，或先回去背單字。
  *   · 只有填空（Alan：不用配對）。範圍＝期中考之後的單字（2026F W11 起）。
  *     ⚠ 只放 Alan 指定的課：G4 中師＝Echidna 8 字＋Platypus 8 字，「中師額外單字」不考（v845，也不當選項）；G3 中師＝Wolves 16 字。字單鎖在 tests/t-exam-sprint-v840.mjs。
@@ -17,6 +17,9 @@
   const FROM = Date.parse('2026-12-30T00:00:00+08:00');
   const TO = Date.parse('2027-01-07T00:00:00+08:00');   // 1/6（三）整天都還在
   const N = 20, PASS = 80;
+  /* 12/31 Alan：「全部都不要給學生用，我要全部測試一遍，只有我的老師帳號可以用」→ false＝只有老師看得到（信、單字、文法都是）。
+     Alan 說可以開放了才改成 true。 */
+  const OPEN = false;
   const WEEK = { g3: '2026F-W18', g4: 'g4-2026F-W18' };
   const SIDES = [{ id: 'it', zh: '外師' }, { id: 'lt', zh: '中師' }];
   /* 單字|中文|句子（___＝空格，[ ]＝線索）|三個錯的選項 */
@@ -337,16 +340,40 @@ sense|感官|People who cannot see use their ___ [of touch to read with their fi
     for (let i = 1; i < mix.length; i++) if (mix[i].w === mix[i - 1].w) { const j = mix.findIndex((x, n) => x.w !== mix[i].w && (!mix[n - 1] || mix[n - 1].w !== mix[i].w) && (!mix[n + 1] || mix[n + 1].w !== mix[i].w)); if (j >= 0) [mix[i], mix[j]] = [mix[j], mix[i]]; }
     return mix.map(q => ({ ...q, opts: shuffle([q.ans].concat(q.bad), R) }));
   }
-  function remember(mem, qs, wrongIds) {
-    const m = { q: { ...((mem || {}).q) }, w: { ...((mem || {}).w) }, x: { ...((mem || {}).x) } }, bad = new Set(wrongIds);
+  function remember(mem, qs, wrongIds, cz, czWrong) {
+    const m = { c: { ...((mem || {}).c) }, q: { ...((mem || {}).q) }, w: { ...((mem || {}).w) }, x: { ...((mem || {}).x) } }, bad = new Set(wrongIds);
     qs.forEach(q => { m.q[q.id] = (m.q[q.id] || 0) + 1; m.w[q.w] = (m.w[q.w] || 0) + 1; delete m.x[q.w]; });
     qs.forEach(q => { if (bad.has(q.id)) m.x[q.w] = 1; });
+    (cz || []).forEach(c => { m.c[c.id] = (m.c[c.id] || 0) + 1; }); (czWrong || []).forEach(w => { m.x[w] = 1; });
     return m;
   }
+  /* v847 文章填空（Alan：20 題後面再兩篇；word bank 10 個字、填 6 個、4 個用不到；每一格只能有一個字說得通）
+     {字}＝空格，[ ]＝線索（對完答案會標黃線），x＝用不到的 4 個字。改文章一定要重新檢查「其他 9 個字放進去都不通」。 */
+  const CLOZE = {
+    g3it: [
+      { t: 'The Lake Trip', x: 'seasons, symmetry, blind, numbers', s: 'Sam and his sister wanted to cross the lake. They [tied six logs together] to make a {raft}, and it floated on the water. They sailed to a small {island}. It had trees, white sand, and [water on every side]. Soon they were very {hungry} because [they had not eaten any lunch]. Sam had only one sandwich, so he [cut it in half] to {share} it [with his sister]. Then dark clouds came. A bird cried loudly to {warn} them [that a storm was coming]. They quickly went home. The next morning, the rain stopped, and they saw a {rainbow} with [seven colors across the sky].' },
+      { t: 'Helping Grandma', x: 'hunt, danger, colony, blind', s: 'Grandma [grows tomatoes and roses] in her {garden}. I love to help her [water the plants]. One morning, a {butterfly} [opened its wings and flew] onto a red rose. Its wings had orange and black stripes. "Look!" said Grandma. "The stripes {repeat} [again and again]: orange, black, orange, black." The [left wing looked exactly the same as the right wing], so the wings had {symmetry}. Grandma told me that her plants change in all four {seasons}, [from spring to winter]. A few months later, it was very cold. I stood outside, and a tiny white {snowflake} [fell from the sky and melted on my hand].' },
+      { t: 'The Quiet Forest', x: 'garden, snowflake, blind, order', s: 'Long ago, many {wolves} lived in this forest. They were [gray animals that howled at the moon]. At night, they went out in a group to {hunt} deer [because they needed meat to eat]. Then people killed all of them. Now the deer had nothing to fear, and the {population} of deer grew [from 100 to 2,000]. They ate and ate. Soon there was a food {shortage}. [There was not enough grass for all the deer]. Every deer wanted the last bits of grass, so they had to {compete} [against each other]. Many deer became sick. At last, people brought the gray animals back. The grass grew again. The sick deer [had food and rest], so they began to {recover} [and get strong again].' },
+      { t: 'Two Friends under the Sea', x: 'seasons, snowflake, raft, arrange', s: 'A goby is a fish, but a shrimp is not. They are [two different kinds of animals], or two different {species}. They live together at the bottom of the sea. The shrimp is almost {blind}. [It cannot see well], so it needs help. But it is very good at digging. It [digs a deep hole in the sand], and they both sleep inside this {burrow}. The goby has very good eyes, so it can {detect} [a shark that is still far away]. Sharks are {predators}. They [hunt and eat small fish]. When a shark comes near, the goby moves its tail, and they both hide. The goby and the shrimp are good {allies} because [they help each other stay safe].' }],
+    g3lt: [
+      { t: 'Trouble on the Farm', x: 'multiply, reintroduce, admit, habitat', s: 'Mr. Hill is a {rancher}. [His job is to raise animals on his big farm]. Every day, he feeds his {livestock}: [200 cows, 50 sheep, and 10 pigs]. One winter, hungry wolves came near the farm. [Wolves hunt and eat other animals], and his slow sheep were easy {prey} for them. Mr. Hill could build a fence, or he could buy two big dogs. [He thought about it all night, and in the morning he chose the dogs]. It was a hard {decision}, but it worked. Now only one wolf still comes near. It is a {solitary} wolf. It [lives alone and has no family]. The sheep are safe. They do not {suffer} from [fear and pain] anymore.' },
+      { t: 'The Foxes Come Back', x: 'rancher, livestock, decision, solitary', s: 'This forest is the {habitat} of many animals. [They find their food, water, and homes here]. Some years ago, there were too many rabbits. Rabbits {multiply} very fast. [Two rabbits can become forty in one year]! They ate all the young trees. People wanted to {reduce} the number of rabbits [from 900 to 300]. They remembered that foxes had lived there long ago. So they made a plan to {reintroduce} foxes to the forest and [bring them back again]. At first, some people were angry. "This forest does not {belong} to foxes!" they said. ["It is ours!"] But one year later, the young trees were growing again. Now everyone knows that foxes are very {important} to the forest. [Without them, the young trees would die].' }],
+    g4it: [
+      { t: 'Butterfly Tricks', x: 'drought, foam, boulder, perfume', s: 'There are more than 17,000 {species} of butterflies in the world, [such as the monarch and the blue morpho]. Many birds are dangerous {predators} that [hunt and eat butterflies]. How do butterflies stay safe? Some have two big {eyespots} on their wings. [These round spots look like the eyes of an owl], so birds are scared. The monarch does not need to hide because it is {poisonous}. [If a bird eats it, the bird gets very sick]. The viceroy [copies the way the monarch looks], so birds leave it alone, too. This kind of [copying] is called {mimicry}. Butterflies are small and weak, so they need {defenses} like these [to protect themselves].' },
+      { t: 'A Turtle in the River', x: 'perfume, ultraviolet, models, nutrients', s: 'A young turtle lived in a river. One day, she swam into the {rapids}, where [the water ran very fast over the rocks]. She was tired, so she climbed onto a {boulder}, [a rock as big as a car], and rested in the sun. Then she caught a {crawfish} [with two claws and a hard shell] and ate it for lunch. When winter came, the turtle {burrowed} [deep down into the soft mud]. There she began her long {hibernation}. [She slept until spring]. The next summer was hard. [It did not rain for four months, and the river almost dried up]. The {drought} made life difficult for every animal.' },
+      { t: 'In the Summer Garden', x: 'floods, ambush, boulder, mimicry', s: 'On hot summer days, you can hear {cicadas} in the trees. These [insects sing very loudly]. Other insects are quiet because they are busy eating. They love new leaves, because new leaves are soft and {tender}, and [easy to chew]. The leaves are also full of {nutrients}, such as [vitamins that help the insects grow]. Flowers cannot walk, so they need bees to visit them. [They smell sweet], and their {perfume} brings the bees. Bees can also see {ultraviolet} light. It is [a kind of light that people cannot see]. This garden is a good {habitat} for all these insects because [they can find food, water, and a home here].' },
+      { t: 'The Hungry Fox', x: 'mimicry, toxin, cicadas, hibernation', s: 'Early in the morning, the {marsh} was quiet. [Tall grass grew in this wet, muddy land]. Then the sun came up, and the water was {shimmering} [like gold and silver lights]. Hundreds of birds were {flocking} together [to make one big group]. But a fox was hiding in the grass. It [waited quietly to jump out and catch a bird]. The birds did not know about this {ambush}. Suddenly, a crow saw the fox and screamed! All the birds flew away. They {deserted} their nests and [never came back to them]. The fox caught nothing, so it still had a strong {desire} for food. [It wanted to eat so much]!' }],
+    g4lt: [
+      { t: 'The Platypus', x: 'specimen, collection, similar, rare', s: 'The platypus has fur and [feeds its babies milk], so it is a {mammal}, [just like a dog or a cat]. It [digs a long hole next to the river] and sleeps inside this {burrow}. The mother lays two eggs there. The eggs {hatch} after ten days, and [the tiny babies come out]. At night, the platypus goes into the river to {forage}. [It looks for worms and shrimp to eat]. It closes its eyes under the water, but its bill works like a {sensor}. [It can feel where the food is]. The bill is very important for the animal\'s {survival}. [Without it, the platypus could not find food and would die].' },
+      { t: 'A Day at the Museum', x: 'burrow, mammal, hatch, forage', s: 'Mia and her dad went to a museum. It had a big {collection} of [more than 500 insects]. A scientist showed them one {specimen}, [a dead beetle in a glass box that people use to study]. "This beetle is very {rare}," she said. ["There are only ten of them in the whole world."] The next beetle was {similar} to the first one. [It had almost the same color and the same shape]. Then Mia saw an insect that looked just like a stick. [Over a very long time, its body changed to help it hide from birds]. Scientists call this kind of change {adaptation}. Dad told Mia about ants, too. Ants cannot see well, but they have a strong {sense} of smell. [They use it to find food].' }] };
+  const clozes = (g, side) => (CLOZE[g + side] || []).map((c, i) => { const a = c.s.match(/\{[^}]+\}/g).map(w => w.slice(1, -1)); return { id: `${g}${side}-c${i}`, t: c.t, s: c.s, ans: a, extra: c.x.split(', ') }; });
+  /* 抽兩篇：沒做過的先。word bank 每次重新排 */
+  const pickCloze = (g, side, mem, rnd) => { const R = rnd || Math.random, n = (mem || {}).c || {};
+    return shuffle(clozes(g, side), R).sort((a, b) => (n[a.id] || 0) - (n[b.id] || 0)).slice(0, 2).map(c => ({ ...c, bank: shuffle(c.ans.concat(c.extra), R) })); };
   /* v846 考前那兩週（W18、W19）大廳的信。G3、G4、G6 都有；過了 TO 就自動變回平常的信 */
   const EXAM_WEEK = Date.parse('2027-01-04T00:00:00+08:00');
   const letter = (weekId, at) => { const t = at === undefined ? Date.now() : at;
     if (!/^(g4-|g6-)?2026F-W1[89]$/.test(weekId || '') || t >= TO) return null;
     return [(t < EXAM_WEEK ? '下個禮拜' : '這個禮拜') + '就要考期末考了！', '要準備的有外師的單字、中師的單字，還有文法題練習。']; };
-  return { letter, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
+  return { OPEN, clozes, pickCloze, letter, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
 });

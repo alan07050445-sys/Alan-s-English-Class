@@ -7192,6 +7192,9 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
   const [right, setRight] = useQM(0);
   const [wrong, setWrong] = useQM([]);
   const [combo, setCombo] = useQM(0);
+  /* v847 文章填空：cz＝這次的兩篇、ca＝第幾篇、fill＝每格填的字、on＝正在填哪一格、chk＝對過答案了 */
+  const [cz, setCz] = useQM([]), [ca, setCa] = useQM(0), [fill, setFill] = useQM([]), [on, setOn] = useQM(0), [chk, setChk] = useQM(false);
+  const total = qs.length + cz.reduce((n, c) => n + c.ans.length, 0);
   const [round, setRound] = useQM(1);
   const lock = React.useRef(false), timer = React.useRef(0);
   const zh = ES.SIDES.find(s => s.id === side).zh;
@@ -7200,10 +7203,12 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
   /* 考到一半關掉／重新整理 → 記在這台裝置，回來從同一題接著考（也免得考不好就重開一份） */
   const runKey = esMemKey(grade, side) + ':run';
   const loadRun = () => { try { const x = JSON.parse(localStorage.getItem(runKey) || 'null'); const bk = new Map(ES.bank(grade, side).map(b => [b.id, b.s + b.bad]));   // 題庫改過 → 舊的那份不接著考（v845）
-    return x && Array.isArray(x.qs) && x.qs.length && x.at < x.qs.length && x.qs.every(b => bk.get(b.id) === b.s + b.bad) ? x : null; } catch (e) { return null; } };
+    const cs = new Map(ES.clozes(grade, side).map(c => [c.id, c.s]));
+    return x && Array.isArray(x.qs) && x.qs.length && Array.isArray(x.cz) && x.cz.every(c => cs.get(c.id) === c.s) && (x.at < x.qs.length || x.ca < x.cz.length) && x.qs.every(b => bk.get(b.id) === b.s + b.bad) ? x : null; } catch (e) { return null; } };
   const saveRun = (x) => { if (isTeacher) return; try { if (x) localStorage.setItem(runKey, JSON.stringify(x)); else localStorage.removeItem(runKey); } catch (e) {} };
   const paused = phase === 'start' && !isTeacher ? loadRun() : null;
-  const resume = () => { setQs(paused.qs); setAt(paused.at); setRight(paused.right); setWrong(paused.wrong || []); setCombo(0); setPicked(null); setFix(false); lock.current = false; setPhase('quiz'); };
+  const resume = () => { setQs(paused.qs); setAt(paused.at); setRight(paused.right); setWrong(paused.wrong || []); setCombo(0); setPicked(null); setFix(false); lock.current = false; setCz(paused.cz); if (paused.at < paused.qs.length) setPhase('quiz'); else openCz(paused.ca || 0); };
+  const openCz = (i) => { setCa(i); setFill([]); setOn(0); setChk(false); setPhase('cloze'); };
   /* 背單字：全部的字。按過「會了」的記在這台裝置，中途離開回來接著背；全部會了再打開＝從頭 */
   const all = useQMM(() => ES.words(grade, side, qs.map(q => q.id)), [grade, side, qs]);
   const knowKey = esMemKey(grade, side) + ':know';
@@ -7223,7 +7228,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
   };
   /* v846（Alan：「點進去就複習單字卡，複習完直接做練習，不要跳來跳去」）：沒有考到一半的 → 不再多一頁開場，直接背 */
   React.useLayoutEffect(() => { if (phase === 'start' && !paused) goCards(); }, [phase, side]);
-  const goQuiz = () => { setAt(0); setPicked(null); setRight(0); setWrong([]); setCombo(0); setFix(false); lock.current = false; setPhase('quiz'); };
+  const goQuiz = () => { setCz(ES.pickCloze(grade, side, esMem(grade, side))); setCa(0); setAt(0); setPicked(null); setRight(0); setWrong([]); setCombo(0); setFix(false); lock.current = false; setPhase('quiz'); };
   const begin = (s) => {   // 換一邊：重新選題，回到開場（上面的外師／中師隨時可以點；學生考試中不能換）
     clearTimeout(timer.current); lock.current = false; setPicked(null); setSide(s); setQs(ES.pick(grade, s, esMem(grade, s))); setRound(1); setFix(false); setPhase('start');
   };
@@ -7231,11 +7236,11 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
   const finish = (r, w) => {
     if (!fix) saveRun(null);
     if (fix) { if (w.length) startFix(w); else { sfx('complete'); setWrong([]); setFix(false); setRound(n => n + 1); setPhase('fixed'); } return; }
-    try { localStorage.setItem(esMemKey(grade, side), JSON.stringify(ES.remember(esMem(grade, side), qs, w.map(x => x.id)))); } catch (e) {}
-    const pct = Math.round(r / qs.length * 100);
+    try { localStorage.setItem(esMemKey(grade, side), JSON.stringify(ES.remember(esMem(grade, side), qs, w.map(x => x.id), cz, w.filter(x => x.cz).map(x => x.w)))); } catch (e) {}
+    const pct = Math.round(r / total * 100);
     if (!isTeacher) {
       const key = ES.keyOf(grade, side);
-      saveQuizModeCompletion(key, { id: key, title: `🎯 期末${zh}單字總複習`, type: 'challenge' }, { score: r, total: qs.length,
+      saveQuizModeCompletion(key, { id: key, title: `🎯 期末${zh}單字總複習`, type: 'challenge' }, { score: r, total,
         wrongQuestions: w.map(x => ({ q: x.s.replace(/[\[\]]/g, ''), answer: x.ans, picked: x.picked, choices: x.opts.join(' / ') })) });
     }
     if (pct >= ES.PASS) setMine(m => ({ ...m, [side]: 1 }));
@@ -7243,14 +7248,27 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
     setPhase('result');
   };
   const startFix = (w) => { setQs(ES.redo(grade, side, w)); setAt(0); setPicked(null); setRight(0); setWrong([]); setCombo(0); setFix(true); lock.current = false; setRound(n => n + 1); setPhase('quiz'); };
-  const next = (r, w) => { lock.current = false; if (at + 1 < qs.length) { setAt(at + 1); setPicked(null); } else finish(r, w); };
+  const next = (r, w) => { lock.current = false; if (at + 1 < qs.length) { setAt(at + 1); setPicked(null); } else if (!fix && cz.length) openCz(0); else finish(r, w); };
   const choose = (o) => {
     if (lock.current || picked != null) return;
     lock.current = true; setPicked(o);
-    if (!fix) { const good = o === q.ans; if (at + 1 < qs.length) saveRun({ qs, at: at + 1, right: right + (good ? 1 : 0), wrong: good ? wrong : wrong.concat([{ ...q, picked: o }]) }); }
+    if (!fix) { const good = o === q.ans; saveRun({ qs, cz, ca: 0, at: at + 1, right: right + (good ? 1 : 0), wrong: good ? wrong : wrong.concat([{ ...q, picked: o }]) }); }
     if (o === q.ans) { const r = right + 1; setRight(r); setCombo(c => c + 1); sfx('correct'); timer.current = setTimeout(() => next(r, wrong), 1100); }
     else { setWrong(wrong.concat([{ ...q, picked: o }])); setCombo(0); sfx('wrong'); }
   };
+  /* 文章填空：點字→填進亮著的那一格，再跳到下一個空格；點格子可以換字。六格都填了才對答案 */
+  const c0 = cz[ca], czFull = !!c0 && c0.ans.every((_, i) => fill[i]);
+  const put = (w) => { if (chk) return; sfx('tap'); const f = c0.ans.map((_, i) => (fill[i] === w ? '' : fill[i] || '')); if (fill[on] !== w) f[on] = w; setFill(f);
+    const k = c0.ans.map((_, i) => (on + 1 + i) % c0.ans.length).find(i => !f[i]); if (f[on] && k !== undefined) setOn(k); };
+  const checkCz = () => {
+    const zhOf = new Map(all.map(x => [x.w, x.zh])), bad = [];
+    const sents = c0.s.replace(/[\[\]]/g, '').match(/[^.!?]+[.!?]+"?/g) || [];
+    c0.ans.forEach((a, i) => { if (fill[i] !== a) bad.push({ cz: 1, id: c0.id + i, w: a, zh: zhOf.get(a) || '', ans: a, picked: fill[i], opts: c0.bank, s: (sents.find(t => t.includes('{' + a + '}')) || '').trim().replace('{' + a + '}', '___').replace(/\{([^}]+)\}/g, '$1') }); });
+    const r = right + c0.ans.length - bad.length, w = wrong.concat(bad); setRight(r); setWrong(w); setChk(true); sfx(bad.length ? 'wrong' : 'correct');
+    if (ca + 1 < cz.length) saveRun({ qs, cz, ca: ca + 1, at: qs.length, right: r, wrong: w }); else saveRun({ qs, cz, ca, at: qs.length, right, wrong });
+  };
+  const nextCz = () => (ca + 1 < cz.length ? openCz(ca + 1) : finish(right, wrong));
+  useQME(() => { const b = document.querySelector('.es-ov'); if (b) b.scrollTop = 0; }, [phase, ca]);
   const again = (withCards) => {   // 換 20 題：剛剛錯的先，再來是沒出過的
     setQs(ES.pick(grade, side, esMem(grade, side))); setRound(n => n + 1);
     if (withCards) goCards(wrong); else goQuiz();
@@ -7258,10 +7276,10 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
   const other = ES.SIDES.find(s => s.id !== side), more = !isDone(other.id);   // 另一邊還沒過 → 可以接著做
   const goNext = () => (more ? begin(other.id) : setPhase('end'));
   const nextZh = more ? `繼續${other.zh}單字 →` : '完成 →';
-  const pct = Math.round(right / qs.length * 100), ok = pct >= ES.PASS;
+  const pct = Math.round(right / total * 100), ok = pct >= ES.PASS, busy = (phase === 'quiz' || phase === 'cloze') && !isTeacher;
   const steps = (
     <ol className="es-steps eg-steps" aria-label="外師、中師">
-      {ES.SIDES.map(s => <li key={s.id} className={s.id === side ? 'now' : isDone(s.id) ? 'done' : ''}><button type="button" onClick={() => begin(s.id)} disabled={phase === 'quiz' && !isTeacher} aria-current={s.id === side ? 'step' : undefined}><span>{isDone(s.id) ? '✓' : s.id === 'it' ? '1' : '2'}</span>{s.zh}單字</button></li>)}
+      {ES.SIDES.map(s => <li key={s.id} className={s.id === side ? 'now' : isDone(s.id) ? 'done' : ''}><button type="button" onClick={() => begin(s.id)} disabled={busy} aria-current={s.id === side ? 'step' : undefined}><span>{isDone(s.id) ? '✓' : s.id === 'it' ? '1' : '2'}</span>{s.zh}單字</button></li>)}
     </ol>);
   let body;
   if (phase === 'start') body = !paused ? null : (
@@ -7269,8 +7287,8 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
       <div className="es-ring" aria-hidden="true"><i/><i/><b>{side === 'it' ? '1' : '2'}</b></div>
       <p className="es-kick">期末單字總複習</p>
       <h2>{zh}單字</h2>
-      <p className="es-lead">上次考到第 {paused.at + 1} 題，答對 {paused.right} 題。</p>
-      <><button type="button" className="es-go" autoFocus onClick={resume}>接著考（第 {paused.at + 1} 題）</button>
+      <p className="es-lead">上次考到{paused.at < paused.qs.length ? `第 ${paused.at + 1} 題` : `文章填空第 ${paused.ca + 1} 篇`}，答對 {paused.right} 題。</p>
+      <><button type="button" className="es-go" autoFocus onClick={resume}>接著考</button>
         <button type="button" className="es-link" onClick={() => goCards([])}>先回去背單字</button></>
     </div>);
   else if (phase === 'cards') { const c = cards[0]; body = !c ? null : (
@@ -7290,7 +7308,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
     <div className="es-mid es-boom" key={'ready' + side}>
       <div className="es-cup" aria-hidden="true">💪</div>
       <h2>{all.length} 個單字都背過了！</h2>
-      <p className="es-lead">準備好了嗎？隨機考 {ES.N} 題，{ES.PASS} 分以上過關。</p>
+      <p className="es-lead">準備好了嗎？先考 {ES.N} 題，再做 2 篇文章填空，{ES.PASS} 分以上過關。</p>
       <button type="button" className="es-go" autoFocus onClick={goQuiz}>準備好了，開始考</button>
       <button type="button" className="es-link" onClick={() => goCards([])}>再背一遍</button>
     </div>);
@@ -7304,7 +7322,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
     </div>);
   else if (phase === 'quiz') { const good = picked === q.ans; body = (
     <div className="es-play">
-      <div className="es-meta"><span>{fix ? '錯題再練' : zh + '填空'} {at + 1} / {qs.length}</span>{combo >= 3 && <span className="es-combo" key={combo}>🔥 連對 {combo} 題</span>}<span>答對 {right}</span></div>
+      <div className="es-meta"><span>{fix ? '錯題再練' : zh + '填空'} {at + 1} / {qs.length}</span>{combo >= 3 && <span className="es-combo" key={combo}>🔥 連對 {combo} 題</span>}{isTeacher && !fix && cz.length > 0 && <button type="button" className="es-link" onClick={() => { clearTimeout(timer.current); openCz(0); }}>老師：直接看文章填空</button>}<span>答對 {right}</span></div>
       <div className="es-bar"><i style={{ width: (at + (picked != null ? 1 : 0)) / qs.length * 100 + '%' }}/></div>
       <p className="es-q" key={q.id}>
         {esParts(q.s).map((p, i) => { const inner = p.t.split('___'); const t = inner.length > 1 ? <>{inner[0]}<span className={'es-blank' + (picked == null ? '' : ' full')}>{picked == null ? '\u00a0' : q.ans}</span>{inner[1]}</> : p.t;
@@ -7315,17 +7333,31 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
       </div>
       <div className="es-fb" aria-live="polite">
         {picked != null && <><p><b>{good ? '答對了！' : '答案是 ' + q.ans}</b>　{q.zh}{!good && <small>線索在畫黃線的地方，再讀一次。</small>}</p>
-          {!good && <button type="button" className="es-btn main" autoFocus onClick={() => next(right, wrong)}>{at + 1 < qs.length ? '下一題 →' : fix ? '繼續 →' : '看成績 →'}</button>}</>}
+          {!good && <button type="button" className="es-btn main" autoFocus onClick={() => next(right, wrong)}>{at + 1 < qs.length ? '下一題 →' : fix ? '繼續 →' : '做文章填空 →'}</button>}</>}
       </div>
+    </div>); }
+  else if (phase === 'cloze') { let n = 0, clue = false; const good = c0.ans.filter((a, i) => fill[i] === a).length; body = (
+    <div className="es-play es-cz" key={c0.id}>
+      <div className="es-meta"><span>文章填空 {ca + 1} / {cz.length}</span><span>{chk ? `答對 ${good} / ${c0.ans.length}` : '有 4 個字用不到'}</span></div>
+      <div className="es-wb" role="group" aria-label="word bank">{c0.bank.map(w => <button type="button" key={w} disabled={chk} className={fill.includes(w) ? 'used' : ''} aria-pressed={fill.includes(w)} onClick={() => put(w)}>{w}</button>)}</div>
+      <h2>{c0.t}</h2>
+      <p className="es-tx">{c0.s.split(/(\{[^}]+\}|\[|\])/).filter(Boolean).map((p, i) => {
+        if (p === '[' || p === ']') { clue = p === '['; return null; }
+        if (p[0] === '{') { const k = n++, a = c0.ans[k], v = fill[k];
+          return chk ? <span key={i} className={'gap ' + (v === a ? 'good' : 'bad')}>{v !== a && <s>{v}</s>}<b>{a}</b></span>
+            : <button type="button" key={i} className={'gap' + (k === on ? ' on' : '') + (v ? ' full' : '')} aria-label={`第 ${k + 1} 格${v ? '：' + v : ''}`} onClick={() => setOn(k)}>{v || k + 1}</button>; }
+        return clue && chk ? <mark key={i}>{p}</mark> : <React.Fragment key={i}>{p}</React.Fragment>; })}</p>
+      {chk && good < c0.ans.length && <p className="es-lead">線索在畫黃線的地方，錯的那幾格再讀一次。</p>}
+      <div className="es-row">{chk ? <button type="button" className="es-go" autoFocus onClick={nextCz}>{ca + 1 < cz.length ? '下一篇 →' : '看成績 →'}</button> : <button type="button" className="es-go" disabled={!czFull} onClick={checkCz}>{czFull ? '填好了，對答案' : `還有 ${c0.ans.filter((_, i) => !fill[i]).length} 格`}</button>}</div>
     </div>); }
   else if (phase === 'result') { const miss = Array.from(new Map(wrong.map(x => [x.w, x])).values()); body = (
     <div className="es-mid es-boom" key={'r' + round + side}>
       <div className={'es-score' + (ok ? ' ok' : '')}><b>{pct}</b><span>分</span></div>
       <h2>{ok ? `${zh}單字過關！` : '差一點，再練一次！'}</h2>
-      <p className="es-lead">{qs.length} 題答對 {right} 題{ok ? (isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星') : `，${ES.PASS} 分以上就過關。`}</p>
+      <p className="es-lead">{total} 題答對 {right} 題{ok ? (isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星') : `，${ES.PASS} 分以上就過關。`}</p>
       {miss.length > 0 && <ul className="es-miss">{miss.map(x => <li key={x.w}><b>{x.w}</b>{x.zh}</li>)}</ul>}
       {ok && miss.length > 0 && <p className="es-lead">這 {miss.length} 個字放進錯題本了，現在再練一次，練到對為止。</p>}
-      {ok ? (miss.length ? <button type="button" className="es-go" autoFocus onClick={() => startFix(wrong)}>練錯的 {miss.length} 題 →</button> : <button type="button" className="es-go" autoFocus onClick={goNext}>{nextZh}</button>)
+      {ok ? (miss.length ? <button type="button" className="es-go" autoFocus onClick={() => startFix(wrong)}>練錯的 {miss.length} 個字 →</button> : <button type="button" className="es-go" autoFocus onClick={goNext}>{nextZh}</button>)
         : <div className="es-row"><button type="button" className="es-btn" onClick={() => again(true)}>先回去背單字</button><button type="button" className="es-btn main" onClick={() => again(false)}>再考 {ES.N} 題 →</button></div>}
     </div>); }
   else body = (
@@ -7812,7 +7844,7 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
   /* v846 期末考前（W18、W19）：外師／中師的單字卡換成「期末單字總複習」「期末文法總複習」兩張，點進去就是整套（背→考）；
      老師原本放的練習收成下面一行，還是點得到。 */
   const ES = window.ExamSprint, EG = window.ExamGrammar, [exam, setExam] = useQM('');
-  const exLines = (ES && ES.letter(weekId)) || null, exW = !!exLines && ES.isOn(grade), exG = !!exLines && !!EG && EG.isOn(grade);
+  const exLines = (ES && (isTeacher || ES.OPEN) && ES.letter(weekId)) || null, exW = !!exLines && ES.isOn(grade), exG = !!exLines && !!EG && EG.isOn(grade);
   const exCards = !exLines ? [] : [
     exW && { id: 'w', name: '期末單字總複習', cat: { id: 'vocab' }, em: ES.SIDES.map(s => `${s.zh} ${ES.words(grade, s.id).length} 個字`).join('、'), total: 2, did: isTeacher ? 0 : ES.SIDES.filter(s => ES.passed(qmProg, grade, s.id)).length },
     exG && { id: 'g', name: '期末文法總複習', cat: { id: 'grammar' }, em: EG.STAGES.map(s => s.zh).join('、'), total: 3, did: isTeacher ? 0 : EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length }].filter(Boolean);
@@ -7855,7 +7887,7 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
       </div>
     );
   };
-  const top = wgTop(plan, { pace, nextF, when: isCurrent ? '這週' : `第 ${no} 週` });
+  const top = exLines ? [] : wgTop(plan, { pace, nextF, when: isCurrent ? '這週' : `第 ${no} 週` });   // v847（Alan）：期末複習那兩週不寫學校進度和 Formative
   const allDone = plan.steps.length > 0 && plan.cur < 0;
   const map = () => (<>
     {top.length > 0 && <ul className="gf-top" aria-label="學校進度">

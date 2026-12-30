@@ -43,9 +43,20 @@ ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對�
 { const mk = R('components-mistakes.jsx'), a = mk.indexOf('function mkFromSaved'), f = new Function(mk.slice(a, mk.indexOf('\n}\n', a) + 2) + '; return mkFromSaved;')();
   const id = 'g4-2026F-W18_chal-feit-20261230', r = f({ q: 'Q', answer: 'b', itemId: id, itemTitle: id }, { itemTitle: '總複習', wrongQuestions: [{ q: 'Q', answer: 'b', choices: 'a / b / c / d' }] });
   ok('⭐ v841 錯題本：有名字、重練有原本四個選項', r.itemTitle === '總複習' && r.options.join() === 'a,b,c,d' && r.correct === 1 && f({ q: 'Q', itemId: 'x' }, undefined).q === 'Q'); }
-ok('v841 考到一半離開可以接著考；老師預覽不留', /saveRun\(\{ qs, at: at \+ 1/.test(qm) && /const saveRun = \(x\) => \{ if \(isTeacher\) return/.test(qm));
-ok('⭐ 外師／中師可以直接換；學生考試中不行', /onClick=\{\(\) => begin\(s\.id\)\} disabled=\{phase === 'quiz' && !isTeacher\}/.test(qm));
+ok('v841 考到一半離開可以接著考；老師預覽不留', /saveRun\(\{ qs, cz, ca: 0, at: at \+ 1/.test(qm) && /const saveRun = \(x\) => \{ if \(isTeacher\) return/.test(qm));
+ok('⭐ 外師／中師可以直接換；學生考試中不行', /onClick=\{\(\) => begin\(s\.id\)\} disabled=\{busy\}/.test(qm) && /busy = \(phase === 'quiz' \|\| phase === 'cloze'\) && !isTeacher/.test(qm));
 ok('⭐ v846 考前的信：G3、G4、G6 的 W18／W19 才有，考完自動不見', ['2026F-W18', 'g4-2026F-W18', 'g6-2026F-W18'].every(w => /下個禮拜就要考期末考/.test((ES.letter(w, T('2026-12-31T12:00:00')) || [])[0])) && /這個禮拜/.test(ES.letter('g4-2026F-W19', T('2027-01-05T12:00:00'))[0]) && !ES.letter('g4-2026F-W18', T('2027-01-07T00:00:00')) && !ES.letter('g4-2026F-W17', at) && !ES.letter('2026-W18', at) && !ES.letter('g5-2026F-W18', at));
 ok('⭐ v846 點進去直接背單字／看重點，中間沒有多一頁；中師做完接文法', /if \(phase === 'start' && !paused\) goCards\(\)/.test(qm) && /if \(phase === 'start' && !paused\) setPhase\('notes'\)/.test(qm) && /接著做文法總複習/.test(qm));
+{ const bad = []; for (const g of ['g3', 'g4']) for (const s of ['it', 'lt']) { const L = ES.words(g, s).map(w => w.w), cs = ES.clozes(g, s); if (cs.length < 2) bad.push(g + s + ' 不到兩篇');
+    cs.forEach(c => { const b = c.ans.concat(c.extra), body = c.s.replace(/\{[^}]+\}/g, '___').toLowerCase();
+      if (c.ans.length !== 6 || c.extra.length !== 4 || new Set(b).size !== 10) bad.push(c.t + ' 字數'); b.forEach(w => { if (!L.includes(w)) bad.push(c.t + ' 不在字單：' + w); if (new RegExp('\\b' + w + '\\b', 'i').test(body)) bad.push(c.t + ' 文章裡洩漏：' + w); });
+      (body.match(/\b(an?) ___/g) || []).forEach((m, i) => { if (/^an /.test(m)) bad.push(c.t + ' an 洩漏'); });
+      if ((c.s.match(/\[/g) || []).length < 6 || /\[[^\]]*\{/.test(c.s)) bad.push(c.t + ' 線索'); }); }
+  if (bad.length) console.log(bad);
+  ok('⭐ v847 文章填空：每篇 10 個字填 6 個、4 個用不到，都在字單裡，答案沒有洩漏在文章裡，每格有線索', !bad.length);
+  const a = ES.pickCloze('g3', 'it', {}), m = ES.remember({}, [], [], a, ['raft']), b = ES.pickCloze('g3', 'it', m);
+  ok('v847 一次兩篇、下次換沒做過的；填錯的字下次先考', a.length === 2 && a[0].bank.length === 10 && !b.some(x => a.some(y => y.id === x.id)) && m.x.raft === 1); }
+ok('⭐ v847 還在測試：學生看不到期末複習，只有老師（Alan 說開放才改）', ES.OPEN === false && /ES && \(isTeacher \|\| ES\.OPEN\) && ES\.letter\(weekId\)/.test(qm) && (qm.match(/<ExamSprintPlayer /g) || []).length === 1 && (qm.match(/<ExamGrammarPlayer /g) || []).length === 1);
+ok('v847 期末複習那兩週，上面不寫學校進度和 Formative', /const top = exLines \? \[\] : wgTop\(/.test(qm));
 ok('網頁和離線快取都有這個檔', /exam-sprint\.js\?v=/.test(R('index.html')) && /\/exam-sprint\.js/.test(R('sw.js')));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

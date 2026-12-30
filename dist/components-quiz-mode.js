@@ -9332,6 +9332,13 @@ function ExamSprintPlayer({
   var [right, setRight] = useQM(0);
   var [wrong, setWrong] = useQM([]);
   var [combo, setCombo] = useQM(0);
+  /* v847 文章填空：cz＝這次的兩篇、ca＝第幾篇、fill＝每格填的字、on＝正在填哪一格、chk＝對過答案了 */
+  var [cz, setCz] = useQM([]),
+    [ca, setCa] = useQM(0),
+    [fill, setFill] = useQM([]),
+    [on, setOn] = useQM(0),
+    [chk, setChk] = useQM(false);
+  var total = qs.length + cz.reduce((n, c) => n + c.ans.length, 0);
   var [round, setRound] = useQM(1);
   var lock = React.useRef(false),
     timer = React.useRef(0);
@@ -9353,7 +9360,8 @@ function ExamSprintPlayer({
     try {
       var x = JSON.parse(localStorage.getItem(runKey) || 'null');
       var bk = new Map(ES.bank(grade, side).map(b => [b.id, b.s + b.bad])); // 題庫改過 → 舊的那份不接著考（v845）
-      return x && Array.isArray(x.qs) && x.qs.length && x.at < x.qs.length && x.qs.every(b => bk.get(b.id) === b.s + b.bad) ? x : null;
+      var cs = new Map(ES.clozes(grade, side).map(c => [c.id, c.s]));
+      return x && Array.isArray(x.qs) && x.qs.length && Array.isArray(x.cz) && x.cz.every(c => cs.get(c.id) === c.s) && (x.at < x.qs.length || x.ca < x.cz.length) && x.qs.every(b => bk.get(b.id) === b.s + b.bad) ? x : null;
     } catch (e) {
       return null;
     }
@@ -9374,7 +9382,15 @@ function ExamSprintPlayer({
     setPicked(null);
     setFix(false);
     lock.current = false;
-    setPhase('quiz');
+    setCz(paused.cz);
+    if (paused.at < paused.qs.length) setPhase('quiz');else openCz(paused.ca || 0);
+  };
+  var openCz = i => {
+    setCa(i);
+    setFill([]);
+    setOn(0);
+    setChk(false);
+    setPhase('cloze');
   };
   /* 背單字：全部的字。按過「會了」的記在這台裝置，中途離開回來接著背；全部會了再打開＝從頭 */
   var all = useQMM(() => ES.words(grade, side, qs.map(q => q.id)), [grade, side, qs]);
@@ -9424,6 +9440,8 @@ function ExamSprintPlayer({
     if (phase === 'start' && !paused) goCards();
   }, [phase, side]);
   var goQuiz = () => {
+    setCz(ES.pickCloze(grade, side, esMem(grade, side)));
+    setCa(0);
     setAt(0);
     setPicked(null);
     setRight(0);
@@ -9458,9 +9476,9 @@ function ExamSprintPlayer({
       return;
     }
     try {
-      localStorage.setItem(esMemKey(grade, side), JSON.stringify(ES.remember(esMem(grade, side), qs, w.map(x => x.id))));
+      localStorage.setItem(esMemKey(grade, side), JSON.stringify(ES.remember(esMem(grade, side), qs, w.map(x => x.id), cz, w.filter(x => x.cz).map(x => x.w))));
     } catch (e) {}
-    var pct = Math.round(r / qs.length * 100);
+    var pct = Math.round(r / total * 100);
     if (!isTeacher) {
       var key = ES.keyOf(grade, side);
       saveQuizModeCompletion(key, {
@@ -9469,7 +9487,7 @@ function ExamSprintPlayer({
         type: 'challenge'
       }, {
         score: r,
-        total: qs.length,
+        total,
         wrongQuestions: w.map(x => ({
           q: x.s.replace(/[\[\]]/g, ''),
           answer: x.ans,
@@ -9502,7 +9520,7 @@ function ExamSprintPlayer({
     if (at + 1 < qs.length) {
       setAt(at + 1);
       setPicked(null);
-    } else finish(r, w);
+    } else if (!fix && cz.length) openCz(0);else finish(r, w);
   };
   var choose = o => {
     if (lock.current || picked != null) return;
@@ -9510,8 +9528,10 @@ function ExamSprintPlayer({
     setPicked(o);
     if (!fix) {
       var good = o === q.ans;
-      if (at + 1 < qs.length) saveRun({
+      saveRun({
         qs,
+        cz,
+        ca: 0,
         at: at + 1,
         right: right + (good ? 1 : 0),
         wrong: good ? wrong : wrong.concat([{
@@ -9535,6 +9555,61 @@ function ExamSprintPlayer({
       sfx('wrong');
     }
   };
+  /* 文章填空：點字→填進亮著的那一格，再跳到下一個空格；點格子可以換字。六格都填了才對答案 */
+  var c0 = cz[ca],
+    czFull = !!c0 && c0.ans.every((_, i) => fill[i]);
+  var put = w => {
+    if (chk) return;
+    sfx('tap');
+    var f = c0.ans.map((_, i) => fill[i] === w ? '' : fill[i] || '');
+    if (fill[on] !== w) f[on] = w;
+    setFill(f);
+    var k = c0.ans.map((_, i) => (on + 1 + i) % c0.ans.length).find(i => !f[i]);
+    if (f[on] && k !== undefined) setOn(k);
+  };
+  var checkCz = () => {
+    var zhOf = new Map(all.map(x => [x.w, x.zh])),
+      bad = [];
+    var sents = c0.s.replace(/[\[\]]/g, '').match(/[^.!?]+[.!?]+"?/g) || [];
+    c0.ans.forEach((a, i) => {
+      if (fill[i] !== a) bad.push({
+        cz: 1,
+        id: c0.id + i,
+        w: a,
+        zh: zhOf.get(a) || '',
+        ans: a,
+        picked: fill[i],
+        opts: c0.bank,
+        s: (sents.find(t => t.includes('{' + a + '}')) || '').trim().replace('{' + a + '}', '___').replace(/\{([^}]+)\}/g, '$1')
+      });
+    });
+    var r = right + c0.ans.length - bad.length,
+      w = wrong.concat(bad);
+    setRight(r);
+    setWrong(w);
+    setChk(true);
+    sfx(bad.length ? 'wrong' : 'correct');
+    if (ca + 1 < cz.length) saveRun({
+      qs,
+      cz,
+      ca: ca + 1,
+      at: qs.length,
+      right: r,
+      wrong: w
+    });else saveRun({
+      qs,
+      cz,
+      ca,
+      at: qs.length,
+      right,
+      wrong
+    });
+  };
+  var nextCz = () => ca + 1 < cz.length ? openCz(ca + 1) : finish(right, wrong);
+  useQME(() => {
+    var b = document.querySelector('.es-ov');
+    if (b) b.scrollTop = 0;
+  }, [phase, ca]);
   var again = withCards => {
     // 換 20 題：剛剛錯的先，再來是沒出過的
     setQs(ES.pick(grade, side, esMem(grade, side)));
@@ -9545,8 +9620,9 @@ function ExamSprintPlayer({
     more = !isDone(other.id); // 另一邊還沒過 → 可以接著做
   var goNext = () => more ? begin(other.id) : setPhase('end');
   var nextZh = more ? `繼續${other.zh}單字 →` : '完成 →';
-  var pct = Math.round(right / qs.length * 100),
-    ok = pct >= ES.PASS;
+  var pct = Math.round(right / total * 100),
+    ok = pct >= ES.PASS,
+    busy = (phase === 'quiz' || phase === 'cloze') && !isTeacher;
   var steps = /*#__PURE__*/React.createElement("ol", {
     className: "es-steps eg-steps",
     "aria-label": "\u5916\u5E2B\u3001\u4E2D\u5E2B"
@@ -9556,7 +9632,7 @@ function ExamSprintPlayer({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => begin(s.id),
-    disabled: phase === 'quiz' && !isTeacher,
+    disabled: busy,
     "aria-current": s.id === side ? 'step' : undefined
   }, /*#__PURE__*/React.createElement("span", null, isDone(s.id) ? '✓' : s.id === 'it' ? '1' : '2'), s.zh, "\u55AE\u5B57"))));
   var body;
@@ -9570,12 +9646,12 @@ function ExamSprintPlayer({
     className: "es-kick"
   }, "\u671F\u672B\u55AE\u5B57\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("h2", null, zh, "\u55AE\u5B57"), /*#__PURE__*/React.createElement("p", {
     className: "es-lead"
-  }, "\u4E0A\u6B21\u8003\u5230\u7B2C ", paused.at + 1, " \u984C\uFF0C\u7B54\u5C0D ", paused.right, " \u984C\u3002"), /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+  }, "\u4E0A\u6B21\u8003\u5230", paused.at < paused.qs.length ? `第 ${paused.at + 1} 題` : `文章填空第 ${paused.ca + 1} 篇`, "\uFF0C\u7B54\u5C0D ", paused.right, " \u984C\u3002"), /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-go",
     autoFocus: true,
     onClick: resume
-  }, "\u63A5\u8457\u8003\uFF08\u7B2C ", paused.at + 1, " \u984C\uFF09"), /*#__PURE__*/React.createElement("button", {
+  }, "\u63A5\u8457\u8003"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-link",
     onClick: () => goCards([])
@@ -9622,7 +9698,7 @@ function ExamSprintPlayer({
     "aria-hidden": "true"
   }, "\uD83D\uDCAA"), /*#__PURE__*/React.createElement("h2", null, all.length, " \u500B\u55AE\u5B57\u90FD\u80CC\u904E\u4E86\uFF01"), /*#__PURE__*/React.createElement("p", {
     className: "es-lead"
-  }, "\u6E96\u5099\u597D\u4E86\u55CE\uFF1F\u96A8\u6A5F\u8003 ", ES.N, " \u984C\uFF0C", ES.PASS, " \u5206\u4EE5\u4E0A\u904E\u95DC\u3002"), /*#__PURE__*/React.createElement("button", {
+  }, "\u6E96\u5099\u597D\u4E86\u55CE\uFF1F\u5148\u8003 ", ES.N, " \u984C\uFF0C\u518D\u505A 2 \u7BC7\u6587\u7AE0\u586B\u7A7A\uFF0C", ES.PASS, " \u5206\u4EE5\u4E0A\u904E\u95DC\u3002"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-go",
     autoFocus: true,
@@ -9657,7 +9733,14 @@ function ExamSprintPlayer({
     }, /*#__PURE__*/React.createElement("span", null, fix ? '錯題再練' : zh + '填空', " ", at + 1, " / ", qs.length), combo >= 3 && /*#__PURE__*/React.createElement("span", {
       className: "es-combo",
       key: combo
-    }, "\uD83D\uDD25 \u9023\u5C0D ", combo, " \u984C"), /*#__PURE__*/React.createElement("span", null, "\u7B54\u5C0D ", right)), /*#__PURE__*/React.createElement("div", {
+    }, "\uD83D\uDD25 \u9023\u5C0D ", combo, " \u984C"), isTeacher && !fix && cz.length > 0 && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-link",
+      onClick: () => {
+        clearTimeout(timer.current);
+        openCz(0);
+      }
+    }, "\u8001\u5E2B\uFF1A\u76F4\u63A5\u770B\u6587\u7AE0\u586B\u7A7A"), /*#__PURE__*/React.createElement("span", null, "\u7B54\u5C0D ", right)), /*#__PURE__*/React.createElement("div", {
       className: "es-bar"
     }, /*#__PURE__*/React.createElement("i", {
       style: {
@@ -9692,7 +9775,69 @@ function ExamSprintPlayer({
       className: "es-btn main",
       autoFocus: true,
       onClick: () => next(right, wrong)
-    }, at + 1 < qs.length ? '下一題 →' : fix ? '繼續 →' : '看成績 →'))));
+    }, at + 1 < qs.length ? '下一題 →' : fix ? '繼續 →' : '做文章填空 →'))));
+  } else if (phase === 'cloze') {
+    var n = 0,
+      clue = false;
+    var _good = c0.ans.filter((a, i) => fill[i] === a).length;
+    body = /*#__PURE__*/React.createElement("div", {
+      className: "es-play es-cz",
+      key: c0.id
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "es-meta"
+    }, /*#__PURE__*/React.createElement("span", null, "\u6587\u7AE0\u586B\u7A7A ", ca + 1, " / ", cz.length), /*#__PURE__*/React.createElement("span", null, chk ? `答對 ${_good} / ${c0.ans.length}` : '有 4 個字用不到')), /*#__PURE__*/React.createElement("div", {
+      className: "es-wb",
+      role: "group",
+      "aria-label": "word bank"
+    }, c0.bank.map(w => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: w,
+      disabled: chk,
+      className: fill.includes(w) ? 'used' : '',
+      "aria-pressed": fill.includes(w),
+      onClick: () => put(w)
+    }, w))), /*#__PURE__*/React.createElement("h2", null, c0.t), /*#__PURE__*/React.createElement("p", {
+      className: "es-tx"
+    }, c0.s.split(/(\{[^}]+\}|\[|\])/).filter(Boolean).map((p, i) => {
+      if (p === '[' || p === ']') {
+        clue = p === '[';
+        return null;
+      }
+      if (p[0] === '{') {
+        var k = n++,
+          a = c0.ans[k],
+          v = fill[k];
+        return chk ? /*#__PURE__*/React.createElement("span", {
+          key: i,
+          className: 'gap ' + (v === a ? 'good' : 'bad')
+        }, v !== a && /*#__PURE__*/React.createElement("s", null, v), /*#__PURE__*/React.createElement("b", null, a)) : /*#__PURE__*/React.createElement("button", {
+          type: "button",
+          key: i,
+          className: 'gap' + (k === on ? ' on' : '') + (v ? ' full' : ''),
+          "aria-label": `第 ${k + 1} 格${v ? '：' + v : ''}`,
+          onClick: () => setOn(k)
+        }, v || k + 1);
+      }
+      return clue && chk ? /*#__PURE__*/React.createElement("mark", {
+        key: i
+      }, p) : /*#__PURE__*/React.createElement(React.Fragment, {
+        key: i
+      }, p);
+    })), chk && _good < c0.ans.length && /*#__PURE__*/React.createElement("p", {
+      className: "es-lead"
+    }, "\u7DDA\u7D22\u5728\u756B\u9EC3\u7DDA\u7684\u5730\u65B9\uFF0C\u932F\u7684\u90A3\u5E7E\u683C\u518D\u8B80\u4E00\u6B21\u3002"), /*#__PURE__*/React.createElement("div", {
+      className: "es-row"
+    }, chk ? /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-go",
+      autoFocus: true,
+      onClick: nextCz
+    }, ca + 1 < cz.length ? '下一篇 →' : '看成績 →') : /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-go",
+      disabled: !czFull,
+      onClick: checkCz
+    }, czFull ? '填好了，對答案' : `還有 ${c0.ans.filter((_, i) => !fill[i]).length} 格`)));
   } else if (phase === 'result') {
     var miss = Array.from(new Map(wrong.map(x => [x.w, x])).values());
     body = /*#__PURE__*/React.createElement("div", {
@@ -9702,7 +9847,7 @@ function ExamSprintPlayer({
       className: 'es-score' + (ok ? ' ok' : '')
     }, /*#__PURE__*/React.createElement("b", null, pct), /*#__PURE__*/React.createElement("span", null, "\u5206")), /*#__PURE__*/React.createElement("h2", null, ok ? `${zh}單字過關！` : '差一點，再練一次！'), /*#__PURE__*/React.createElement("p", {
       className: "es-lead"
-    }, qs.length, " \u984C\u7B54\u5C0D ", right, " \u984C", ok ? isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星' : `，${ES.PASS} 分以上就過關。`), miss.length > 0 && /*#__PURE__*/React.createElement("ul", {
+    }, total, " \u984C\u7B54\u5C0D ", right, " \u984C", ok ? isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星' : `，${ES.PASS} 分以上就過關。`), miss.length > 0 && /*#__PURE__*/React.createElement("ul", {
       className: "es-miss"
     }, miss.map(x => /*#__PURE__*/React.createElement("li", {
       key: x.w
@@ -9713,7 +9858,7 @@ function ExamSprintPlayer({
       className: "es-go",
       autoFocus: true,
       onClick: () => startFix(wrong)
-    }, "\u7DF4\u932F\u7684 ", miss.length, " \u984C \u2192") : /*#__PURE__*/React.createElement("button", {
+    }, "\u7DF4\u932F\u7684 ", miss.length, " \u500B\u5B57 \u2192") : /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-go",
       autoFocus: true,
@@ -10952,7 +11097,7 @@ function GuideFlow({
   var ES = window.ExamSprint,
     EG = window.ExamGrammar,
     [exam, setExam] = useQM('');
-  var exLines = ES && ES.letter(weekId) || null,
+  var exLines = ES && (isTeacher || ES.OPEN) && ES.letter(weekId) || null,
     exW = !!exLines && ES.isOn(grade),
     exG = !!exLines && !!EG && EG.isOn(grade);
   var exCards = !exLines ? [] : [exW && {
@@ -11065,11 +11210,11 @@ function GuideFlow({
       onClick: () => go('map')
     }, !exCards.length && plan.cur < 0 && cards.length ? '看這週的練習' : '開始準備')));
   };
-  var top = wgTop(plan, {
+  var top = exLines ? [] : wgTop(plan, {
     pace,
     nextF,
     when: isCurrent ? '這週' : `第 ${no} 週`
-  });
+  }); // v847（Alan）：期末複習那兩週不寫學校進度和 Formative
   var allDone = plan.steps.length > 0 && plan.cur < 0;
   var map = () => /*#__PURE__*/React.createElement(React.Fragment, null, top.length > 0 && /*#__PURE__*/React.createElement("ul", {
     className: "gf-top",
