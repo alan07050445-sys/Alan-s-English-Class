@@ -367,6 +367,7 @@ function Header({
   // Grade
   grade,
   onSwitchGrade,
+  onPickGrade,
   compactLobby,
   starBalance,
   onShowStars,
@@ -463,7 +464,12 @@ function Header({
     className: "brand-name"
   }, "Alan", /*#__PURE__*/React.createElement("em", null, "'s"), /*#__PURE__*/React.createElement("span", {
     className: "brand-rest"
-  }, " English Class")), grade && (onSwitchGrade ? /*#__PURE__*/React.createElement("button", {
+  }, " English Class")), grade && (onPickGrade && onSwitchGrade ? /*#__PURE__*/React.createElement(GradeMenu, {
+    grade: grade,
+    label: window.isSummerTrack && window.isSummerTrack(grade) ? '☀️ 暑假' : grade.toUpperCase(),
+    onPick: onPickGrade,
+    onAll: onSwitchGrade
+  }) : onSwitchGrade ? /*#__PURE__*/React.createElement("button", {
     className: "grade-chip",
     onClick: onSwitchGrade,
     title: "Switch grade",
@@ -1021,6 +1027,69 @@ class Boom extends React.Component {
       })
     }, "\u518D\u8A66\u4E00\u6B21"));
   }
+}
+
+/* v839 老師右上角的年級章：點一下選年級，直接換過去（學生沒有 onPick，照舊回選年級頁） */
+var GRADE_ZH = {
+  g1: '一年級',
+  g2: '二年級',
+  g3: '三年級',
+  g4: '四年級',
+  g5: '五年級',
+  g6: '六年級'
+};
+function GradeMenu({
+  grade,
+  label,
+  onPick,
+  onAll
+}) {
+  var [open, setOpen] = React.useState(false);
+  var ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return;
+    var out = e => {
+      if (!ref.current || !ref.current.contains(e.target)) setOpen(false);
+    };
+    var esc = e => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', out);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', out);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "gm",
+    ref: ref
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "grade-chip",
+    "aria-expanded": open,
+    title: "\u63DB\u5E74\u7D1A",
+    "aria-label": `現在是 ${label}，換年級`,
+    onClick: () => setOpen(v => !v)
+  }, label, " \u25BE"), open && /*#__PURE__*/React.createElement("div", {
+    className: "gm-pop"
+  }, Object.keys(GRADE_ZH).map(g => /*#__PURE__*/React.createElement("button", {
+    key: g,
+    type: "button",
+    className: g === grade ? 'on' : '',
+    "aria-current": g === grade ? 'true' : undefined,
+    onClick: () => {
+      setOpen(false);
+      onPick(g);
+    }
+  }, /*#__PURE__*/React.createElement("b", null, g.toUpperCase()), GRADE_ZH[g], g === grade ? /*#__PURE__*/React.createElement("i", null, "\u73FE\u5728") : null)), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "gm-all",
+    onClick: () => {
+      setOpen(false);
+      onAll();
+    }
+  }, "\u6691\u5047\u3001\u5176\u4ED6\u984C\u5EAB\u2026")));
 }
 function GradeSelector({
   onSelect,

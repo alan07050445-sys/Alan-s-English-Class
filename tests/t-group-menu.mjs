@@ -40,7 +40,7 @@ ok('整組刪掉時，孤兒作業一樣會清掉（v460 那個天天催的坑�
 ok('別人的「要先學完這一個」鎖也要解掉', /ids\.has\(it\.requires\)/.test(strip) && /ids\.has\(it\.linkedFlashcardId\)/.test(strip));
 ok('空的不會爆', /if \(!ids\.size\) return;/.test(del) && /if \(!wk \|\| !wk\.items \|\| !ids \|\| !ids\.size\) return;/.test(strip));
 ok('⭐ 刪整組與搬到別週共用同一份清理（漏一邊就會留下孤兒作業）',
-   /stripItemsFrom\(w\[weekId\], ids\)/.test(del) && /if \(move\) stripItemsFrom\(w\[weekId\]/.test(app));
+   /stripItemsFrom\(w\[wid\], ids\)/.test(del) && /if \(move\) stripItemsFrom\(w\[weekId\]/.test(app));
 
 console.log('\n【2】白字配白底');
 ok('⭐ 白底彈窗有自己的一組顏色', /\.modal \.edit-make-btn \{/.test(css));

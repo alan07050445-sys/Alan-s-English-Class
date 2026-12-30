@@ -31,7 +31,7 @@ ok('⭐ 而且是同一個 w 做完再存一次（不是複製存一次、刪除
    && app.indexOf('if (move) stripItemsFrom') < app.indexOf('saveWeeksSafe(w);\n    const toLabel'));
 ok('⭐ 跟「整組刪掉」共用同一份清理（孤兒作業＋練習鎖）',
    /const stripItemsFrom = \(wk, ids\)/.test(app)
-   && /stripItemsFrom\(w\[weekId\], ids\)/.test(app)          // 刪整組
+   && /stripItemsFrom\(w\[wid\], ids\)/.test(app)          // 刪整組
    && /if \(move\) stripItemsFrom\(w\[weekId\]/.test(app));   // 搬過去
 ok('搬過去不要順便設成作業（那是沿用才有的選項）', /copyMove \? '' : \(grpDue \|\| ''\)/.test(qm));
 ok('搬完的提示要講搬去哪一週', /已搬到「\$\{toLabel\}」/.test(app));

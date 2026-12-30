@@ -538,6 +538,9 @@ function App() {
   const [editorOpen, setEditorOpen] = useAppState(false);
   const [editorDraft, setEditorDraft] = useAppState(null);
   const [editorCat, setEditorCat] = useAppState(null);
+  /* v839：正在編輯的練習存在哪一週（null＝畫面上這一週）。中師練習常存在別週，編輯頁可以直接改。關掉視窗就歸零。 */
+  const [editorWk, setEditorWk] = useAppState(null);
+  useAppEffect(() => { if (!editorOpen) setEditorWk(null); }, [editorOpen]);
   // v351: 在「某位學生」的篩選底下按「出新題目」→ 存檔後自動指派給他（不必再去勾一次）
   const [editorAssign, setEditorAssign] = useAppState(null); // 學生 email 或 null
   // v360: 新增單元存檔後，自動打開「指派給哪些學生」讓老師一次勾多人
@@ -924,6 +927,7 @@ function App() {
   window.__siteGrade = grade || '';   // v751：出題視窗的留底按年級分開
   // v340: 週次「只在第一次載入時自動跳到本週」，之後保留使用者選的那一週（提前備課不會被彈回）
   const weekPickedRef = useAppRef(false);
+  const wantWeekRef = useAppRef(null);   // v839：換年級之後要停在第幾週（不含年級的週次代碼）
   // v355: 雲端課程資料回來過了沒。沒回來之前 weeks 是「本機快取或空白預設值」，
   //       這時候存檔會把雲端整份蓋掉（2026-08-13 暑假題庫 87 個單元就是這樣沒的）。
   const cloudReadyRef = useAppRef(false);
@@ -1002,7 +1006,10 @@ function App() {
       // 之後的更新一律保留使用者當下看的那一週；只在該週消失時才退回最後一週。
       if (!weekPickedRef.current) {
         weekPickedRef.current = true;
-        setWeekIdx(bestWeekIdx(visibleWeekOrder(isTeacherRef.current, newOrder, newWeeks), newWeeks));
+        const seen0 = visibleWeekOrder(isTeacherRef.current, newOrder, newWeeks);
+        const same = wantWeekRef.current ? seen0.findIndex(id => String(id).replace(/^g\d-/, '') === wantWeekRef.current) : -1;   // v839：老師換年級留在同一週
+        wantWeekRef.current = null;
+        setWeekIdx(same >= 0 ? same : bestWeekIdx(seen0, newWeeks));
       } else {
         /* v754：weekIdx 是「畫面上那份順序」（學生看不到空的／封存的週）的位置，要拿同一種順序找 */
         const seen = visibleWeekOrder(isTeacherRef.current, newOrder, newWeeks);
@@ -2973,8 +2980,11 @@ function App() {
     setEditorOpen(true);
   };
 
-  const handleEditItem = (item) => {
-    const catId = Object.keys(week.items).find(k => week.items[k].some(it => it.id === item.id));
+  const handleEditItem = (item, wid) => {
+    const src = (wid && weeks[wid]) || week;
+    const catId = Object.keys(src.items).find(k => (src.items[k] || []).some(it => it.id === item.id));
+    if (!catId) return;
+    setEditorWk(src === week ? null : wid);
     setEditorCat(catId);
     setEditorAssign(null); // 編輯既有單元不動指派（要改指派用單元列的 👤）
     setEditorGroups(null); // 編輯既有單元＝列出整個分類的分組（不限縮）
@@ -2995,10 +3005,12 @@ function App() {
       if (me) cleanForm.owner = String(me).toLowerCase();
     }
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    if (!w[weekId]) {
-      w[weekId] = {...week, items: {vocab:[], grammar:[], word:[], reading:[]}};
+    const wkId = editorWk || weekId;   // v839：存回它原本那一週
+    if (!w[wkId]) {
+      if (editorWk) { showToast('那一週已經不在了，沒有存。'); return; }
+      w[wkId] = {...week, items: {vocab:[], grammar:[], word:[], reading:[]}};
     }
-    const list = w[weekId].items[editorCat] || [];
+    const list = w[wkId].items[editorCat] || [];
     const saved = isNew
       ? [...list, cleanForm]
       : list.map(it => it.id === cleanForm.id ? cleanForm : it);
@@ -3007,10 +3019,10 @@ function App() {
     const side = (Array.isArray(__side) ? __side : []).filter(x => x && x.id && x.type)
       .filter(x => !saved.some(it => it.id === x.id))
       .map(x => (cleanForm.owner && !x.owner) ? { ...x, owner: cleanForm.owner } : x);
-    w[weekId].items[editorCat] = saved.concat(side);
+    w[wkId].items[editorCat] = saved.concat(side);
     /* v637：雲端還沒準備好就整個停下來——編輯器不關、草稿不清、也不跳「已存檔」。
        草稿等雲端真的寫成功才清（存失敗了，內容還留在草稿裡）。 */
-    const savedWeekId = weekId, savedFormId = cleanForm.id;
+    const savedWeekId = wkId, savedFormId = cleanForm.id;
     if (!saveWeeksSafe(w, () => { try { window.edDraftClear && window.edDraftClear(savedWeekId, savedFormId); } catch (e) {} })) return;
     setWeeks(w);
     setEditorOpen(false);
@@ -3235,12 +3247,12 @@ function App() {
      ⚠ 不要寫成「迴圈呼叫 handleDeleteItem」——那會存 N 次，
        而且每次都重讀 weeksRef，中間的 setWeeks 還沒生效就會互相蓋掉。
        同一份清理邏輯只留一份，一次處理完再存一次。 */
-  const handleDeleteItems = (itemIds) => {
+  const handleDeleteItems = (itemIds, wid = weekId) => {
     const ids = new Set((itemIds || []).filter(Boolean));
     if (!ids.size) return;
-    const snap = window.trashSnapshotUnits(weeksRef.current, weekId, Array.from(ids));   // v593：先拍快照，再刪
+    const snap = window.trashSnapshotUnits(weeksRef.current, wid, Array.from(ids));   // v593：先拍快照，再刪
     const w = JSON.parse(JSON.stringify(weeksRef.current));
-    stripItemsFrom(w[weekId], ids);   // 單元＋孤兒作業＋別人指向它的鎖，一起清
+    stripItemsFrom(w[wid], ids);   // 單元＋孤兒作業＋別人指向它的鎖，一起清
     setWeeks(w);
     saveWeeksSafe(w);
     setEditorOpen(false);
@@ -3611,6 +3623,17 @@ function App() {
     try { sessionStorage.setItem('alan-entered', '1'); } catch(e) {}
   };
 
+  /* v839（Alan：「我到 G3、G4、G5 全部都要重新開，是不是有點麻煩」）：
+     老師在教室裡直接換班——不回門口頁、編輯模式不關、停在同一週。學生沒有這個。 */
+  const switchGradeHere = (g) => {
+    if (!isTeacher || g === grade || !/^g[1-6]$/.test(g)) return;
+    returnWeekRef.current = null;
+    setEwFocus(null); setEwTrying(false); setFlowPage(null); setRpOpen(false);
+    const wk = String(weekId || '').replace(/^g\d-/, '');
+    handleSelectGrade(g);
+    wantWeekRef.current = wk || null;
+  };
+
   /* v399：把「現在在哪一班」拉回綁定的年級。會走到這裡的三種情況：
      ① 升年級（去年選過 G2、今年學號算出來是 G3）
      ② 暑假結束還停在 ☀️ 暑假 track
@@ -3955,6 +3978,7 @@ function App() {
             checkinStreak={(window.computeCheckin ? window.computeCheckin(myCheckin).streak : 0)}
             onShowStars={() => setStarsOpen(true)}
             /* v399：年級由學號綁定的學生，右上角的年級章只是一個標籤，不能點去換班。 */
+            onPickGrade={isTeacher && !boundGrade ? switchGradeHere : null}
             onSwitchGrade={boundGrade ? null : () => runWave(() => {
               try { localStorage.removeItem('alan-grade'); } catch(e) {}
               setGrade(null);
@@ -3976,10 +4000,13 @@ function App() {
 
           {/* ── QUIZ MODE ── */}
           <div key={weekId} className={slideDir ? `week-slide-${slideDir}` : ''}>
-          {ewOn ? (
+          {/* v839：剛換年級、這一班的雲端資料還沒到 → 先不給編輯，免得拿裝置裡的舊副本改 */}
+          {ewOn && cloudFor !== grade && !cloudWaitedOut ? (
+            <div className="shell main-enter"><p className="ew-loading" role="status">正在打開 {String(grade).toUpperCase()}…</p></div>
+          ) : ewOn ? (
             <div key={mainKey} className="shell main-enter">
               <window.EditWeekPage
-                week={week} weekId={weekId} categories={activeCategories} focus={ewFocus}
+                week={week} weekId={weekId} categories={activeCategories} focus={ewFocus} weeks={weeks} weekOrder={viewOrder} pace={paceWeek} onGoWeek={(id, cat, itemId) => { goWeekId(id, cat); setEwFocus({ cat, itemId, n: Date.now() }); }}
                 groupRes={(week && week.groupRes) || {}} homework={week.homework || {}} weekChoices={otherWeeks()}
                 onMake={makeFor}
                 onAddItem={handleAddItem}
@@ -4236,14 +4263,14 @@ function App() {
           <Lazy n="EditorModal"
             open={editorOpen}
             draft={editorDraft}
-            weekId={weekId}
+            weekId={editorWk || weekId}
             cat={editorCat}
-            catItems={editorCat ? (week.items[editorCat] || []) : []}
-            weekItems={weekAllItems}
+            catItems={editorCat ? (((editorWk ? weeks[editorWk] : week) || week).items[editorCat] || []) : []}
+            weekItems={editorWk && weeks[editorWk] ? Object.values(weeks[editorWk].items || {}).flat() : weekAllItems}
             groupOptions={editorGroups}
             onClose={() => setEditorOpen(false)}
             onSave={handleSaveItem}
-            onDelete={handleDeleteItem}
+            onDelete={(id) => handleDeleteItems([id], editorWk || weekId)}
           />
 
           <Lazy n="WeekModal"

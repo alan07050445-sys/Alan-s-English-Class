@@ -98,7 +98,7 @@ ok('清空', (await W.trashLoad('g4')).length === 0);
 
 console.log('\n【5】接線（所有刪除路徑都要走得到）');
 const del = app.slice(app.indexOf('const handleDeleteItems'), app.indexOf('const handleDeleteItem = '));
-ok('⭐ 刪單元／整組（含聊天室、編輯視窗的刪除鈕）共用的 handleDeleteItems 先拍快照再刪', /trashSnapshotUnits\(weeksRef\.current, weekId/.test(del) && del.indexOf('trashSnapshotUnits') < del.indexOf('stripItemsFrom(') && /keepInTrash\(snap/.test(del));
+ok('⭐ 刪單元／整組（含聊天室、編輯視窗的刪除鈕）共用的 handleDeleteItems 先拍快照再刪', /trashSnapshotUnits\(weeksRef\.current, wid/.test(del) && del.indexOf('trashSnapshotUnits') < del.indexOf('stripItemsFrom(') && /keepInTrash\(snap/.test(del));
 const dw = app.slice(app.indexOf('const handleDeleteWeek'), app.indexOf('const toggleCheck'));
 ok('⭐ 刪整週也先拍快照（在 delete 之前）', dw.indexOf('trashSnapshotWeek') >= 0 && dw.indexOf('trashSnapshotWeek') < dw.indexOf('delete nextWeeks') && /keepInTrash\(snap/.test(dw));
 ok('⭐ 所有刪除都走這兩個出口：沒有別處直接 splice／filter 掉單元後存檔而不經過它們', (() => {

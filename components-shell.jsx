@@ -180,7 +180,7 @@ function Header({
   // Mistakes
   mistakesCount, onShowMistakes,
   // Grade
-  grade, onSwitchGrade,
+  grade, onSwitchGrade, onPickGrade,
   compactLobby,
   starBalance, onShowStars,   // v342: 集點
   classMode, onToggleClassMode,   // v784: 上課模式（只有老師會傳）
@@ -244,7 +244,9 @@ function Header({
               : <span className="brand-name">Alan<em>'s</em><span className="brand-rest"> English Class</span></span>}
             {/* v399：年級由學號綁定的學生拿不到 onSwitchGrade——那就不該是一顆按鈕
                 （點了沒反應比看起來不能點更糟），改成純標籤。老師端完全沒變。 */}
-            {grade && (onSwitchGrade
+            {grade && (onPickGrade && onSwitchGrade
+              ? <GradeMenu grade={grade} label={window.isSummerTrack && window.isSummerTrack(grade) ? '☀️ 暑假' : grade.toUpperCase()} onPick={onPickGrade} onAll={onSwitchGrade}/>
+              : onSwitchGrade
               ? <button className="grade-chip" onClick={onSwitchGrade} title="Switch grade" aria-label="切換年級">
                   {window.isSummerTrack && window.isSummerTrack(grade) ? '☀️ 暑假' : grade.toUpperCase()}
                 </button>
@@ -717,6 +719,35 @@ class Boom extends React.Component {
       </div>
     );
   }
+}
+
+/* v839 老師右上角的年級章：點一下選年級，直接換過去（學生沒有 onPick，照舊回選年級頁） */
+const GRADE_ZH = { g1: '一年級', g2: '二年級', g3: '三年級', g4: '四年級', g5: '五年級', g6: '六年級' };
+function GradeMenu({ grade, label, onPick, onAll }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const out = (e) => { if (!ref.current || !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div className="gm" ref={ref}>
+      <button type="button" className="grade-chip" aria-expanded={open} title="換年級" aria-label={`現在是 ${label}，換年級`} onClick={() => setOpen(v => !v)}>{label} ▾</button>
+      {open && (
+        <div className="gm-pop">
+          {Object.keys(GRADE_ZH).map(g => (
+            <button key={g} type="button" className={g === grade ? 'on' : ''} aria-current={g === grade ? 'true' : undefined} onClick={() => { setOpen(false); onPick(g); }}>
+              <b>{g.toUpperCase()}</b>{GRADE_ZH[g]}{g === grade ? <i>現在</i> : null}
+            </button>
+          ))}
+          <button type="button" className="gm-all" onClick={() => { setOpen(false); onAll(); }}>暑假、其他題庫…</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function GradeSelector({ onSelect, summer, homeGrade, who, onChangeGrade, onViewLanding, onLogout, summerOnly, onOpenAdmin, lockedGrade }) {

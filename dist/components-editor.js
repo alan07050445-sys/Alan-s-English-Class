@@ -16840,7 +16840,11 @@ function EditWeekPage({
   onSaveGroupRes,
   onAutoLinkFlashcards,
   onTry,
-  onUpdateWeek
+  onUpdateWeek,
+  weeks,
+  weekOrder,
+  pace,
+  onGoWeek
 }) {
   var [openG, setOpenG] = useS({});
   var [dueFor, setDueFor] = useS(''); // 'g:<cat>:<key>' 或 'i:<id>'
@@ -16882,6 +16886,36 @@ function EditWeekPage({
     }, 60);
     return () => clearTimeout(t);
   }, [focus && focus.n, weekId]);
+
+  /* v839（Alan：「在外師的地方編輯，只能看到外師的單字卡；要看中師的要到中師那邊再來編輯」）：
+     中師一篇教好幾週，練習存在別週、這週大廳只是往回找出來顯示 → 編輯頁也要看得到、當場能改。 */
+  var farOf = React.useMemo(() => rpUnitsOf({
+    weeks,
+    wid: weekId,
+    categories,
+    weekOrder,
+    pace
+  }).filter(u => u.far), [weeks, weekId, categories, weekOrder, pace]);
+  var wkLabel = wid => ((weeks || {})[wid] || {}).label || wid;
+  /* 類別按鈕黏在工具列下面：工具列高度會變（手機會折行、「出題」會展開），所以用量的 */
+  var [barTop, setBarTop] = useS(0);
+  useE(() => {
+    var h = document.querySelector('.header');
+    if (!h) return;
+    var m = () => setBarTop(/sticky|fixed/.test(getComputedStyle(h).position) ? h.offsetHeight : 0);
+    m();
+    if (!window.ResizeObserver) return;
+    var ro = new ResizeObserver(m);
+    ro.observe(h);
+    return () => ro.disconnect();
+  }, []);
+  var jump = cid => {
+    var el = document.getElementById(`ew-cat-${cid}`),
+      bar = document.querySelector('.ew-tabs');
+    if (el) window.scrollTo({
+      top: el.getBoundingClientRect().top + window.scrollY - barTop - (bar ? bar.offsetHeight : 0) - 10
+    });
+  };
   var catZh = c => c.titleZh || c.title;
   var others = c => (categories || []).filter(x => x.id !== c.id);
   var ids = c => ((week.items || {})[c.id] || []).map(it => it.id);
@@ -17134,6 +17168,48 @@ function EditWeekPage({
       return secs ? kindRows(c, g, secs, k, d.kind === 'mix') : g.items.map((it, i) => itemRow(c, it, g.name, g.items, i, d.kind === 'mix'));
     })()));
   };
+  var farCard = (c, u) => {
+    var k = 'far:' + u.w + ':' + u.c + ':' + u.items[0].id,
+      on = !!openG[k];
+    return /*#__PURE__*/React.createElement("div", {
+      className: 'ew-card ew-far' + (on ? ' open' : ''),
+      key: k
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "ew-head"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "ew-name",
+      "aria-expanded": on,
+      onClick: () => setOpenG(o => ({
+        ...o,
+        [k]: !on
+      }))
+    }, /*#__PURE__*/React.createElement("i", {
+      "aria-hidden": "true"
+    }, on ? '▾' : '▸'), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, u.name), /*#__PURE__*/React.createElement("em", null, u.items.length, " \u500B\u7DF4\u7FD2 \xB7 \u653E\u5728 ", wkLabel(u.w), "\uFF0C\u9019\u9031\u5927\u5EF3\u4E5F\u6703\u51FA\u73FE"))), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "ew-btn",
+      onClick: () => onGoWeek(u.w, u.c, u.items[0].id)
+    }, "\u5230 ", wkLabel(u.w))), on && /*#__PURE__*/React.createElement("div", {
+      className: "ew-items"
+    }, u.items.map(it => {
+      var type = window.qmTypeZh(it.type) || it.type,
+        name = window.qmShortLabel(it, u.name) || type,
+        n = nOf(it);
+      return /*#__PURE__*/React.createElement("div", {
+        className: "ew-item",
+        key: it.id
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "ew-item-line"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "ew-item-tx"
+      }, /*#__PURE__*/React.createElement("b", null, name), /*#__PURE__*/React.createElement("span", null, [name.indexOf(type) < 0 ? type : '', n > 0 ? `${n} 題` : ''].filter(Boolean).join(' · '))), /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        className: "ew-btn",
+        onClick: () => onEditItem(it, u.w)
+      }, "\u7DE8\u8F2F")));
+    })));
+  };
   return /*#__PURE__*/React.createElement("div", {
     className: "ew"
   }, /*#__PURE__*/React.createElement("div", {
@@ -17150,16 +17226,34 @@ function EditWeekPage({
     className: !mine ? 'on' : '',
     "aria-pressed": !mine,
     onClick: () => setMine(false)
-  }, "\u5168\u90E8\u8001\u5E2B"))), (categories || []).map(c => {
+  }, "\u5168\u90E8\u8001\u5E2B"))), /*#__PURE__*/React.createElement("nav", {
+    className: "ew-tabs",
+    style: {
+      top: barTop
+    },
+    "aria-label": "\u8DF3\u5230\u54EA\u4E00\u985E"
+  }, (categories || []).map(c => {
+    var n = seen((week.items || {})[c.id] || []).length + farOf.filter(u => u.c === c.id).reduce((a, u) => a + seen(u.items).length, 0);
+    return /*#__PURE__*/React.createElement("button", {
+      key: c.id,
+      type: "button",
+      className: n ? '' : 'none',
+      onClick: () => jump(c.id)
+    }, catZh(c), n ? /*#__PURE__*/React.createElement("em", null, n) : null);
+  })), (categories || []).map(c => {
     var list = seen((week.items || {})[c.id] || []),
       gs = window.qmGroupByArticle(list) || [];
+    var far = farOf.filter(u => u.c === c.id).map(u => ({
+      ...u,
+      items: seen(u.items)
+    })).filter(u => u.items.length);
     return /*#__PURE__*/React.createElement("section", {
-      className: 'ew-cat' + (gs.length ? '' : ' none'),
+      className: 'ew-cat' + (gs.length || far.length ? '' : ' none'),
       key: c.id,
       id: `ew-cat-${c.id}`
     }, /*#__PURE__*/React.createElement("div", {
       className: "ew-cat-head"
-    }, /*#__PURE__*/React.createElement("h2", null, catZh(c)), !gs.length && /*#__PURE__*/React.createElement("span", {
+    }, /*#__PURE__*/React.createElement("h2", null, catZh(c)), !gs.length && !far.length && /*#__PURE__*/React.createElement("span", {
       className: "ew-none"
     }, "\u9019\u9031\u9084\u6C92\u6709\u7DF4\u7FD2"), /*#__PURE__*/React.createElement("button", {
       type: "button",
@@ -17177,7 +17271,7 @@ function EditWeekPage({
     })), gs.map((g, gi) => g.items ? groupCard(c, g, gi, gs) : /*#__PURE__*/React.createElement("div", {
       className: "ew-card solo",
       key: g.single.id
-    }, itemRow(c, g.single, '', gs.filter(x => x.single).map(x => x.single), gs.filter(x => x.single).indexOf(g), true))));
+    }, itemRow(c, g.single, '', gs.filter(x => x.single).map(x => x.single), gs.filter(x => x.single).indexOf(g), true))), far.map(u => farCard(c, u)));
   }), /*#__PURE__*/React.createElement("details", {
     className: "ew-week"
   }, /*#__PURE__*/React.createElement("summary", null, "\u9019\u4E00\u9031\u7684\u4E3B\u984C\u548C\u65E5\u671F"), /*#__PURE__*/React.createElement("div", {

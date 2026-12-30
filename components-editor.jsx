@@ -10131,7 +10131,7 @@ function EwDueBox({ n, date, onSet, onClear, onClose }) {
 
 function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, weekChoices, onMake, onAddItem, onEditItem, onDeleteItem, onDeleteGroup,
   onReorderItems, onSetHomeworkMany, onSetHomework, onRenameGroup, onMoveGroupCat, onCopyToWeeks, onCopyGroupToWeeks, onRegenGroup, onReviewGroup,
-  onMoveQuestions, onSaveGroupRes, onAutoLinkFlashcards, onTry, onUpdateWeek }) {
+  onMoveQuestions, onSaveGroupRes, onAutoLinkFlashcards, onTry, onUpdateWeek, weeks, weekOrder, pace, onGoWeek }) {
   const [openG, setOpenG] = useS({});
   const [dueFor, setDueFor] = useS('');        // 'g:<cat>:<key>' 或 'i:<id>'
   const [copy, setCopy] = useS(null);          // { cat, item, move }
@@ -10163,6 +10163,23 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
     }, 60);
     return () => clearTimeout(t);
   }, [focus && focus.n, weekId]);
+
+  /* v839（Alan：「在外師的地方編輯，只能看到外師的單字卡；要看中師的要到中師那邊再來編輯」）：
+     中師一篇教好幾週，練習存在別週、這週大廳只是往回找出來顯示 → 編輯頁也要看得到、當場能改。 */
+  const farOf = React.useMemo(() => rpUnitsOf({ weeks, wid: weekId, categories, weekOrder, pace }).filter(u => u.far), [weeks, weekId, categories, weekOrder, pace]);
+  const wkLabel = (wid) => ((weeks || {})[wid] || {}).label || wid;
+  /* 類別按鈕黏在工具列下面：工具列高度會變（手機會折行、「出題」會展開），所以用量的 */
+  const [barTop, setBarTop] = useS(0);
+  useE(() => {
+    const h = document.querySelector('.header'); if (!h) return;
+    const m = () => setBarTop(/sticky|fixed/.test(getComputedStyle(h).position) ? h.offsetHeight : 0);
+    m(); if (!window.ResizeObserver) return;
+    const ro = new ResizeObserver(m); ro.observe(h); return () => ro.disconnect();
+  }, []);
+  const jump = (cid) => {
+    const el = document.getElementById(`ew-cat-${cid}`), bar = document.querySelector('.ew-tabs');
+    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - barTop - (bar ? bar.offsetHeight : 0) - 10 });
+  };
 
   const catZh = (c) => c.titleZh || c.title;
   const others = (c) => (categories || []).filter(x => x.id !== c.id);
@@ -10257,6 +10274,30 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
     );
   };
 
+  const farCard = (c, u) => {
+    const k = 'far:' + u.w + ':' + u.c + ':' + u.items[0].id, on = !!openG[k];
+    return (
+      <div className={'ew-card ew-far' + (on ? ' open' : '')} key={k}>
+        <div className="ew-head">
+          <button type="button" className="ew-name" aria-expanded={on} onClick={() => setOpenG(o => ({ ...o, [k]: !on }))}>
+            <i aria-hidden="true">{on ? '▾' : '▸'}</i>
+            <span><b>{u.name}</b><em>{u.items.length} 個練習 · 放在 {wkLabel(u.w)}，這週大廳也會出現</em></span>
+          </button>
+          <button type="button" className="ew-btn" onClick={() => onGoWeek(u.w, u.c, u.items[0].id)}>到 {wkLabel(u.w)}</button>
+        </div>
+        {on && <div className="ew-items">{u.items.map(it => {
+          const type = window.qmTypeZh(it.type) || it.type, name = window.qmShortLabel(it, u.name) || type, n = nOf(it);
+          return (
+            <div className="ew-item" key={it.id}><div className="ew-item-line">
+              <div className="ew-item-tx"><b>{name}</b><span>{[name.indexOf(type) < 0 ? type : '', n > 0 ? `${n} 題` : ''].filter(Boolean).join(' · ')}</span></div>
+              <button type="button" className="ew-btn" onClick={() => onEditItem(it, u.w)}>編輯</button>
+            </div></div>
+          );
+        })}</div>}
+      </div>
+    );
+  };
+
   return (
     <div className="ew">
       <div className="ew-title">
@@ -10269,13 +10310,20 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
           </div>
         )}
       </div>
+      <nav className="ew-tabs" style={{ top: barTop }} aria-label="跳到哪一類">
+        {(categories || []).map(c => {
+          const n = seen((week.items || {})[c.id] || []).length + farOf.filter(u => u.c === c.id).reduce((a, u) => a + seen(u.items).length, 0);
+          return <button key={c.id} type="button" className={n ? '' : 'none'} onClick={() => jump(c.id)}>{catZh(c)}{n ? <em>{n}</em> : null}</button>;
+        })}
+      </nav>
       {(categories || []).map(c => {
         const list = seen((week.items || {})[c.id] || []), gs = window.qmGroupByArticle(list) || [];
+        const far = farOf.filter(u => u.c === c.id).map(u => ({ ...u, items: seen(u.items) })).filter(u => u.items.length);
         return (
-          <section className={'ew-cat' + (gs.length ? '' : ' none')} key={c.id} id={`ew-cat-${c.id}`}>
+          <section className={'ew-cat' + (gs.length || far.length ? '' : ' none')} key={c.id} id={`ew-cat-${c.id}`}>
             <div className="ew-cat-head">
               <h2>{catZh(c)}</h2>
-              {!gs.length && <span className="ew-none">這週還沒有練習</span>}
+              {!gs.length && !far.length && <span className="ew-none">這週還沒有練習</span>}
               <button type="button" className="ew-btn" onClick={() => onMake(c.id)}>＋ 出題</button>
               <EwMenu label={`${catZh(c)} 的其他動作`} items={[
                 { t: '自己手動新增一個練習', on: () => onAddItem(c.id, null, Array.from(new Set(list.map(it => String(it.group || '').trim()).filter(Boolean)))) },
@@ -10284,6 +10332,7 @@ function EditWeekPage({ week, weekId, categories, focus, groupRes, homework, wee
             </div>
             {gs.map((g, gi) => g.items ? groupCard(c, g, gi, gs)
               : <div className="ew-card solo" key={g.single.id}>{itemRow(c, g.single, '', gs.filter(x => x.single).map(x => x.single), gs.filter(x => x.single).indexOf(g), true)}</div>)}
+            {far.map(u => farCard(c, u))}
           </section>
         );
       })}

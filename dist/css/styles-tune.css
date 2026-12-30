@@ -3417,6 +3417,15 @@ html.focus-on .fc-p-learn .fc-learn-img { max-height: 470px; }
 .qe-row-tx em { display: block; margin-top: 2px; font-style: normal; font-size: 14px; color: var(--ink-3, #6b6350); }
 .quiz-editor .qe-block:not(.open) { padding-top: 10px; padding-bottom: 10px; }
 .quiz-editor .qe-block:not(.open) .qe-block-head { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+.ew-loading { padding: 70px 0; text-align: center; font-size: 17px; color: #5C554A; }
+.gm { position: relative; }
+.gm-pop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 80; width: 210px; padding: 6px; background: #fff; border: 1px solid var(--border, #DDD6C4); border-radius: 10px; box-shadow: 0 10px 28px rgba(40,30,10,.2); }
+.gm-pop button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: #2B2620; font: 600 15px var(--sans); text-align: left; cursor: pointer; }
+.gm-pop button:hover { background: #F6EFE0; }
+.gm-pop button.on { background: #F6EFE0; }
+.gm-pop b { width: 26px; }
+.gm-pop i { font-style: normal; margin-left: auto; font-size: 13px; color: #6B6353; }
+.gm-pop .gm-all { border-top: 1px solid #EAE3D2; border-radius: 0 0 6px 6px; color: #5C554A; }
 
 /* v444：找出來答錯時，除了正確答案也把解說寫出來 */
 .circle-explain { color: var(--ink-muted); font-weight: 600; }
