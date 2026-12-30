@@ -178,7 +178,6 @@ function Header({
   // Auth props
   user, onLogin, onLogout, onShowDashboard, onHome,
   // Mistakes
-  mistakesCount, onShowMistakes,
   // Grade
   grade, onSwitchGrade, onPickGrade,
   compactLobby,
@@ -289,17 +288,8 @@ function Header({
                   title={classMode ? '上課模式中：點一下把吉祥物、小助手、鈴鐺叫回來' : '上課模式：收起吉祥物、小助手、鈴鐺'}
                   aria-label={classMode ? '關閉上課模式' : '開啟上課模式'}>{classMode ? '🙈' : '👀'}</button>
               )}
-              {/* v394: 錯題本入口——v319 把 📕 拿掉之後，app.jsx 仍然一直傳 onShowMistakes，
-                  但 Header 沒有任何地方會呼叫它 ＝ mistakesOpen 永遠是 false ＝
-                  學生答錯的題目一直在收集、卻永遠打不開來複習。把入口加回來。
-                  有錯題才顯示，沒有錯題不佔位置。 */}
-              {user && onShowMistakes && mistakesCount > 0 && (
-                <button className="mistakes-btn" onClick={onShowMistakes}
-                  title={`錯題本 · ${mistakesCount} 題等你複習`} aria-label="錯題本">
-                  <span aria-hidden="true">📕</span>
-                  <span className="mistakes-btn-num">{mistakesCount}</span>
-                </button>
-              )}
+              {/* v850（Alan：「會自動記錄起來，不必特別給學生看，因為學生不會看」）：📕 錯題按鈕拿掉。
+                  錯題照常記錄、老師後台看得到，MistakesPanel 留著。 */}
               {/* v342: 集點——學生看得到自己的星星，點開是紀錄＋商店 */}
               {user && onShowStars && (
                 <button className="stars-btn" onClick={onShowStars} title="我的星星與商店"
@@ -1220,7 +1210,7 @@ function WelcomeGuide({ onClose }) {
     { img: 'feat-mark.png',   kick: '本週聯絡簿', title: '老師指定的作業，都在聯絡簿',
       body: '打開「本週聯絡簿」就能看到老師指定的作業、截止日與完成狀態；全部做完會亮起綠色的勾勾。' },
     { img: 'feat-record.png', kick: '家長看這裡', title: '每一週的進步，都看得到',
-      body: '點「學習成長」可以看到每週完成率與平均分數的變化；答錯的題目會自動收進錯題本，複習最有效率。' },
+      body: '點「學習成長」可以看到每週完成率與平均分數的變化；答錯的題目會自動記錄下來，老師看得到。' },
   ];
   const [step, setStep] = React.useState({ i: 0, dir: 1 });
   const i = step.i;

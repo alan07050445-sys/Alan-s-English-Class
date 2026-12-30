@@ -362,8 +362,6 @@ function Header({
   onShowDashboard,
   onHome,
   // Mistakes
-  mistakesCount,
-  onShowMistakes,
   // Grade
   grade,
   onSwitchGrade,
@@ -532,16 +530,7 @@ function Header({
     "aria-pressed": !!classMode,
     title: classMode ? '上課模式中：點一下把吉祥物、小助手、鈴鐺叫回來' : '上課模式：收起吉祥物、小助手、鈴鐺',
     "aria-label": classMode ? '關閉上課模式' : '開啟上課模式'
-  }, classMode ? '🙈' : '👀'), user && onShowMistakes && mistakesCount > 0 && /*#__PURE__*/React.createElement("button", {
-    className: "mistakes-btn",
-    onClick: onShowMistakes,
-    title: `錯題本 · ${mistakesCount} 題等你複習`,
-    "aria-label": "\u932F\u984C\u672C"
-  }, /*#__PURE__*/React.createElement("span", {
-    "aria-hidden": "true"
-  }, "\uD83D\uDCD5"), /*#__PURE__*/React.createElement("span", {
-    className: "mistakes-btn-num"
-  }, mistakesCount)), user && onShowStars && /*#__PURE__*/React.createElement("button", {
+  }, classMode ? '🙈' : '👀'), user && onShowStars && /*#__PURE__*/React.createElement("button", {
     className: "stars-btn",
     onClick: onShowStars,
     title: "\u6211\u7684\u661F\u661F\u8207\u5546\u5E97",
@@ -1726,7 +1715,7 @@ function WelcomeGuide({
     img: 'feat-record.png',
     kick: '家長看這裡',
     title: '每一週的進步，都看得到',
-    body: '點「學習成長」可以看到每週完成率與平均分數的變化；答錯的題目會自動收進錯題本，複習最有效率。'
+    body: '點「學習成長」可以看到每週完成率與平均分數的變化；答錯的題目會自動記錄下來，老師看得到。'
   }];
   var [step, setStep] = React.useState({
     i: 0,

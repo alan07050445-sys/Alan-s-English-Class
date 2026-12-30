@@ -4895,7 +4895,7 @@ function GuidedReadingPlayer({ item, progressKey, onBack, onBackToTasks, onNextT
         </div>
       )}
       {wrongsRef.current.length > 0 && (
-        <div className="gr-done-note">答錯的 {wrongsRef.current.length} 題已幫你收進錯題本 📔</div>
+        <div className="gr-done-note">答錯的 {wrongsRef.current.length} 題已經記錄下來了</div>
       )}
       <div className="qm-result-btns" style={{marginTop:20}}>
         <QmDoneNavBtns onBack={onBack} onBackToTasks={onBackToTasks} onNextTask={onNextTask} backLabel="← 返回"/>
@@ -7289,7 +7289,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
         <button type="button" className="es-link" onClick={() => goCards([])}>先回去背單字</button></>
     </div>);
   else if (phase === 'cards') { const c = cards[ci]; body = !c ? null : (
-    <div className="es-play">
+    <div className="es-play es-deck">
       <div className="es-meta"><span>第 {ci + 1} / {cards.length} 個</span><button type="button" className="es-link" onClick={goQuiz}>背好了，直接考</button></div>
       <div className="es-bar"><i style={{ width: (ci + 1) / cards.length * 100 + '%' }}/></div>
       <div className="es-card" key={c.w}>
@@ -7353,7 +7353,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
       <h2>{ok ? `${zh}單字過關！` : '差一點，再練一次！'}</h2>
       <p className="es-lead">{total} 題答對 {right} 題{ok ? (isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星') : `，${ES.PASS} 分以上就過關。`}</p>
       {miss.length > 0 && <ul className="es-miss">{miss.map(x => <li key={x.w}><b>{x.w}</b>{x.zh}</li>)}</ul>}
-      {ok && miss.length > 0 && <p className="es-lead">這 {miss.length} 個字放進錯題本了，現在再練一次，練到對為止。</p>}
+      {ok && miss.length > 0 && <p className="es-lead">這 {miss.length} 個字現在再練一次，練到對為止。</p>}
       {ok ? (miss.length ? <button type="button" className="es-go" autoFocus onClick={() => startFix(wrong)}>練錯的 {miss.length} 個字 →</button> : <button type="button" className="es-go" autoFocus onClick={goNext}>{nextZh}</button>)
         : <div className="es-row"><button type="button" className="es-btn" onClick={() => again(true)}>先回去背單字</button><button type="button" className="es-btn main" onClick={() => again(false)}>再考 {ES.N} 題 →</button></div>}
     </div>); }
@@ -7895,7 +7895,7 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
       <h1>{exCards.length ? '期末總複習' : !cards.length ? (syncing ? '正在讀取這週的內容…' : '老師還沒放這週的練習') : plan.steps.length && plan.cur < 0 ? '這週要準備的都完成了' : isCurrent ? '今天想練什麼？' : '想練哪一種？'}</h1>
       {!exCards.length && allDone && isCurrent && <p className="gf-rest">可以休息了。還想多練，再從下面選。</p>}
     </header>
-    <div className={exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'}>
+    <div className={exCards.length && !big.length ? 'gf-cards gf-ex' + (exCards.length === 1 ? ' one' : '') : exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'}>
       {exCards.map(c => (
         <button type="button" key={c.id} className={'gf-card gf-exam' + (c === exNext ? ' cur' : '') + (c.did >= c.total ? ' done' : '')} onClick={() => setExam(c.id)}>
           <img src={gfImg(c.cat)} alt=""/>
@@ -7922,7 +7922,8 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
       ))}
     </div>
     {small.length > 0 && <p className="gf-also"><span>這週的其他練習</span>{small.map(c => <button type="button" key={c.key} onClick={() => pick(c)}>{c.side} {c.subj}{c.done ? ' ✓' : ''}</button>)}</p>}
-    <div className="gf-more">{past}{review}{planEl}</div>
+    {/* v850（Alan）：期末複習那兩週只留卡片，「期末考總複習未公開」和「接下來想做什麼」不放 */}
+    <div className="gf-more">{past}{!exLines && review}{!exLines && planEl}</div>
   </>);
   const line = (x, i, cur) => (
     <li key={x.wid + x.u.key}>

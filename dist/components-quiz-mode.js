@@ -6250,7 +6250,7 @@ function GuidedReadingPlayer({
     className: "wp-done-maxstar"
   }, " / ", total)), wrongsRef.current.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "gr-done-note"
-  }, "\u7B54\u932F\u7684 ", wrongsRef.current.length, " \u984C\u5DF2\u5E6B\u4F60\u6536\u9032\u932F\u984C\u672C \uD83D\uDCD4"), /*#__PURE__*/React.createElement("div", {
+  }, "\u7B54\u932F\u7684 ", wrongsRef.current.length, " \u984C\u5DF2\u7D93\u8A18\u9304\u4E0B\u4F86\u4E86"), /*#__PURE__*/React.createElement("div", {
     className: "qm-result-btns",
     style: {
       marginTop: 20
@@ -9650,7 +9650,7 @@ function ExamSprintPlayer({
   }, "\u5148\u56DE\u53BB\u80CC\u55AE\u5B57")));else if (phase === 'cards') {
     var c = cards[ci];
     body = !c ? null : /*#__PURE__*/React.createElement("div", {
-      className: "es-play"
+      className: "es-play es-deck"
     }, /*#__PURE__*/React.createElement("div", {
       className: "es-meta"
     }, /*#__PURE__*/React.createElement("span", null, "\u7B2C ", ci + 1, " / ", cards.length, " \u500B"), /*#__PURE__*/React.createElement("button", {
@@ -9846,7 +9846,7 @@ function ExamSprintPlayer({
       key: x.w
     }, /*#__PURE__*/React.createElement("b", null, x.w), x.zh))), ok && miss.length > 0 && /*#__PURE__*/React.createElement("p", {
       className: "es-lead"
-    }, "\u9019 ", miss.length, " \u500B\u5B57\u653E\u9032\u932F\u984C\u672C\u4E86\uFF0C\u73FE\u5728\u518D\u7DF4\u4E00\u6B21\uFF0C\u7DF4\u5230\u5C0D\u70BA\u6B62\u3002"), ok ? miss.length ? /*#__PURE__*/React.createElement("button", {
+    }, "\u9019 ", miss.length, " \u500B\u5B57\u73FE\u5728\u518D\u7DF4\u4E00\u6B21\uFF0C\u7DF4\u5230\u5C0D\u70BA\u6B62\u3002"), ok ? miss.length ? /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-go",
       autoFocus: true,
@@ -11221,7 +11221,7 @@ function GuideFlow({
   }, "Week ", no, week && week.dateRange ? ` · ${week.dateRange}` : ''), /*#__PURE__*/React.createElement("h1", null, exCards.length ? '期末總複習' : !cards.length ? syncing ? '正在讀取這週的內容…' : '老師還沒放這週的練習' : plan.steps.length && plan.cur < 0 ? '這週要準備的都完成了' : isCurrent ? '今天想練什麼？' : '想練哪一種？'), !exCards.length && allDone && isCurrent && /*#__PURE__*/React.createElement("p", {
     className: "gf-rest"
   }, "\u53EF\u4EE5\u4F11\u606F\u4E86\u3002\u9084\u60F3\u591A\u7DF4\uFF0C\u518D\u5F9E\u4E0B\u9762\u9078\u3002")), /*#__PURE__*/React.createElement("div", {
-    className: exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'
+    className: exCards.length && !big.length ? 'gf-cards gf-ex' + (exCards.length === 1 ? ' one' : '') : exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'
   }, exCards.map(c => /*#__PURE__*/React.createElement("button", {
     type: "button",
     key: c.id,
@@ -11270,7 +11270,7 @@ function GuideFlow({
     onClick: () => pick(c)
   }, c.side, " ", c.subj, c.done ? ' ✓' : ''))), /*#__PURE__*/React.createElement("div", {
     className: "gf-more"
-  }, past, review, planEl));
+  }, past, !exLines && review, !exLines && planEl));
   var line = (x, i, cur) => /*#__PURE__*/React.createElement("li", {
     key: x.wid + x.u.key
   }, /*#__PURE__*/React.createElement("button", {

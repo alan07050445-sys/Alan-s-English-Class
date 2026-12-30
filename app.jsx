@@ -3784,13 +3784,6 @@ function App() {
   // If authReady + grade, fall through to render the full .page below.
   // appContent stays null in that case.
 
-  // Count wrong questions for the header badge (simple sum, no dedup needed for the count)
-  const mistakesCount = useAppMemo(() => {
-    let n = 0;
-    Object.values(myProgressItems).forEach(p => { n += (p?.wrongQuestions?.length || 0); });
-    return n;
-  }, [myProgressItems]);
-
   // ── Single return — LoadingScreen always at the same Fragment position ──
   // IMPORTANT: LoadingScreen must never change its tree position between renders.
   // If it does, React unmounts+remounts it and the CSS animations reset.
@@ -3970,8 +3963,6 @@ function App() {
             onShowDashboard={() => setDashOpen(true)}
             streak={localStreak.count > 0 ? localStreak : (user ? userProfile.streak : localStreak)}
             onEditWeek={() => setWeekEditOpen(true)}
-            mistakesCount={mistakesCount}
-            onShowMistakes={user ? () => setMistakesOpen(true) : null}
             grade={grade}
             compactLobby={!catView && !editMode}
             starBalance={starsTotal}
