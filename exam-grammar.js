@@ -103,21 +103,21 @@ We will play outside. It rains. (unless)|Unless it rains, we will play outside.|
   /* ② *標起來的字* 是不是副詞 */
   const IS = `
 Y|The students worked *hard* all day.|描述動詞 worked：怎麼工作？很努力
-N|This chair is made of *hard* wood.|描述名詞 wood，是形容詞
+N|This chair is made of *hard* wood.|描述名詞 wood，是 adj.
 Y|The horse ran *fast*.|描述動詞 ran：怎麼跑？很快
-N|He drives a *fast* car.|描述名詞 car，是形容詞
+N|He drives a *fast* car.|描述名詞 car，是 adj.
 Y|The guests arrived *early*.|描述動詞 arrived：什麼時候到？很早
-N|We took the *early* train.|描述名詞 train，是形容詞
-N|She has a *friendly* dog.|有 -ly 但描述名詞 dog，是形容詞
-N|What a *lovely* garden!|有 -ly 但描述名詞 garden，是形容詞
-N|My dad reads a *daily* newspaper.|有 -ly 但描述名詞 newspaper，是形容詞
-N|The *silly* clown made us laugh.|有 -ly 但描述名詞 clown，是形容詞
-N|The *lonely* boy sat by the window.|有 -ly 但描述名詞 boy，是形容詞
+N|We took the *early* train.|描述名詞 train，是 adj.
+N|She has a *friendly* dog.|有 -ly 但描述名詞 dog，是 adj.
+N|What a *lovely* garden!|有 -ly 但描述名詞 garden，是 adj.
+N|My dad reads a *daily* newspaper.|有 -ly 但描述名詞 newspaper，是 adj.
+N|The *silly* clown made us laugh.|有 -ly 但描述名詞 clown，是 adj.
+N|The *lonely* boy sat by the window.|有 -ly 但描述名詞 boy，是 adj.
 Y|The snail moved *slowly*.|描述動詞 moved：怎麼移動？慢慢地
-Y|This box is *very* heavy.|描述形容詞 heavy：多重？非常
+Y|This box is *very* heavy.|描述 adj. heavy：多重？非常
 Y|We *often* eat at home.|描述動詞 eat：多常？常常
 Y|Walk *straight* and then turn left.|描述動詞 Walk：怎麼走？直直地
-N|Draw a *straight* line on the paper.|描述名詞 line，是形容詞`;
+N|Draw a *straight* line on the paper.|描述名詞 line，是 adj.`;
   /* 句子|副詞（每句只有一個） */
   const FIND = `
 The old man walked carefully on the ice.|carefully
@@ -126,7 +126,7 @@ The happy children sang loudly.|loudly
 We will visit the zoo tomorrow.|tomorrow
 The friendly girl smiled warmly at me.|warmly
 The soup is extremely hot.|extremely
-My lazy cat rarely chases mice.|rarely
+My lazy cat never chases mice.|never
 The late bus finally came.|finally
 The brave man jumped high over the wall.|high
 The lonely boy waited outside.|outside
@@ -137,19 +137,20 @@ The silly monkey climbed quickly up the tree.|quickly
 We looked everywhere for the missing key.|everywhere
 The tired runner could hardly breathe.|hardly
 The mail usually comes in the morning.|usually
-The tall tree fell down.|down`;
+The tall tree fell down.|down
+My big sister sometimes helps me.|sometimes`;
   /* 句子|副詞|它描述的字 */
   const MOD = `
 The boy quietly closed the door.|quietly|closed
 The water is very cold.|very|cold
 Grandpa slowly climbed the stairs.|slowly|climbed
-The test was really easy.|really|easy
+The test was very easy.|very|easy
 The birds sang sweetly in the tree.|sweetly|sang
 The little puppy ran away.|away|ran
 The mountain is extremely tall.|extremely|tall
 My mother always drinks tea.|always|drinks
 The angry bear growled fiercely.|fiercely|growled
-The movie was too long.|too|long`;
+The movie was extremely long.|extremely|long`;
   /* 問題種類|*副詞* */
   const SORT = `
 How|The nurse spoke *gently*.
@@ -175,7 +176,12 @@ When|The train arrived *early*.
 When|Dad came home *late*.
 When|We are having a party *tonight*.
 When|Do your homework *now*.
-When|Our class will plant trees *tomorrow*.`;
+When|Our class will plant trees *tomorrow*.
+When|I *always* brush my teeth before bed.|多常
+When|She *usually* walks to school.|多常
+When|They *often* play basketball.|多常
+When|We *sometimes* eat noodles for lunch.|多常
+When|He *never* drinks coffee.|多常`;
 
   /* ③ 種類(字)|句子（括號＝給的形容詞）|答案；可接受的另一個寫法|另外三個錯的形式（錯題本重練用） */
   const FORM = `
@@ -253,33 +259,63 @@ Judy got every note right on the piano. Alex played many wrong notes.|Judy playe
         why: front ? `${w[0]} 放第一個字 → 後面那句「${w.slice(at + 1, at + 3).join(' ')}…」前面要加逗號` : `${c} 放在中間 → 不用加逗號` }); });
     lines(CB).forEach(([s, r, x, y], i) => { const c = s.match(/\((\w+)\)$/)[1]; b1.push({ id: 'cb' + i, g: 'cb', c, kind: 'mc', long: true, ask: '合併成一句，哪一個意思和標點都對？', s, opts: [r, x, y], ans: r,
       why: r.toLowerCase().startsWith(c) ? `${c}＝${CONJ[c]}。連接詞放句首，兩句中間要加逗號` : `${c}＝${CONJ[c]}。連接詞放中間，不用加逗號，也不能用句點切開` }); });
-    lines(IS).forEach(([a, s, why], i) => b2.push({ id: 'is' + i, g: 'is', kind: 'mc', ask: '畫線的字是副詞嗎？', s, opts: ['是副詞', '不是副詞'], keep: true, ans: a === 'Y' ? '是副詞' : '不是副詞', why }));
-    lines(FIND).forEach(([s, a], i) => b2.push({ id: 'fi' + i, g: 'fi', kind: 'tap', ask: '點出句子裡的副詞', s, ans: a, why: `${a} 是副詞` }));
+    lines(IS).forEach(([a, s, why], i) => b2.push({ id: 'is' + i, g: 'is', kind: 'mc', ask: '畫線的字是 adv. 還是 adj.？', s, opts: ['adv.', 'adj.'], keep: true, ans: a === 'Y' ? 'adv.' : 'adj.', why }));
+    lines(FIND).forEach(([s, a], i) => b2.push({ id: 'fi' + i, g: 'fi', kind: 'tap', ask: '點出句子裡的 adverb', s, ans: a, why: `${a} 是 adverb` }));
     lines(MOD).forEach(([s, a, m], i) => b2.push({ id: 'mo' + i, g: 'mo', kind: 'tap', ask: `「${a}」在描述哪個字？點那個字`, s: s.replace(new RegExp('\\b' + a + '\\b'), '*' + a + '*'), ans: m, why: `${a} 描述的是 ${m}` }));
     const Q = { How: '怎麼做？', Where: '在哪裡？', When: '什麼時候？' };
-    lines(SORT).forEach(([a, s], i) => b2.push({ id: 'so' + i, g: 'so', c: a, kind: 'mc', ask: '畫線的副詞回答哪個問題？', s, opts: ['How', 'Where', 'When'], keep: true, ans: a, why: `${s.match(/\*(.+)\*/)[1]} 在說「${Q[a]}」` }));
-    lines(FORM).forEach(([g, s, a, d], i) => { const ok = a.split(';'); b3.push({ id: 'fo' + i, g: ER.has(g) ? 'er' : 'ly', c: g, kind: 'type', ask: '改成副詞的比較級或最高級，記得加 than 或 the', s, ans: ok[0], ok, opts: [ok[0]].concat(d.split(', ')),
-      why: ER.has(g) ? `${g} 的副詞還是 ${g}，不加 -ly，直接用 -er／-est` : g === 'less' ? '意思是「比較不…／最不…」→ 用 less／the least' : g === 'irr' ? (/\(good\)/.test(s) ? 'good → well → better → the best' : 'bad → badly → worse → the worst') : '先改成 -ly 副詞，再加 more／the most' }); });
+    lines(SORT).forEach(([a, s, f], i) => b2.push({ id: 'so' + i, g: 'so', c: f || a, kind: 'mc', ask: '畫線的 adverb 回答哪個問題？', s, opts: ['How', 'Where', 'When'], keep: true, ans: a, why: `${s.match(/\*(.+)\*/)[1]} 在說「${f ? '多常？」，跟時間有關 → When' : Q[a] + '」'}` }));
+    lines(FORM).forEach(([g, s, a, d], i) => { const ok = a.split(';'); b3.push({ id: 'fo' + i, g: ER.has(g) ? 'er' : 'ly', c: g, kind: 'type', ask: '改成 adverb 的 comparative（比較級）或 superlative（最高級），記得加 than 或 the', s, ans: ok[0], ok, opts: [ok[0]].concat(d.split(', ')),
+      why: ER.has(g) ? `${g} 的 adverb 還是 ${g}，不加 -ly，直接用 -er／-est` : g === 'less' ? '意思是「比較不…／最不…」→ 用 less／the least' : g === 'irr' ? (/\(good\)/.test(s) ? 'good → well → better → the best' : 'bad → badly → worse → the worst') : '先改成 -ly 的 adverb，再加 more／the most' }); });
     lines(SCENE).forEach(([s, r, ...x], i) => b3.push({ id: 'sc' + i, g: 'sc', kind: 'mc', long: true, ask: '哪一句完全正確？', s, opts: [r].concat(x), ans: r, why: / of all\./.test(r) ? '跟大家比（of all）→ 用最高級 the …est／the most …' : '兩個人比 → 用比較級＋than，還要看清楚誰贏' }));
     return (memo = [b1, b2, b3]);
   }
   const STAGES = [
-    { id: 'gf1', name: 'Complex Sentences', zh: '複合句', want: { id: 4, cj: 7, cm: 5, cb: 4 } },
-    { id: 'gf2', name: 'Adverbs', zh: '副詞', want: { is: 5, fi: 5, mo: 3, so: 7 } },
-    { id: 'gf3', name: 'Comparative & Superlative', zh: '副詞比較級', want: { er: 9, ly: 4, sc: 7 } },
+    { id: 'gf1', name: 'Complex Sentences', zh: 'Complex Sentence', want: { id: 4, cj: 7, cm: 5, cb: 4 } },
+    { id: 'gf2', name: 'Adverbs', zh: 'Adverb', want: { is: 5, fi: 5, mo: 3, so: 7 } },
+    { id: 'gf3', name: 'Adverb: Comparative & Superlative', zh: 'Adverb Comparative', want: { er: 9, ly: 4, sc: 7 } },
   ];
-  /* 每關的重點（考前先看） */
+  /* 每關的重點（考前先看）。Alan 12/31：每一條都要有螢光筆＋箭頭的小動畫。
+     show＝會動的例句：w:[字, 下面的小標, 螢光筆顏色 a黃 b橘 c藍]；arrows:[[從第幾段, 指到第幾段]]；head/zh＝標題；say＝一句說明 */
   const NOTES = [
-    [{ t: '兩種子句', rows: [['Independent', '意思完整，可以自己當一句', 'The rain stopped.'], ['Dependent', '開頭有連接詞，話還沒說完', 'when the rain stopped']] },
-      { t: '時間的連接詞', rows: [['before', '在…之前', 'Wash your hands before you eat.'], ['after', '在…之後', 'We went home after the movie ended.'], ['when', '當…的時候', 'When the bell rang, we stood up.'], ['while', '當…的時候', 'Dad cooked while I was setting the table.'], ['until', '直到…為止', 'We waited until the bus came.']] },
-      { t: '條件的連接詞', rows: [['if', '如果', 'If it rains, we will stay home.'], ['unless', '除非（＝如果不…）', 'You will be late unless you hurry.']] },
-      { t: '逗號（老師必考！）', star: true, rows: [['連接詞放第一個字', '後面那句前面，要加逗號', 'When I got home, it was dark.'], ['連接詞放中間', '不用加逗號', 'It was dark when I got home.']] }],
-    [{ t: '副詞描述誰', rows: [['動詞', '怎麼做、在哪、什麼時候', 'She sings beautifully.'], ['形容詞', '多…', 'The box is very heavy.']] },
-      { t: '三個問題', rows: [['How', '怎麼做？', 'slowly, carefully, hard, well'], ['Where', '在哪裡？', 'here, outside, upstairs, away'], ['When', '什麼時候？', 'now, soon, yesterday, late']] },
-      { t: '小心陷阱', rows: [['有 -ly 但不是副詞', '描述名詞的是形容詞', 'a friendly dog, a daily newspaper'], ['沒有 -ly 也是副詞', '描述動詞', 'run fast, work hard, arrive early']] }],
-    [{ t: '一般的副詞（-ly）', rows: [['兩個比', 'more ＋ 副詞 ＋ than', 'Bob ran more quickly than Ann.'], ['最…', 'the most ＋ 副詞', 'Eva wrote the most carefully.'], ['比較不…', 'less／the least', 'He spoke less clearly than before.']] },
-      { t: '這 9 個不加 -ly', rows: [['hard', 'harder than', 'the hardest'], ['fast', 'faster than', 'the fastest'], ['straight', 'straighter than', 'the straightest'], ['early', 'earlier than', 'the earliest'], ['wide', 'wider than', 'the widest'], ['late', 'later than', 'the latest'], ['near', 'nearer than', 'the nearest'], ['far', 'farther than', 'the farthest'], ['high', 'higher than', 'the highest']] },
-      { t: '特別的兩個', rows: [['good → well', 'better than', 'the best'], ['bad → badly', 'worse than', 'the worst']] }],
+    [{ t: '兩種子句', show: [
+        { w: [['The rain stopped.', '意思完整', 'b']], say: '可以自己當一句 → Independent clause' },
+        { w: [['when', '連接詞', 'a'], ['the rain stopped', '然後呢？話還沒說完', 'b']], arrows: [[0, 1]], say: '前面多了連接詞，不能自己當一句 → Dependent clause' }] },
+      { t: '時間的連接詞', show: [
+        { head: 'before', zh: '在…之前', w: [['Wash your hands', '先', 'b'], ['before', '', 'a'], ['you eat.', '後', 'c']], arrows: [[0, 2]] },
+        { head: 'after', zh: '在…之後', w: [['We went home', '後', 'c'], ['after', '', 'a'], ['the movie ended.', '先', 'b']], arrows: [[2, 0]] },
+        { head: 'when', zh: '當…的時候', w: [['When', '', 'a'], ['the bell rang,', '當這個時候', 'b'], ['we stood up.', '做這件事', 'c']], arrows: [[1, 2]] },
+        { head: 'while', zh: '當…的時候', w: [['Dad cooked', '做這件事', 'c'], ['while', '', 'a'], ['I was setting the table.', '當這個時候', 'b']], arrows: [[2, 0]] },
+        { head: 'until', zh: '直到…為止', w: [['We waited', '一直等', 'b'], ['until', '', 'a'], ['the bus came.', '到這時候停', 'c']], arrows: [[0, 2]] }] },
+      { t: '條件的連接詞', show: [
+        { head: 'if', zh: '如果', w: [['If', '', 'a'], ['it rains,', '如果這樣', 'b'], ['we will stay home.', '就會這樣', 'c']], arrows: [[1, 2]] },
+        { head: 'unless', zh: '除非（＝如果不…）', w: [['You will be late', '就會這樣', 'c'], ['unless', '', 'a'], ['you hurry.', '如果不這樣', 'b']], arrows: [[2, 0]] }] },
+      { t: '逗號（老師必考！）', star: true, show: [
+        { w: [['When', '第一個字', 'a'], ['I got home'], [',', '加逗號', 'b'], ['it was dark.']], arrows: [[0, 2]], say: '連接詞放第一個字 → 後面那句前面，要加逗號。' },
+        { w: [['It was dark'], ['when', '放中間', 'a'], ['I got home.']], say: '連接詞放中間 → 不用加逗號。' }] }],
+    /* Alan 的教法：先講 adverb 描述動詞 → 對比 She is beautiful → 三大類（考到的時間字列齊）→ 補充描述 adj.（very、extremely）→ adj.、adv. 長一樣的字 */
+    [{ t: 'Adverb 主要描述動詞（verb）', star: true, show: [
+        { w: [['She'], ['sings', '動詞 verb', 'b'], ['beautifully.', 'adverb', 'a']], arrows: [[2, 1]], say: 'beautifully 在描述 sings：她「怎麼唱」？唱得很美。所以 beautifully 是 adverb。' },
+        { ask: '那這一句為什麼不用加 -ly？', w: [['She', '人', 'b'], ['is'], ['beautiful.', '形容詞 adjective', 'c']], arrows: [[2, 0]], say: '因為 beautiful 在描述 She（她這個人），不是在描述動作。所以 beautiful 是 adjective（形容詞），不加 -ly。' }] },
+      { t: 'Adverb 分成三大類', grid: true, show: [
+        { head: 'How', zh: '怎麼做？', w: [['The boy'], ['walked', '動詞', 'b'], ['slowly.', '怎麼走？', 'a']], arrows: [[2, 1]], say: 'slowly, carefully, hard, well' },
+        { head: 'Where', zh: '在哪裡？', w: [['The dog'], ['sleeps', '動詞', 'b'], ['outside.', '在哪裡睡？', 'a']], arrows: [[2, 1]], say: 'here, outside, upstairs, away' },
+        { head: 'When', zh: '什麼時候？', w: [['The bus'], ['came', '動詞', 'b'], ['early.', '什麼時候來？', 'a']], arrows: [[2, 1]], say: 'now, soon, later, early, late, yesterday, tonight, tomorrow' },
+        { head: 'When', zh: '多常？', w: [['He'], ['never', '多常喝？', 'a'], ['drinks', '動詞', 'b'], ['coffee.']], arrows: [[1, 2]], say: 'always, usually, often, sometimes, never' }] },
+      { t: '補充：Adverb 也可以描述形容詞（adj.）', show: [
+        { w: [['The soup is'], ['very', 'adverb', 'a'], ['hot.', '形容詞 adjective', 'c']], arrows: [[1, 2]], say: 'very 在描述 hot：「多燙」？非常燙。說「程度」的 adverb 主要有 very 和 extremely。' }] },
+      { t: '小心陷阱', show: [
+        { w: [['He drives a'], ['fast', 'adj.', 'c'], ['car.', '名詞', 'b']], arrows: [[1, 2]] },
+        { w: [['He'], ['drives', '動詞', 'b'], ['fast.', 'adv.', 'a']], arrows: [[2, 1]], say: '這 9 個字可以是 adj.，也可以是 adv.，兩個長得一樣，不用加 -ly：hard, fast, straight, early, wide, late, near, far, high' }] }],
+    [{ t: '一般的 adverb（-ly）', show: [
+        { head: '兩個比', zh: 'more ＋ adverb ＋ than', w: [['Bob', '', 'c'], ['ran'], ['more quickly', 'more ＋ adverb', 'a'], ['than', '不要忘記', 'b'], ['Ann.', '', 'c']], arrows: [[0, 4]] },
+        { head: '跟大家比', zh: 'the most ＋ adverb', w: [['Eva wrote'], ['the most carefully', 'the most ＋ adverb', 'a'], ['of all.', '跟大家比', 'b']], arrows: [[2, 1]] },
+        { head: '比較不…', zh: 'less ＋ adverb ＋ than', w: [['He', '現在', 'c'], ['spoke'], ['less clearly', 'less ＋ adverb', 'a'], ['than', '不要忘記', 'b'], ['before.', '以前', 'c']], arrows: [[0, 4]], say: '最不… → the least ＋ adverb' }] },
+      { t: '這 9 個不加 -ly，直接加 -er、-est', show: [
+        { w: [['hard', 'adverb', 'c'], ['harder than', '兩個比', 'a'], ['the hardest', '跟大家比', 'b']], arrows: [[0, 1], [1, 2]] }],
+        rows: [['hard', 'hard*er* than', 'the hard*est*'], ['fast', 'fast*er* than', 'the fast*est*'], ['straight', 'straight*er* than', 'the straight*est*'], ['early', 'earl*ier* than', 'the earl*iest*'], ['wide', 'wid*er* than', 'the wid*est*'], ['late', 'lat*er* than', 'the lat*est*'], ['near', 'near*er* than', 'the near*est*'], ['far', 'fa*rther* than', 'the fa*rthest*'], ['high', 'high*er* than', 'the high*est*']] },
+      { t: '特別的兩個', show: [
+        { w: [['good', 'adj.', 'c'], ['well', 'adverb', 'b'], ['better than', '兩個比', 'a'], ['the best', '跟大家比', 'a']], arrows: [[0, 1], [1, 2], [2, 3]] },
+        { w: [['bad', 'adj.', 'c'], ['badly', 'adverb', 'b'], ['worse than', '兩個比', 'a'], ['the worst', '跟大家比', 'a']], arrows: [[0, 1], [1, 2], [2, 3]] }] }],
   ];
   const isOn = (g, at) => { const t = at === undefined ? Date.now() : at; return g === 'g4' && t >= FROM && t < TO; };
   const p2 = (n) => String(n).padStart(2, '0');

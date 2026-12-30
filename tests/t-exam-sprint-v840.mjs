@@ -34,9 +34,9 @@ ok('⭐ 單字卡的例句不是等一下要考的那一句', ES.words('g3', 'it
 const T = (x) => Date.parse(x + '+08:00');
 ok('⭐ 12/30 到 1/6（三）整天；只有 G3、G4', ES.isOn('g3', T('2026-12-30T00:00:00')) && ES.isOn('g4', T('2027-01-06T23:59:00')) && !ES.isOn('g4', T('2027-01-07T00:00:00')) && !ES.isOn('g6', T('2027-01-01T00:00:00')));
 const at = T('2027-01-02T12:00:00'), k = ES.keyOf('g4', 'it', at);
-ok('⭐ 外師過了才輪中師；不同天過關也算，兩邊都過就完成', ES.nextSide({}, 'g4', at) === 'it' && ES.nextSide({ [k]: { done: 0 } }, 'g4', at) === 'it' && ES.nextSide({ [k]: { done: 20 } }, 'g4', at) === 'lt' && ES.nextSide({ [k]: { done: 20 }, [ES.keyOf('g4', 'lt', at + 864e5)]: { done: 20 } }, 'g4') === null);
+ok('⭐ 外師、中師分開算；哪一天過關都算；沒到 80 分不算', !ES.passed({}, 'g4', 'it') && !ES.passed({ [k]: { done: 0 } }, 'g4', 'it') && ES.passed({ [k]: { done: 20 } }, 'g4', 'it') && !ES.passed({ [k]: { done: 20 } }, 'g4', 'lt'));
 const app = R('app.jsx'), qm = R('components-quiz-mode.jsx');
-ok('⭐ 進入課程直接開始；老師不會被擋、不存紀錄', /user && !isTeacher && window\.ExamSprint\.nextSide\(qmProgress, g\)\) \{ handleSelectGrade\(g\); sprintAutoRef\.current = true; setSprint\(g\); \}/.test(app) && /if \(!isTeacher\) \{\n\s*const key = ES\.keyOf/.test(qm));
+ok('⭐ v846 不自動跳出來：選練習那頁自己點；老師不存紀錄', !/sprint|ExamSprint|ExamReviewCard/i.test(app) && /<window\.GuideFlow grade=\{grade\} isTeacher/.test(app) && /if \(!isTeacher\) \{\n\s*const key = ES\.keyOf/.test(qm));
 const w3 = p2.slice(0, 3).map(q => ({ ...q })), rd = ES.redo('g3', 'it', w3);
 ok('⭐ v841 錯題再練：錯幾個字就幾題，換另一句', rd.length === 3 && rd.every(x => w3.some(q => q.w === x.w && q.id !== x.id) && x.opts.length === 4));
 ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對才往下', /all\.filter\(w => !ks\.has/.test(qm) && /if \(w\.length\) startFix\(w\)/.test(qm));
@@ -44,6 +44,8 @@ ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對�
   const id = 'g4-2026F-W18_chal-feit-20261230', r = f({ q: 'Q', answer: 'b', itemId: id, itemTitle: id }, { itemTitle: '總複習', wrongQuestions: [{ q: 'Q', answer: 'b', choices: 'a / b / c / d' }] });
   ok('⭐ v841 錯題本：有名字、重練有原本四個選項', r.itemTitle === '總複習' && r.options.join() === 'a,b,c,d' && r.correct === 1 && f({ q: 'Q', itemId: 'x' }, undefined).q === 'Q'); }
 ok('v841 考到一半離開可以接著考；老師預覽不留', /saveRun\(\{ qs, at: at \+ 1/.test(qm) && /const saveRun = \(x\) => \{ if \(isTeacher\) return/.test(qm));
-ok('⭐ v845 老師可以直接點外師／中師，學生不行', /\{isTeacher \? <button type="button" onClick=\{\(\) => begin\(s\.id\)\}/.test(qm));
+ok('⭐ 外師／中師可以直接換；學生考試中不行', /onClick=\{\(\) => begin\(s\.id\)\} disabled=\{phase === 'quiz' && !isTeacher\}/.test(qm));
+ok('⭐ v846 考前的信：G3、G4、G6 的 W18／W19 才有，考完自動不見', ['2026F-W18', 'g4-2026F-W18', 'g6-2026F-W18'].every(w => /下個禮拜就要考期末考/.test((ES.letter(w, T('2026-12-31T12:00:00')) || [])[0])) && /這個禮拜/.test(ES.letter('g4-2026F-W19', T('2027-01-05T12:00:00'))[0]) && !ES.letter('g4-2026F-W18', T('2027-01-07T00:00:00')) && !ES.letter('g4-2026F-W17', at) && !ES.letter('2026-W18', at) && !ES.letter('g5-2026F-W18', at));
+ok('⭐ v846 點進去直接背單字／看重點，中間沒有多一頁；中師做完接文法', /if \(phase === 'start' && !paused\) goCards\(\)/.test(qm) && /if \(phase === 'start' && !paused\) setPhase\('notes'\)/.test(qm) && /接著做文法總複習/.test(qm));
 ok('網頁和離線快取都有這個檔', /exam-sprint\.js\?v=/.test(R('index.html')) && /\/exam-sprint\.js/.test(R('sw.js')));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

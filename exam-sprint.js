@@ -1,13 +1,13 @@
 /* exam-sprint.js — v840 🎯 期末單字總複習（Alan 2026-12-30：「一登入按進入課程，就直接開始做外師的總複習，做完再做中師」）
  *
  * 流程（v841，Alan：「每一個單字都要背到，但是考試只考 20 題，比較像真正的考試」）：
- *   進入課程 → 外師「全部」單字卡背過（還不熟的會再出現）→ 開始考：隨機 20 題填空 → 80 分以上過關 → 錯的再出，練到對 → 中師一樣。
+ *   外師「全部」單字卡背過（還不熟的會再出現）→ 開始考：隨機 20 題填空 → 80 分以上過關 → 錯的再出，練到對 → 中師一樣。
  *   不到 80 分 → 再考 20 題，或先回去背單字。
  *   · 只有填空（Alan：不用配對）。範圍＝期中考之後的單字（2026F W11 起）。
  *     ⚠ 只放 Alan 指定的課：G4 中師＝Echidna 8 字＋Platypus 8 字，「中師額外單字」不考（v845，也不當選項）；G3 中師＝Wolves 16 字。字單鎖在 tests/t-exam-sprint-v840.mjs。
  *   · 題目一題一題寫好放在這裡，不是 AI 現場出的：每題都有明確線索（方括號那段，答完會標出來），另外三個選項放進去一定不通。
  *   · 每個字兩句；上次錯的字先，再來是沒出過的字；同一回合不會出現同一句，重練時優先換另一句。
- *   · 每一邊過關一次就算完成，之後不再自動跳出來；想再考從教室最上面進去，每天各拿一次星星（挑戰題的規則：80 分以上 3 顆）。
+ *   · v846（學生說一進來就被帶去考試很麻煩）：不自動跳出來，「選練習」那頁直接放期末單字、期末文法兩張大卡。每一邊過關一次就算完成；想再考可以再進去，每天各拿一次星星（挑戰題的規則：80 分以上 3 顆）。
  * 要改日期就改 FROM／TO。過期後整個不出現，紀錄和星星不受影響。
  */
 (function (root, factory) {
@@ -314,8 +314,6 @@ sense|感官|People who cannot see use their ___ [of touch to read with their fi
   const keyOf = (g, side, at) => `${WEEK[g]}_chal-fe${side}-${day(at)}`;
   /* 這段期間任何一天過關都算 */
   const passed = (prog, g, side) => { const pre = `${WEEK[g]}_chal-fe${side}-`; return Object.keys(prog || {}).some(k => k.startsWith(pre) && prog[k] && prog[k].done); };
-  /* 輪到哪一邊；兩邊都過了＝null */
-  const nextSide = (prog, g) => { const s = SIDES.find(x => !passed(prog, g, x.id)); return s ? s.id : null; };
   /* 錯題再練：錯的字各一題，優先換另一句 */
   function redo(g, side, wrongQs, rnd) {
     const R = rnd || Math.random;
@@ -345,5 +343,10 @@ sense|感官|People who cannot see use their ___ [of touch to read with their fi
     qs.forEach(q => { if (bad.has(q.id)) m.x[q.w] = 1; });
     return m;
   }
-  return { FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, nextSide, pick, redo, remember };
+  /* v846 考前那兩週（W18、W19）大廳的信。G3、G4、G6 都有；過了 TO 就自動變回平常的信 */
+  const EXAM_WEEK = Date.parse('2027-01-04T00:00:00+08:00');
+  const letter = (weekId, at) => { const t = at === undefined ? Date.now() : at;
+    if (!/^(g4-|g6-)?2026F-W1[89]$/.test(weekId || '') || t >= TO) return null;
+    return [(t < EXAM_WEEK ? '下個禮拜' : '這個禮拜') + '就要考期末考了！', '要準備的有外師的單字、中師的單字，還有文法題練習。']; };
+  return { letter, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
 });

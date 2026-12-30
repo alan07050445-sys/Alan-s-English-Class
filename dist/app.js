@@ -912,8 +912,6 @@ function App() {
   //       不再從 sessionStorage 還原上次停在哪頁（推翻 v301 的「停在原本那頁」）。
   var [viewLanding, setViewLanding] = useAppState(true);
   var [santaCue, setSantaCue] = useAppState(false); // v823：封面按「進入課程」→ 聖誕老人先送禮盒
-  var sprintAutoRef = useAppRef(false); // 自己跳出來的（不是從大廳按的）
-  var [sprint, setSprint] = useAppState(''); // v840 🎯 期末單字總複習：開著的時候＝年級
   var [farewell, setFarewell] = useAppState(false); // v301: 登出「期待下次見面」過場（別太突兀）
   var [myProgressItems, setMyProgressItems] = useAppState({}); // raw Firestore items (incl. wrongQuestions)
   // v362: 每日簽到
@@ -5158,12 +5156,7 @@ function App() {
     try {
       sessionStorage.setItem('alan-entered', '1');
     } catch (e) {}
-    if (sprintDue(target)) {
-      sprintAutoRef.current = true;
-      setSprint(target);
-    } // v840：考前這幾天，學生一進教室就直接開始單字總複習
   };
-  var sprintDue = g => !!(window.ExamSprint && user && !isTeacher && window.ExamSprint.isOn(g) && window.ExamSprint.nextSide(qmProgress, g) && !(window.santaReady && window.santaReady(user, myTreat, isTeacher)));
 
   /* v839（Alan：「我到 G3、G4、G5 全部都要重新開，是不是有點麻煩」）：
      老師在教室裡直接換班——不回門口頁、編輯模式不關、停在同一週。學生沒有這個。 */
@@ -5257,12 +5250,6 @@ function App() {
       var goCourse = () => runWave(() => {
         setSantaCue(false);
         setViewLanding(false);
-        var g = boundGrade || readHomeGrade(); // v840：總複習期間，學生按「進入課程」不經過門口頁，直接開始
-        if (g && window.ExamSprint && window.ExamSprint.isOn(g) && user && !isTeacher && window.ExamSprint.nextSide(qmProgress, g)) {
-          handleSelectGrade(g);
-          sprintAutoRef.current = true;
-          setSprint(g);
-        }
       });
       appContent = /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(window.LoginScreen, {
         onLogin: () => {
@@ -5694,19 +5681,7 @@ function App() {
     className: "deep-lite dl-a"
   }, "Aa"), /*#__PURE__*/React.createElement("span", {
     className: "deep-lite dl-c"
-  }, "\u2713")), !ewOn && !catView && window.ExamSprintBar && /*#__PURE__*/React.createElement(window.ExamSprintBar, {
-    grade: grade,
-    qmProg: qmProgress,
-    isTeacher: isTeacher,
-    onOpen: () => {
-      sprintAutoRef.current = false;
-      setSprint(grade);
-    }
-  }), !ewOn && !catView && window.ExamGrammarBar && /*#__PURE__*/React.createElement(window.ExamGrammarBar, {
-    grade: grade,
-    qmProg: qmProgress,
-    isTeacher: isTeacher
-  }), /*#__PURE__*/React.createElement("div", {
+  }, "\u2713")), /*#__PURE__*/React.createElement("div", {
     key: weekId,
     className: slideDir ? `week-slide-${slideDir}` : ''
   }, ewOn && cloudFor !== grade && !cloudWaitedOut ? /*#__PURE__*/React.createElement("div", {
@@ -5981,6 +5956,8 @@ function App() {
     },
     onAddItem: handleAddItem
   }), !slimLobby && growthEl, !editMode && slimLobby && viewOrder.length > 0 && /*#__PURE__*/React.createElement(window.GuideFlow, {
+    grade: grade,
+    isTeacher: isTeacher,
     page: flowPage,
     setPage: x => {
       setFlowPage(x);
@@ -6596,16 +6573,6 @@ function App() {
     user: user,
     treat: myTreat,
     isTeacher: isTeacher
-  }), sprint && sprint === grade && window.ExamSprintPlayer && /*#__PURE__*/React.createElement(window.ExamSprintPlayer, {
-    key: sprint,
-    grade: sprint,
-    qmProg: qmProgress,
-    isTeacher: isTeacher,
-    auto: sprintAutoRef.current,
-    onClose: () => {
-      setSprint('');
-      scrollPageToTop();
-    }
   }), starsOpen && user && /*#__PURE__*/React.createElement(window.StarsPanel, {
     user: user,
     onClose: () => setStarsOpen(false),

@@ -7178,9 +7178,11 @@ const esSay = (w) => { try { (window.speakTTS || window.speakText)(w, { lang: 'e
 function esParts(s) {   // 「[線索] ___」→ 一段一段
   return s.split(/(\[[^\]]*\])/).filter(Boolean).map(p => (p[0] === '[' ? { clue: true, t: p.slice(1, -1) } : { t: p }));
 }
-function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
+function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first }) {
   const ES = window.ExamSprint;
-  const [side, setSide] = useQM(() => ES.nextSide(isTeacher ? {} : qmProg, grade) || 'it');
+  const [side, setSide] = useQM(first || 'it');
+  const [mine, setMine] = useQM({});   // 這次剛過的（雲端還沒回來也要打勾）
+  const isDone = (s) => !!mine[s] || (!isTeacher && ES.passed(qmProg, grade, s));
   const [phase, setPhase] = useQM('start');   // start → cards → quiz → result → end
   const [qs, setQs] = useQM(() => ES.pick(grade, side, esMem(grade, side)));
   const [cards, setCards] = useQM([]);   // 還要背的卡（還不熟的會排到最後面再出現）
@@ -7219,17 +7221,12 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
     if (yes) saveKnow(know.concat([c.w])); else rest.push({ ...c, again: true });
     setCards(rest); if (!rest.length) { sfx('complete'); setPhase('ready'); }
   };
+  /* v846（Alan：「點進去就複習單字卡，複習完直接做練習，不要跳來跳去」）：沒有考到一半的 → 不再多一頁開場，直接背 */
+  React.useLayoutEffect(() => { if (phase === 'start' && !paused) goCards(); }, [phase, side]);
   const goQuiz = () => { setAt(0); setPicked(null); setRight(0); setWrong([]); setCombo(0); setFix(false); lock.current = false; setPhase('quiz'); };
-  const begin = (s) => {   // 換一邊：重新選題，回到開場（老師隨時可以按上面的外師／中師直接換）
+  const begin = (s) => {   // 換一邊：重新選題，回到開場（上面的外師／中師隨時可以點；學生考試中不能換）
     clearTimeout(timer.current); lock.current = false; setPicked(null); setSide(s); setQs(ES.pick(grade, s, esMem(grade, s))); setRound(1); setFix(false); setPhase('start');
   };
-  /* 換一台裝置：雲端的紀錄晚一點才到，外師今天已經過了 → 還在開場就直接換中師 */
-  useQME(() => {
-    if (isTeacher || phase !== 'start') return;
-    const n = ES.nextSide(qmProg, grade);
-    if (auto && !n) onClose();   // 自己跳出來的，結果兩邊早就過關了 → 收起來，不要叫他重考
-    else if (side === 'it' && n === 'lt') begin('lt');
-  }, [qmProg]);
   const q = qs[at];
   const finish = (r, w) => {
     if (!fix) saveRun(null);
@@ -7241,6 +7238,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
       saveQuizModeCompletion(key, { id: key, title: `🎯 期末${zh}單字總複習`, type: 'challenge' }, { score: r, total: qs.length,
         wrongQuestions: w.map(x => ({ q: x.s.replace(/[\[\]]/g, ''), answer: x.ans, picked: x.picked, choices: x.opts.join(' / ') })) });
     }
+    if (pct >= ES.PASS) setMine(m => ({ ...m, [side]: 1 }));
     sfx(pct >= ES.PASS ? 'complete' : 'wrong');
     setPhase('result');
   };
@@ -7257,26 +7255,23 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
     setQs(ES.pick(grade, side, esMem(grade, side))); setRound(n => n + 1);
     if (withCards) goCards(wrong); else goQuiz();
   };
-  const goNext = () => (side === 'it' ? begin('lt') : setPhase('end'));
-  const nextZh = side === 'it' ? '繼續中師單字 →' : '完成 →';
+  const other = ES.SIDES.find(s => s.id !== side), more = !isDone(other.id);   // 另一邊還沒過 → 可以接著做
+  const goNext = () => (more ? begin(other.id) : setPhase('end'));
+  const nextZh = more ? `繼續${other.zh}單字 →` : '完成 →';
   const pct = Math.round(right / qs.length * 100), ok = pct >= ES.PASS;
   const steps = (
-    <ol className={'es-steps' + (isTeacher ? ' eg-steps' : '')} aria-label="今天的進度">
-      {ES.SIDES.map(s => { const done = !isTeacher && (s.id === side ? phase === 'end' || phase === 'fixed' || (phase === 'result' && ok) : side === 'lt' || phase === 'end');
-        const label = <><span>{done ? '✓' : s.id === 'it' ? '1' : '2'}</span>{s.zh}單字</>;
-        return <li key={s.id} className={done ? 'done' : s.id === side ? 'now' : ''}>{isTeacher ? <button type="button" onClick={() => begin(s.id)} aria-current={s.id === side ? 'step' : undefined}>{label}</button> : label}</li>; })}
+    <ol className="es-steps eg-steps" aria-label="外師、中師">
+      {ES.SIDES.map(s => <li key={s.id} className={s.id === side ? 'now' : isDone(s.id) ? 'done' : ''}><button type="button" onClick={() => begin(s.id)} disabled={phase === 'quiz' && !isTeacher} aria-current={s.id === side ? 'step' : undefined}><span>{isDone(s.id) ? '✓' : s.id === 'it' ? '1' : '2'}</span>{s.zh}單字</button></li>)}
     </ol>);
   let body;
-  if (phase === 'start') body = (
+  if (phase === 'start') body = !paused ? null : (
     <div className="es-mid es-boom" key={'start' + side}>
       <div className="es-ring" aria-hidden="true"><i/><i/><b>{side === 'it' ? '1' : '2'}</b></div>
       <p className="es-kick">期末單字總複習</p>
-      <h2>{side === 'it' ? '先從外師單字開始！' : '換中師單字！'}</h2>
-      <p className="es-lead">先把 {all.length} 個單字背過一遍，準備好了再考 {ES.N} 題填空。<br/>考哪些字是隨機的，{ES.PASS} 分以上過關。</p>
-      {paused ? <><button type="button" className="es-go" autoFocus onClick={resume}>接著考（第 {paused.at + 1} 題）</button>
+      <h2>{zh}單字</h2>
+      <p className="es-lead">上次考到第 {paused.at + 1} 題，答對 {paused.right} 題。</p>
+      <><button type="button" className="es-go" autoFocus onClick={resume}>接著考（第 {paused.at + 1} 題）</button>
         <button type="button" className="es-link" onClick={() => goCards([])}>先回去背單字</button></>
-        : <><button type="button" className="es-go" autoFocus onClick={() => { sfx('tap'); goCards(); }}>開始背單字</button>
-        <button type="button" className="es-link" onClick={goQuiz}>我都背好了，直接考</button></>}
     </div>);
   else if (phase === 'cards') { const c = cards[0]; body = !c ? null : (
     <div className="es-play">
@@ -7305,6 +7300,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
       <h2>錯的也練會了！</h2>
       <p className="es-lead">{zh}單字完成。</p>
       <button type="button" className="es-go" autoFocus onClick={goNext}>{nextZh}</button>
+      {more && <button type="button" className="es-link" onClick={onClose}>先回教室</button>}
     </div>);
   else if (phase === 'quiz') { const good = picked === q.ans; body = (
     <div className="es-play">
@@ -7336,29 +7332,61 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
     <div className="es-mid es-boom" key="end">
       <div className="es-cup" aria-hidden="true">🏆</div>
       <h2>總複習完成！</h2>
-      <p className="es-lead">外師和中師都過關了。<br/>考試前想再練，教室最上面可以再考一次，題目會不一樣。</p>
-      <button type="button" className="es-go" autoFocus onClick={onClose}>進教室</button>
+      <p className="es-lead">外師和中師都過關了。<br/>考試前想再練隨時可以進來，題目會不一樣。</p>
+      {onGrammar ? <><button type="button" className="es-go" autoFocus onClick={onGrammar}>接著做文法總複習 →</button><button type="button" className="es-link" onClick={onClose}>回教室</button></> : <button type="button" className="es-go" autoFocus onClick={onClose}>回教室</button>}
     </div>);
   return ReactDOM.createPortal(
     <div className="es-ov" role="dialog" aria-modal="true" aria-label="期末單字總複習">
-      <div className="es-top">{steps}{phase !== 'end' && <button type="button" className="es-x" onClick={onClose}>先去教室</button>}</div>
+      <div className="es-top">{steps}{phase !== 'end' && <button type="button" className="es-x" onClick={onClose}>回教室</button>}</div>
       <div className="es-body">{body}</div>
     </div>, document.body);
 }
-/* 大廳上面那一條：中途離開的人從這裡回來；老師從這裡試做 */
-function ExamSprintBar({ grade, qmProg, isTeacher, onOpen }) {
-  const ES = window.ExamSprint; if (!ES || !ES.isOn(grade)) return null;
-  const n = isTeacher ? 'it' : ES.nextSide(qmProg, grade);
-  return (<div className="shell"><div className="es-strip"><div><b>期末單字總複習</b><span>{isTeacher ? '學生按「進入課程」就會直接開始。你試做不會存紀錄，外師、中師隨時可以直接點。' : n ? `還有${n === 'it' ? '外師、中師' : '中師'}單字` : '外師、中師都過關了 ✓'}</span></div>
-    <button type="button" className="es-btn main" onClick={onOpen}>{isTeacher ? '試做' : n ? '繼續' : '再考一次'}</button></div></div>);
-}
-window.ExamSprintPlayer = ExamSprintPlayer; window.ExamSprintBar = ExamSprintBar;
+window.ExamSprintPlayer = ExamSprintPlayer;
 
 /* ══ v842 ✏️ G4 期末文法總複習（題目與規則在 exam-grammar.js）══
    三關：先看重點 → 考 20 題 → 80 分過關 → 錯的練到對。全部用點的或打字。考到一半離開可以接著考。 */
 const egStore = (k, v) => { const u = window._currentUser, key = 'alan-eg:' + ((u && u.uid) || 'anon') + ':' + k;
   try { if (v === undefined) return JSON.parse(localStorage.getItem(key) || 'null'); if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} return null; };
 const egMark = (s) => s.split(/(\*[^*]+\*)/).filter(Boolean).map((p, i) => (p[0] === '*' ? <u key={i} className="eg-u">{p.slice(1, -1)}</u> : <React.Fragment key={i}>{p}</React.Fragment>));
+/* 重點裡會動的例句：螢光筆先畫過去 → 箭頭再指過去。滑到才播，按一下重播。
+   字用一般網頁排版（會自動換行），箭頭的位置量出來再畫，所以手機、iPad、電腦都對得準。 */
+function EgShow({ head, zh, ask, w, arrows, say }) {
+  const box = React.useRef(null), els = React.useRef([]);
+  const [run, setRun] = useQM(0);   // 0＝還沒滑到；1 以上＝播第幾次
+  const [geo, setGeo] = useQM([]);
+  React.useLayoutEffect(() => {
+    const measure = () => { const b = box.current; if (!b) return;
+      const next = (arrows || []).map(([f, t]) => { const A = els.current[f], B = els.current[t]; if (!A || !B) return null;
+        const mid = (e) => e.offsetLeft + e.offsetWidth / 2, x1 = mid(A), x2 = mid(B), dy = B.offsetTop - A.offsetTop;
+        const head = (x, y, s) => `M${x - 8} ${y - 2 * s} h16 l-8 ${13 * s} z`;
+        if (Math.abs(dy) > 10) {   // 手機上換行了 → 走兩行中間的空白，不要壓到字
+          const s = dy > 0 ? 1 : -1, y1 = s > 0 ? A.offsetTop + A.offsetHeight + 1 : A.offsetTop - 3, y2 = s > 0 ? B.offsetTop - 13 : B.offsetTop + B.offsetHeight + 13;
+          return { h: head(x2, y2, s), d: `M${x1} ${y1} C${x1} ${y1 + 12 * s} ${x2} ${y2 - 14 * s} ${x2} ${y2}` };
+        }
+        const y1 = A.offsetTop - 4, y2 = B.offsetTop - 14, up = y2 - 16;
+        return { h: head(x2, y2, 1), d: `M${x1} ${y1} C${x1} ${up} ${x2} ${up} ${x2} ${y2}` }; }).filter(Boolean);
+      setGeo(g => (JSON.stringify(g) === JSON.stringify(next) ? g : next)); };
+    measure();
+    let ro = null; if (window.ResizeObserver) { ro = new ResizeObserver(measure); ro.observe(box.current); els.current.forEach(e => e && ro.observe(e)); }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+    return () => ro && ro.disconnect();
+  }, []);
+  useQME(() => {
+    if (!window.IntersectionObserver) { setRun(1); return; }
+    const io = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecting)) { setRun(r => r || 1); io.disconnect(); } }, { threshold: 0.6 });
+    io.observe(box.current); return () => io.disconnect();
+  }, []);
+  let n = 0; const marks = w.filter(x => x[2]).length;
+  return (<div className={'eg-show' + (run ? ' play' : '') + (arrows ? '' : ' flat')}>
+    {(head || ask) && <p className="hd">{ask || <><b>{head}</b>{zh}</>}</p>}
+    <div className="ln" ref={box} role="button" tabIndex={0} title="再看一次" aria-label={w.map(x => x[0]).join(' ') + '，按一下重播動畫'} onClick={() => setRun(r => r + 1)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setRun(r => r + 1); } }}>
+      {w.map((x, i) => { const k = x[2] ? n++ : 0; return (
+        <span key={i} className={'w' + (x[2] ? ' ' + x[2] : '')} ref={e => { els.current[i] = e; }}><i key={run} style={{ animationDelay: k * 0.45 + 's' }}/><b>{x[0]}</b>{x[1] && <small>{x[1]}</small>}</span>); })}
+      <svg key={'a' + run} aria-hidden="true">{geo.map((g, i) => { const at = marks * 0.45 + 0.15 + i * 0.6; return <g key={i}><path className="p" pathLength="1" d={g.d} style={{ animationDelay: at + 's' }}/><path className="h" d={g.h} style={{ animationDelay: at + 0.4 + 's' }}/></g>; })}</svg>
+    </div>
+    {say && <p>{say}</p>}</div>);
+}
+const egHl = (s) => String(s).split(/(\*[^*]+\*)/).filter(Boolean).map((p, i) => (p[0] === '*' ? <mark key={i}>{p.slice(1, -1)}</mark> : <React.Fragment key={i}>{p}</React.Fragment>));
 function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
   const EG = window.ExamGrammar;
   const [st, setSt] = useQM(() => EG.nextStage(isTeacher ? {} : qmProg) || 0);
@@ -7384,6 +7412,8 @@ function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
   const resume = () => { setQs(paused.qs); setFix(false); setAt(paused.at); setRight(paused.right); setWrong(paused.wrong); setPicked(null); setTyped(''); lock.current = false; setPhase('quiz'); };
   /* v843：老師試做，考到一半也能直接點別關；學生考試中不能換關 */
   const go = (n) => { clearTimeout(timer.current); setSt(n); setPhase('start'); };
+  /* v846：沒有考到一半的 → 不多一頁開場，直接看重點 */
+  React.useLayoutEffect(() => { if (phase === 'start' && !paused) setPhase('notes'); }, [phase, st]);
   const finish = (r, w) => {
     if (fix) { if (w.length) { setWrong(w); start(EG.redo(st, w), true); } else { sfx('complete'); setPhase('fixed'); } return; }
     const ok = Math.round(r / qs.length * 100) >= EG.PASS;
@@ -7408,18 +7438,18 @@ function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
   const steps = (<ol className="es-steps eg-steps" aria-label="三個關卡">{EG.STAGES.map((s, i) => (
     <li key={s.id} className={i === st ? 'now' : isDone(i) ? 'done' : ''}><button type="button" onClick={() => go(i)} disabled={phase === 'quiz' && !isTeacher} aria-current={i === st ? 'step' : undefined}><span>{isDone(i) ? '✓' : i + 1}</span>{s.zh}</button></li>))}</ol>);
   let body;
-  if (phase === 'start') body = (
+  if (phase === 'start') body = !paused ? null : (
     <div className="es-mid es-boom" key={'s' + st}>
       <p className="es-kick">第 {st + 1} 關</p>
       <h2>{S.name}</h2>
-      <p className="es-lead">{paused ? `上次考到第 ${paused.at + 1} 題，答對 ${paused.right} 題。` : <>先看重點，再考 {EG.N} 題。<br/>{EG.PASS} 分以上就過關。</>}</p>
-      {paused ? <button type="button" className="es-go" onClick={resume}>接著考（第 {paused.at + 1} 題）</button> : <button type="button" className="es-go" onClick={() => setPhase('notes')}>先看重點</button>}
-      <button type="button" className="es-link" onClick={paused ? () => setPhase('notes') : exam}>{paused ? '先回去看重點' : '我都會了，直接考'}</button>
+      <p className="es-lead">上次考到第 {paused.at + 1} 題，答對 {paused.right} 題。</p>
+      <button type="button" className="es-go" onClick={resume}>接著考（第 {paused.at + 1} 題）</button>
+      <button type="button" className="es-link" onClick={() => setPhase('notes')}>先回去看重點</button>
     </div>);
   else if (phase === 'notes') body = (
     <div className="es-play eg-notes">
-      <h2>{S.name}</h2>
-      {EG.NOTES[st].map(n => <section key={n.t} className={n.star ? 'star' : ''}><h3>{n.t}</h3><table><tbody>{n.rows.map((r, i) => <tr key={i}><th scope="row">{r[0]}</th><td>{r[1]}</td>{r[2] && <td className="ex">{r[2]}</td>}</tr>)}</tbody></table></section>)}
+      <div className="eg-nh"><h2>{S.name}</h2>{!paused && <button type="button" className="es-link" onClick={exam}>我都會了，直接考</button>}</div>
+      {EG.NOTES[st].map(n => <section key={n.t} className={n.star ? 'star' : ''}><h3>{n.t}</h3>{n.show && <div className={'eg-shows' + (n.grid ? ' grid' : '')}>{n.show.map((x, i) => <EgShow key={st + '-' + i} {...x}/>)}</div>}{n.rows && <table><tbody>{n.rows.map((r, i) => <tr key={i}><th scope="row">{r[0]}</th><td>{egHl(r[1])}</td>{r[2] && <td className="ex">{egHl(r[2])}</td>}</tr>)}</tbody></table>}</section>)}
       <div className="es-row"><button type="button" className="es-go" onClick={paused ? resume : exam}>{paused ? `接著考（第 ${paused.at + 1} 題）` : `準備好了，考 ${EG.N} 題`}</button></div>
     </div>);
   else if (phase === 'quiz') { const shown = picked != null, good = shown && EG.right(q, picked), cut = q.s.split('___'), tip = shown && !good ? EG.hint(q, picked) : '';
@@ -7446,7 +7476,7 @@ function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
   else if (phase === 'result') { const pct = Math.round(right / qs.length * 100), ok = pct >= EG.PASS; body = (
     <div className="es-mid es-boom" key="r">
       <div className={'es-score' + (ok ? ' ok' : '')}><b>{pct}</b><span>分</span></div>
-      <h2>{ok ? `${S.zh}過關！` : '差一點，再練一次！'}</h2>
+      <h2>{ok ? `${S.zh} 過關！` : '差一點，再練一次！'}</h2>
       <p className="es-lead">{qs.length} 題答對 {right} 題{ok ? (isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星') : `，${EG.PASS} 分以上就過關。`}</p>
       {wrong.length > 0 ? <><button type="button" className="es-go" onClick={() => start(EG.redo(st, wrong), true)}>把錯的 {wrong.length} 題練到會</button>
           <button type="button" className="es-link" onClick={() => (ok ? (st < 2 ? go(st + 1) : onClose()) : setPhase('notes'))}>{ok ? (st < 2 ? '先去下一關' : '回教室') : '先回去看重點'}</button></>
@@ -7459,16 +7489,7 @@ function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
   return ReactDOM.createPortal(<div className="es-ov eg" role="dialog" aria-modal="true" aria-label="期末文法總複習">
     <div className="es-top">{steps}<button type="button" className="es-x" onClick={onClose}>回教室</button></div><div className="es-body">{body}</div></div>, document.body);
 }
-/* 大廳那一條（單字總複習的下面） */
-function ExamGrammarBar({ grade, qmProg, isTeacher }) {
-  const [open, setOpen] = useQM(false);
-  const EG = window.ExamGrammar; if (!EG || (!open && !EG.isOn(grade)) || grade !== 'g4') return null;
-  const n = EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length;
-  return (<div className="shell"><div className="es-strip eg-strip"><div><b>期末文法總複習</b><span>{isTeacher ? '你試做不會存紀錄，三關隨時可以直接點。' : n === 3 ? '三關都過了 ✓' : '複合句、副詞、副詞比較級' + (n ? `　過了 ${n} / 3 關` : '')}</span></div>
-    <button type="button" className="es-btn main" onClick={() => setOpen(true)}>{isTeacher ? '試做' : n === 3 ? '再練一次' : n ? '繼續' : '開始'}</button></div>
-    {open && <ExamGrammarPlayer qmProg={qmProg} isTeacher={isTeacher} onClose={() => setOpen(false)}/>}</div>);
-}
-window.ExamGrammarBar = ExamGrammarBar;
+window.ExamGrammarPlayer = ExamGrammarPlayer;
 
 /* ══ v800 🏫 這週學校在上什麼（Alan：「學生一點進來，可以先看進度表？本週進度、要練習什麼，要非常好上手跟好用」）══
    大廳最上面一張卡：照匯入的學校進度表，把這週外師／中師在上的每一科列出來，
@@ -7784,13 +7805,22 @@ function wgFin(plan, itemId) {
    page 存在 app（練習時這個元件會被卸載），{ p, wk, k, id }；wk 不是現在這一週就不算數。 */
 const GF_IMG = { vocab: 'vocab', ltvocab: 'ltvocab', word: 'word', grammar: 'grammar', reading: 'reading', mock: 'reading' };
 const gfImg = (c) => `cards/${(c && GF_IMG[c.id]) || 'vocab'}.jpg`;
-function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, past, plan: planEl, review, me, ...props }) {
+function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, past, plan: planEl, review, me, grade, isTeacher, ...props }) {
   const { week, weekId, pace, categories, qmProg, weeks, weekOrder } = props;
   const plan = useQMM(() => wgPlan({ week, weekId, pace, categories, qmProg, weeks, weekOrder }), [week, weekId, pace, categories, qmProg, weeks, weekOrder]);
   const cards = useQMM(() => wgCards(plan), [plan]);
+  /* v846 期末考前（W18、W19）：外師／中師的單字卡換成「期末單字總複習」「期末文法總複習」兩張，點進去就是整套（背→考）；
+     老師原本放的練習收成下面一行，還是點得到。 */
+  const ES = window.ExamSprint, EG = window.ExamGrammar, [exam, setExam] = useQM('');
+  const exLines = (ES && ES.letter(weekId)) || null, exW = !!exLines && ES.isOn(grade), exG = !!exLines && !!EG && EG.isOn(grade);
+  const exCards = !exLines ? [] : [
+    exW && { id: 'w', name: '期末單字總複習', cat: { id: 'vocab' }, em: ES.SIDES.map(s => `${s.zh} ${ES.words(grade, s.id).length} 個字`).join('、'), total: 2, did: isTeacher ? 0 : ES.SIDES.filter(s => ES.passed(qmProg, grade, s.id)).length },
+    exG && { id: 'g', name: '期末文法總複習', cat: { id: 'grammar' }, em: EG.STAGES.map(s => s.zh).join('、'), total: 3, did: isTeacher ? 0 : EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length }].filter(Boolean);
+  const exNext = exCards.find(c => c.did < c.total);
+  const small = exCards.length ? cards.filter(c => c.subj !== 'Grammar' || exG) : [], big = cards.filter(c => !small.includes(c));
   const no = (pace && pace.n) || (String(weekId).match(/W(\d+)/) || [])[1];
   /* 老師說的那一頁：每天第一次進來才出現；看別週直接到選科目 */
-  const sayKey = 'alan-say:' + ((window._currentUser && window._currentUser.uid) || 'anon'), today = new Date().toDateString() + '|' + weekId;
+  const sayKey = 'alan-say:' + ((window._currentUser && window._currentUser.uid) || 'anon'), today = new Date().toDateString() + '|' + weekId + (exLines ? '|exam' : '');
   const first = useQMM(() => { let v = ''; try { v = localStorage.getItem(sayKey) || ''; } catch (e) {} return isCurrent && v !== today ? 'say' : 'map'; }, [weekId, isCurrent]);
   const pg = page && page.wk === weekId ? page : { p: first };
   const go = (p, x) => { if (pg.p === 'say') { try { localStorage.setItem(sayKey, today); } catch (e) {} } setPage({ p, wk: weekId, ...x }); };
@@ -7806,7 +7836,8 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
 
   const say = () => {
     const own = String((week && week.guideSay) || '').trim(), note = String((week && week.parentNote) || '').trim(), wk0 = isCurrent ? '這週' : `第 ${no} 週`, now = wgNow(plan, wk0);
-    const lines = own ? own.split(/\n+/) : wgSay(plan, { nextF, when: wk0 });
+    const lines = own ? own.split(/\n+/) : exLines || wgSay(plan, { nextF, when: wk0 });
+    const lead = exCards.length ? (exNext ? `我們先從${exNext.name}開始！` : '總複習都過關了，考試加油！') : now;
     return (
       <div className="gf-spread">
         <figure className="gf-photo"><img src={gfImg(plan.steps[Math.max(0, plan.cur)] && plan.steps[Math.max(0, plan.cur)].cat)} alt=""/></figure>
@@ -7816,10 +7847,10 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
           <div className="gf-say">
             {lines.map((l, i) => <p key={i}>{l}</p>)}
             {note && <p>{note}</p>}
-            <p className="gf-lead">{now || (syncing ? '正在讀取這週的內容…' : '練習還沒放上來，放好就會出現在這裡。')}</p>
+            <p className="gf-lead">{lead || (syncing ? '正在讀取這週的內容…' : '練習還沒放上來，放好就會出現在這裡。')}</p>
           </div>
           <div className="gf-sign">Alan</div>
-          <button type="button" className="gf-go" onClick={() => go('map')}>{plan.cur < 0 && cards.length ? '看這週的練習' : '開始準備'}</button>
+          <button type="button" className="gf-go" onClick={() => go('map')}>{!exCards.length && plan.cur < 0 && cards.length ? '看這週的練習' : '開始準備'}</button>
         </div>
       </div>
     );
@@ -7832,11 +7863,22 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
     </ul>}
     <header className="gf-head">
       <div className="gf-date">Week {no}{week && week.dateRange ? ` · ${week.dateRange}` : ''}</div>
-      <h1>{!cards.length ? (syncing ? '正在讀取這週的內容…' : '老師還沒放這週的練習') : plan.steps.length && plan.cur < 0 ? '這週要準備的都完成了' : isCurrent ? '今天想練什麼？' : '想練哪一種？'}</h1>
-      {allDone && isCurrent && <p className="gf-rest">可以休息了。還想多練，再從下面選。</p>}
+      <h1>{exCards.length ? '期末總複習' : !cards.length ? (syncing ? '正在讀取這週的內容…' : '老師還沒放這週的練習') : plan.steps.length && plan.cur < 0 ? '這週要準備的都完成了' : isCurrent ? '今天想練什麼？' : '想練哪一種？'}</h1>
+      {!exCards.length && allDone && isCurrent && <p className="gf-rest">可以休息了。還想多練，再從下面選。</p>}
     </header>
-    <div className={cards.length > 3 ? 'gf-cards gf-four' : cards.length === 3 ? 'gf-cards gf-three' : 'gf-cards'}>
-      {cards.map(c => (
+    <div className={exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'}>
+      {exCards.map(c => (
+        <button type="button" key={c.id} className={'gf-card gf-exam' + (c === exNext ? ' cur' : '') + (c.did >= c.total ? ' done' : '')} onClick={() => setExam(c.id)}>
+          <img src={gfImg(c.cat)} alt=""/>
+          <span className="gf-c">
+            <span className="gf-tag">{c.did >= c.total ? '過關了，可以再練' : c === exNext ? '從這裡開始' : ''}</span>
+            <b>{c.name}</b>
+            <em>{c.em}</em>
+            <span className="gf-foot"><span className="gf-bar"><i style={{ width: Math.round(c.did / c.total * 100) + '%' }}/></span><span>{c.did} / {c.total}</span></span>
+          </span>
+        </button>
+      ))}
+      {big.map(c => (
         <button type="button" key={c.key} className={'gf-card' + (c.side ? ' gf-sided' : '') + (c.cur ? ' cur' : '') + (c.done ? ' done' : '')} onClick={() => pick(c)}>
           <img src={gfImg(c.cat)} alt=""/>
           {sideZh(c.side)}
@@ -7850,6 +7892,7 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
         </button>
       ))}
     </div>
+    {small.length > 0 && <p className="gf-also"><span>這週的其他練習</span>{small.map(c => <button type="button" key={c.key} onClick={() => pick(c)}>{c.side} {c.subj}{c.done ? ' ✓' : ''}</button>)}</p>}
     <div className="gf-more">{past}{review}{planEl}</div>
   </>);
   const line = (x, i, cur) => (
@@ -7921,6 +7964,8 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
       <div key={p + (pg.k || '') + (pg.id || '')} className={'gf-page gf-p-' + p}>
         {p === 'say' ? say() : p === 'sub' ? sub() : p === 'fin' ? finish() : p === 'bye' ? bye() : p === 'me' ? <><header className="gf-head"><h1>我的成績</h1></header>{me}</> : map()}
       </div>
+      {exam === 'w' && <ExamSprintPlayer grade={grade} qmProg={qmProg} isTeacher={isTeacher} first={isTeacher || !ES.passed(qmProg, grade, 'it') || ES.passed(qmProg, grade, 'lt') ? 'it' : 'lt'} onClose={() => setExam('')} onGrammar={exG ? () => setExam('g') : null}/>}
+      {exam === 'g' && <ExamGrammarPlayer qmProg={qmProg} isTeacher={isTeacher} onClose={() => setExam('')}/>}
     </section>
   );
 }
