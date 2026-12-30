@@ -7302,6 +7302,121 @@ function ExamSprintBar({ grade, qmProg, isTeacher, onOpen }) {
 }
 window.ExamSprintPlayer = ExamSprintPlayer; window.ExamSprintBar = ExamSprintBar;
 
+/* ══ v842 ✏️ G4 期末文法總複習（題目與規則在 exam-grammar.js）══
+   三關：先看重點 → 考 20 題 → 80 分過關 → 錯的練到對。全部用點的或打字。考到一半離開可以接著考。 */
+const egStore = (k, v) => { const u = window._currentUser, key = 'alan-eg:' + ((u && u.uid) || 'anon') + ':' + k;
+  try { if (v === undefined) return JSON.parse(localStorage.getItem(key) || 'null'); if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} return null; };
+const egMark = (s) => s.split(/(\*[^*]+\*)/).filter(Boolean).map((p, i) => (p[0] === '*' ? <u key={i} className="eg-u">{p.slice(1, -1)}</u> : <React.Fragment key={i}>{p}</React.Fragment>));
+function ExamGrammarPlayer({ qmProg, isTeacher, onClose }) {
+  const EG = window.ExamGrammar;
+  const [st, setSt] = useQM(() => EG.nextStage(isTeacher ? {} : qmProg) || 0);
+  const [phase, setPhase] = useQM('start');   // start → notes → quiz → result →（fix）→ fixed
+  const [qs, setQs] = useQM([]);
+  const [at, setAt] = useQM(0);
+  const [picked, setPicked] = useQM(null);
+  const [typed, setTyped] = useQM('');
+  const [right, setRight] = useQM(0);
+  const [wrong, setWrong] = useQM([]);
+  const [fix, setFix] = useQM(false);
+  const [mine, setMine] = useQM({});   // 這次剛過的關（雲端還沒回來也要打勾）
+  const lock = React.useRef(false), timer = React.useRef(0);
+  const S = EG.STAGES[st], q = qs[at];
+  const isDone = (n) => !!mine[n] || (!isTeacher && EG.passed(qmProg, n));
+  const sfx = (n) => { if (window.playSound) window.playSound(n); };
+  useQME(() => { const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = o; clearTimeout(timer.current); }; }, []);
+  useQME(() => { const b = document.querySelector('.es-ov.eg'); if (b) b.scrollTop = 0; }, [phase, at, st]);
+  const run = isTeacher ? null : egStore('run' + st);
+  const paused = run && run.qs && run.at < run.qs.length ? run : null;
+  const start = (list, isFix) => { clearTimeout(timer.current); setQs(list); setFix(!!isFix); setAt(0); setPicked(null); setTyped(''); setRight(0); setWrong([]); lock.current = false; setPhase('quiz'); };
+  const exam = () => start(EG.pick(st, egStore('mem' + st)));
+  const resume = () => { setQs(paused.qs); setFix(false); setAt(paused.at); setRight(paused.right); setWrong(paused.wrong); setPicked(null); setTyped(''); lock.current = false; setPhase('quiz'); };
+  const go = (n) => { clearTimeout(timer.current); setSt(n); setPhase('start'); };
+  const finish = (r, w) => {
+    if (fix) { if (w.length) { setWrong(w); start(EG.redo(st, w), true); } else { sfx('complete'); setPhase('fixed'); } return; }
+    const ok = Math.round(r / qs.length * 100) >= EG.PASS;
+    if (!isTeacher) {
+      egStore('run' + st, null); egStore('mem' + st, EG.remember(egStore('mem' + st), qs, w.map(x => x.id)));
+      const key = EG.keyOf(st);
+      saveQuizModeCompletion(key, { id: key, title: `✏️ 期末文法：${S.zh}`, type: 'challenge' }, { score: r, total: qs.length,
+        wrongQuestions: w.map(x => ({ q: x.kind === 'comma' ? '逗號要放哪裡？ ' + x.s : x.kind === 'mc' && x.g !== 'cj' ? `${x.ask} ${EG.strip(x.s)}${x.s.includes('*') ? `（${x.s.match(/\*(.+)\*/)[1]}）` : ''}` : x.kind === 'tap' ? `${x.ask}：${EG.strip(x.s)}` : x.s, answer: x.ans, picked: x.picked, choices: EG.choicesOf(x).join(' / ') })) });
+    }
+    if (ok) setMine(m => ({ ...m, [st]: 1 }));
+    sfx(ok ? 'complete' : 'wrong'); setPhase('result');
+  };
+  const next = (r, w) => { lock.current = false; if (at + 1 < qs.length) { setAt(at + 1); setPicked(null); setTyped(''); } else finish(r, w); };
+  const answer = (a) => {
+    if (lock.current || picked != null || !String(a).trim()) return;
+    lock.current = true; setPicked(a);
+    const good = EG.right(q, a), r = right + (good ? 1 : 0), w = good ? wrong : wrong.concat([{ ...q, picked: a }]);
+    setRight(r); setWrong(w); sfx(good ? 'correct' : 'wrong');
+    if (!fix && !isTeacher) egStore('run' + st, { qs, at: at + 1, right: r, wrong: w });   // 考到一半關掉，回來接著考
+    if (good) timer.current = setTimeout(() => next(r, w), 1300);
+  };
+  const steps = (<ol className="es-steps eg-steps" aria-label="三個關卡">{EG.STAGES.map((s, i) => (
+    <li key={s.id} className={i === st ? 'now' : isDone(i) ? 'done' : ''}><button type="button" onClick={() => go(i)} disabled={phase === 'quiz'} aria-current={i === st ? 'step' : undefined}><span>{isDone(i) ? '✓' : i + 1}</span>{s.zh}</button></li>))}</ol>);
+  let body;
+  if (phase === 'start') body = (
+    <div className="es-mid es-boom" key={'s' + st}>
+      <p className="es-kick">第 {st + 1} 關</p>
+      <h2>{S.name}</h2>
+      <p className="es-lead">{paused ? `上次考到第 ${paused.at + 1} 題，答對 ${paused.right} 題。` : <>先看重點，再考 {EG.N} 題。<br/>{EG.PASS} 分以上就過關。</>}</p>
+      {paused ? <button type="button" className="es-go" onClick={resume}>接著考（第 {paused.at + 1} 題）</button> : <button type="button" className="es-go" onClick={() => setPhase('notes')}>先看重點</button>}
+      <button type="button" className="es-link" onClick={paused ? () => setPhase('notes') : exam}>{paused ? '先回去看重點' : '我都會了，直接考'}</button>
+    </div>);
+  else if (phase === 'notes') body = (
+    <div className="es-play eg-notes">
+      <h2>{S.name}</h2>
+      {EG.NOTES[st].map(n => <section key={n.t} className={n.star ? 'star' : ''}><h3>{n.t}</h3><table><tbody>{n.rows.map((r, i) => <tr key={i}><th scope="row">{r[0]}</th><td>{r[1]}</td>{r[2] && <td className="ex">{r[2]}</td>}</tr>)}</tbody></table></section>)}
+      <div className="es-row"><button type="button" className="es-go" onClick={paused ? resume : exam}>{paused ? `接著考（第 ${paused.at + 1} 題）` : `準備好了，考 ${EG.N} 題`}</button></div>
+    </div>);
+  else if (phase === 'quiz') { const shown = picked != null, good = shown && EG.right(q, picked), cut = q.s.split('___'), tip = shown && !good ? EG.hint(q, picked) : '';
+    const cls = (o) => (!shown ? '' : o === q.ans ? 'good' : o === picked ? 'bad' : 'off');
+    const ws = q.s.split(' '), put = (i) => ws.map((x, j) => (j === i ? x + ',' : x)).join(' ');
+    body = (
+    <div className={'es-play eg-play eg-' + q.kind} key={q.id + at}>
+      <div className="es-meta"><span>{fix ? '錯題再練' : S.zh} {at + 1} / {qs.length}</span><span>答對 {right}</span></div>
+      <div className="es-bar"><i style={{ width: (at + (shown ? 1 : 0)) / qs.length * 100 + '%' }}/></div>
+      <p className="eg-ask">{q.ask}</p>
+      {q.kind === 'tap' ? <p className="es-q eg-words">{q.s.split(' ').map((t, i) => { const w = EG.words(EG.strip(t))[0] || '', mark = t.includes('*'), tail = EG.strip(t).slice(w.length);
+          return <span key={i}><button type="button" disabled={shown || mark} className={(mark ? 'eg-u ' : '') + (mark ? '' : cls(w) === 'off' ? '' : cls(w))} onClick={() => answer(w)}>{w}</button>{tail}</span>; })}</p>
+        : q.kind === 'comma' ? <><p className="es-q eg-words">{ws.map((t, i) => { const last = i === ws.length - 1, me = put(i);
+          return <span key={i}><button type="button" disabled={shown || last} className={shown ? (i === q.at ? 'good' : me === picked ? 'bad' : '') : ''} onClick={() => answer(me)}>{t}{shown && (i === q.at || me === picked) ? <b className="eg-cm">,</b> : null}</button></span>; })}</p>
+          <div className="es-opts one"><button type="button" disabled={shown} className={q.at < 0 ? cls(q.s) : shown && picked === q.s ? 'bad' : shown ? 'off' : ''} onClick={() => answer(q.s)}>不用加逗號</button></div></>
+        : <p className="es-q">{cut.length > 1 ? <>{cut[0]}<span className={'es-blank' + (shown ? ' full' : '')}>{shown ? q.ans : '\u00a0'}</span>{cut[1]}</> : egMark(q.s)}</p>}
+      {q.kind === 'mc' && <div className={'es-opts' + (q.long ? ' one' : q.opts.length === 3 ? ' three' : '')}>{q.opts.map(o => <button type="button" key={o} disabled={shown} className={cls(o)} onClick={() => answer(o)}>{o}</button>)}</div>}
+      {q.kind === 'type' && <form className="eg-form" onSubmit={e => { e.preventDefault(); answer(typed); }}>
+        <input type="text" value={typed} readOnly={shown} className={shown ? (good ? 'good' : 'bad') : ''} onChange={e => setTyped(e.target.value)} placeholder="在這裡打字" aria-label="答案" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="done" autoFocus/>
+        {!shown && <button type="submit" className="es-btn main" disabled={!typed.trim()}>送出</button>}</form>}
+      <div className="es-fb" aria-live="polite">{shown && <><p><b>{good ? '答對了！' : tip || (q.kind === 'comma' ? '再看一次：' : '答案是 ' + q.ans)}</b>{tip ? '　答案是 ' + q.ans : ''}<small>{q.why}</small></p>
+        {!good && <button type="button" className="es-btn main" onClick={() => next(right, wrong)}>{at + 1 < qs.length ? '下一題 →' : fix ? '繼續 →' : '看成績 →'}</button>}</>}</div>
+    </div>); }
+  else if (phase === 'result') { const pct = Math.round(right / qs.length * 100), ok = pct >= EG.PASS; body = (
+    <div className="es-mid es-boom" key="r">
+      <div className={'es-score' + (ok ? ' ok' : '')}><b>{pct}</b><span>分</span></div>
+      <h2>{ok ? `${S.zh}過關！` : '差一點，再練一次！'}</h2>
+      <p className="es-lead">{qs.length} 題答對 {right} 題{ok ? (isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星') : `，${EG.PASS} 分以上就過關。`}</p>
+      {wrong.length > 0 ? <><button type="button" className="es-go" onClick={() => start(EG.redo(st, wrong), true)}>把錯的 {wrong.length} 題練到會</button>
+          <button type="button" className="es-link" onClick={() => (ok ? (st < 2 ? go(st + 1) : onClose()) : setPhase('notes'))}>{ok ? (st < 2 ? '先去下一關' : '回教室') : '先回去看重點'}</button></>
+        : <button type="button" className="es-go" onClick={() => (st < 2 ? go(st + 1) : onClose())}>{st < 2 ? '下一關 →' : '完成 →'}</button>}
+    </div>); }
+  else { const done = isDone(st); body = (
+    <div className="es-mid es-boom" key="f"><div className="es-cup" aria-hidden="true">💪</div><h2>錯的都練會了！</h2>
+      <p className="es-lead">{done ? (st < 2 ? '可以去下一關了。' : '三關都練過了，考試加油！') : `再考一次 ${EG.N} 題，${EG.PASS} 分以上就過關。`}</p>
+      <button type="button" className="es-go" onClick={() => (!done ? exam() : st < 2 ? go(st + 1) : onClose())}>{!done ? '再考一次 →' : st < 2 ? '下一關 →' : '完成 →'}</button></div>); }
+  return ReactDOM.createPortal(<div className="es-ov eg" role="dialog" aria-modal="true" aria-label="期末文法總複習">
+    <div className="es-top">{steps}<button type="button" className="es-x" onClick={onClose}>回教室</button></div><div className="es-body">{body}</div></div>, document.body);
+}
+/* 大廳那一條（單字總複習的下面） */
+function ExamGrammarBar({ grade, qmProg, isTeacher }) {
+  const [open, setOpen] = useQM(false);
+  const EG = window.ExamGrammar; if (!EG || (!open && !EG.isOn(grade)) || grade !== 'g4') return null;
+  const n = EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length;
+  return (<div className="shell"><div className="es-strip eg-strip"><div><b>期末文法總複習</b><span>{isTeacher ? '你試做不會存紀錄。' : n === 3 ? '三關都過了 ✓' : '複合句、副詞、副詞比較級' + (n ? `　過了 ${n} / 3 關` : '')}</span></div>
+    <button type="button" className="es-btn main" onClick={() => setOpen(true)}>{isTeacher ? '試做' : n === 3 ? '再練一次' : n ? '繼續' : '開始'}</button></div>
+    {open && <ExamGrammarPlayer qmProg={qmProg} isTeacher={isTeacher} onClose={() => setOpen(false)}/>}</div>);
+}
+window.ExamGrammarBar = ExamGrammarBar;
+
 /* ══ v800 🏫 這週學校在上什麼（Alan：「學生一點進來，可以先看進度表？本週進度、要練習什麼，要非常好上手跟好用」）══
    大廳最上面一張卡：照匯入的學校進度表，把這週外師／中師在上的每一科列出來，
    每一科直接連到網站上對應的練習（Reading→單字、Word Study→字彙學習、Grammar→文法），

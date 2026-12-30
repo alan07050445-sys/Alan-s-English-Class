@@ -9630,6 +9630,387 @@ function ExamSprintBar({
 window.ExamSprintPlayer = ExamSprintPlayer;
 window.ExamSprintBar = ExamSprintBar;
 
+/* ══ v842 ✏️ G4 期末文法總複習（題目與規則在 exam-grammar.js）══
+   三關：先看重點 → 考 20 題 → 80 分過關 → 錯的練到對。全部用點的或打字。考到一半離開可以接著考。 */
+var egStore = (k, v) => {
+  var u = window._currentUser,
+    key = 'alan-eg:' + (u && u.uid || 'anon') + ':' + k;
+  try {
+    if (v === undefined) return JSON.parse(localStorage.getItem(key) || 'null');
+    if (v === null) localStorage.removeItem(key);else localStorage.setItem(key, JSON.stringify(v));
+  } catch (e) {}
+  return null;
+};
+var egMark = s => s.split(/(\*[^*]+\*)/).filter(Boolean).map((p, i) => p[0] === '*' ? /*#__PURE__*/React.createElement("u", {
+  key: i,
+  className: "eg-u"
+}, p.slice(1, -1)) : /*#__PURE__*/React.createElement(React.Fragment, {
+  key: i
+}, p));
+function ExamGrammarPlayer({
+  qmProg,
+  isTeacher,
+  onClose
+}) {
+  var EG = window.ExamGrammar;
+  var [st, setSt] = useQM(() => EG.nextStage(isTeacher ? {} : qmProg) || 0);
+  var [phase, setPhase] = useQM('start'); // start → notes → quiz → result →（fix）→ fixed
+  var [qs, setQs] = useQM([]);
+  var [at, setAt] = useQM(0);
+  var [picked, setPicked] = useQM(null);
+  var [typed, setTyped] = useQM('');
+  var [right, setRight] = useQM(0);
+  var [wrong, setWrong] = useQM([]);
+  var [fix, setFix] = useQM(false);
+  var [mine, setMine] = useQM({}); // 這次剛過的關（雲端還沒回來也要打勾）
+  var lock = React.useRef(false),
+    timer = React.useRef(0);
+  var S = EG.STAGES[st],
+    q = qs[at];
+  var isDone = n => !!mine[n] || !isTeacher && EG.passed(qmProg, n);
+  var sfx = n => {
+    if (window.playSound) window.playSound(n);
+  };
+  useQME(() => {
+    var o = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = o;
+      clearTimeout(timer.current);
+    };
+  }, []);
+  useQME(() => {
+    var b = document.querySelector('.es-ov.eg');
+    if (b) b.scrollTop = 0;
+  }, [phase, at, st]);
+  var run = isTeacher ? null : egStore('run' + st);
+  var paused = run && run.qs && run.at < run.qs.length ? run : null;
+  var start = (list, isFix) => {
+    clearTimeout(timer.current);
+    setQs(list);
+    setFix(!!isFix);
+    setAt(0);
+    setPicked(null);
+    setTyped('');
+    setRight(0);
+    setWrong([]);
+    lock.current = false;
+    setPhase('quiz');
+  };
+  var exam = () => start(EG.pick(st, egStore('mem' + st)));
+  var resume = () => {
+    setQs(paused.qs);
+    setFix(false);
+    setAt(paused.at);
+    setRight(paused.right);
+    setWrong(paused.wrong);
+    setPicked(null);
+    setTyped('');
+    lock.current = false;
+    setPhase('quiz');
+  };
+  var go = n => {
+    clearTimeout(timer.current);
+    setSt(n);
+    setPhase('start');
+  };
+  var finish = (r, w) => {
+    if (fix) {
+      if (w.length) {
+        setWrong(w);
+        start(EG.redo(st, w), true);
+      } else {
+        sfx('complete');
+        setPhase('fixed');
+      }
+      return;
+    }
+    var ok = Math.round(r / qs.length * 100) >= EG.PASS;
+    if (!isTeacher) {
+      egStore('run' + st, null);
+      egStore('mem' + st, EG.remember(egStore('mem' + st), qs, w.map(x => x.id)));
+      var key = EG.keyOf(st);
+      saveQuizModeCompletion(key, {
+        id: key,
+        title: `✏️ 期末文法：${S.zh}`,
+        type: 'challenge'
+      }, {
+        score: r,
+        total: qs.length,
+        wrongQuestions: w.map(x => ({
+          q: x.kind === 'comma' ? '逗號要放哪裡？ ' + x.s : x.kind === 'mc' && x.g !== 'cj' ? `${x.ask} ${EG.strip(x.s)}${x.s.includes('*') ? `（${x.s.match(/\*(.+)\*/)[1]}）` : ''}` : x.kind === 'tap' ? `${x.ask}：${EG.strip(x.s)}` : x.s,
+          answer: x.ans,
+          picked: x.picked,
+          choices: EG.choicesOf(x).join(' / ')
+        }))
+      });
+    }
+    if (ok) setMine(m => ({
+      ...m,
+      [st]: 1
+    }));
+    sfx(ok ? 'complete' : 'wrong');
+    setPhase('result');
+  };
+  var next = (r, w) => {
+    lock.current = false;
+    if (at + 1 < qs.length) {
+      setAt(at + 1);
+      setPicked(null);
+      setTyped('');
+    } else finish(r, w);
+  };
+  var answer = a => {
+    if (lock.current || picked != null || !String(a).trim()) return;
+    lock.current = true;
+    setPicked(a);
+    var good = EG.right(q, a),
+      r = right + (good ? 1 : 0),
+      w = good ? wrong : wrong.concat([{
+        ...q,
+        picked: a
+      }]);
+    setRight(r);
+    setWrong(w);
+    sfx(good ? 'correct' : 'wrong');
+    if (!fix && !isTeacher) egStore('run' + st, {
+      qs,
+      at: at + 1,
+      right: r,
+      wrong: w
+    }); // 考到一半關掉，回來接著考
+    if (good) timer.current = setTimeout(() => next(r, w), 1300);
+  };
+  var steps = /*#__PURE__*/React.createElement("ol", {
+    className: "es-steps eg-steps",
+    "aria-label": "\u4E09\u500B\u95DC\u5361"
+  }, EG.STAGES.map((s, i) => /*#__PURE__*/React.createElement("li", {
+    key: s.id,
+    className: i === st ? 'now' : isDone(i) ? 'done' : ''
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => go(i),
+    disabled: phase === 'quiz',
+    "aria-current": i === st ? 'step' : undefined
+  }, /*#__PURE__*/React.createElement("span", null, isDone(i) ? '✓' : i + 1), s.zh))));
+  var body;
+  if (phase === 'start') body = /*#__PURE__*/React.createElement("div", {
+    className: "es-mid es-boom",
+    key: 's' + st
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "es-kick"
+  }, "\u7B2C ", st + 1, " \u95DC"), /*#__PURE__*/React.createElement("h2", null, S.name), /*#__PURE__*/React.createElement("p", {
+    className: "es-lead"
+  }, paused ? `上次考到第 ${paused.at + 1} 題，答對 ${paused.right} 題。` : /*#__PURE__*/React.createElement(React.Fragment, null, "\u5148\u770B\u91CD\u9EDE\uFF0C\u518D\u8003 ", EG.N, " \u984C\u3002", /*#__PURE__*/React.createElement("br", null), EG.PASS, " \u5206\u4EE5\u4E0A\u5C31\u904E\u95DC\u3002")), paused ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-go",
+    onClick: resume
+  }, "\u63A5\u8457\u8003\uFF08\u7B2C ", paused.at + 1, " \u984C\uFF09") : /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-go",
+    onClick: () => setPhase('notes')
+  }, "\u5148\u770B\u91CD\u9EDE"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-link",
+    onClick: paused ? () => setPhase('notes') : exam
+  }, paused ? '先回去看重點' : '我都會了，直接考'));else if (phase === 'notes') body = /*#__PURE__*/React.createElement("div", {
+    className: "es-play eg-notes"
+  }, /*#__PURE__*/React.createElement("h2", null, S.name), EG.NOTES[st].map(n => /*#__PURE__*/React.createElement("section", {
+    key: n.t,
+    className: n.star ? 'star' : ''
+  }, /*#__PURE__*/React.createElement("h3", null, n.t), /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("tbody", null, n.rows.map((r, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, r[0]), /*#__PURE__*/React.createElement("td", null, r[1]), r[2] && /*#__PURE__*/React.createElement("td", {
+    className: "ex"
+  }, r[2]))))))), /*#__PURE__*/React.createElement("div", {
+    className: "es-row"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-go",
+    onClick: paused ? resume : exam
+  }, paused ? `接著考（第 ${paused.at + 1} 題）` : `準備好了，考 ${EG.N} 題`)));else if (phase === 'quiz') {
+    var shown = picked != null,
+      good = shown && EG.right(q, picked),
+      cut = q.s.split('___'),
+      tip = shown && !good ? EG.hint(q, picked) : '';
+    var cls = o => !shown ? '' : o === q.ans ? 'good' : o === picked ? 'bad' : 'off';
+    var ws = q.s.split(' '),
+      put = i => ws.map((x, j) => j === i ? x + ',' : x).join(' ');
+    body = /*#__PURE__*/React.createElement("div", {
+      className: 'es-play eg-play eg-' + q.kind,
+      key: q.id + at
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "es-meta"
+    }, /*#__PURE__*/React.createElement("span", null, fix ? '錯題再練' : S.zh, " ", at + 1, " / ", qs.length), /*#__PURE__*/React.createElement("span", null, "\u7B54\u5C0D ", right)), /*#__PURE__*/React.createElement("div", {
+      className: "es-bar"
+    }, /*#__PURE__*/React.createElement("i", {
+      style: {
+        width: (at + (shown ? 1 : 0)) / qs.length * 100 + '%'
+      }
+    })), /*#__PURE__*/React.createElement("p", {
+      className: "eg-ask"
+    }, q.ask), q.kind === 'tap' ? /*#__PURE__*/React.createElement("p", {
+      className: "es-q eg-words"
+    }, q.s.split(' ').map((t, i) => {
+      var w = EG.words(EG.strip(t))[0] || '',
+        mark = t.includes('*'),
+        tail = EG.strip(t).slice(w.length);
+      return /*#__PURE__*/React.createElement("span", {
+        key: i
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        disabled: shown || mark,
+        className: (mark ? 'eg-u ' : '') + (mark ? '' : cls(w) === 'off' ? '' : cls(w)),
+        onClick: () => answer(w)
+      }, w), tail);
+    })) : q.kind === 'comma' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+      className: "es-q eg-words"
+    }, ws.map((t, i) => {
+      var last = i === ws.length - 1,
+        me = put(i);
+      return /*#__PURE__*/React.createElement("span", {
+        key: i
+      }, /*#__PURE__*/React.createElement("button", {
+        type: "button",
+        disabled: shown || last,
+        className: shown ? i === q.at ? 'good' : me === picked ? 'bad' : '' : '',
+        onClick: () => answer(me)
+      }, t, shown && (i === q.at || me === picked) ? /*#__PURE__*/React.createElement("b", {
+        className: "eg-cm"
+      }, ",") : null));
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "es-opts one"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      disabled: shown,
+      className: q.at < 0 ? cls(q.s) : shown && picked === q.s ? 'bad' : shown ? 'off' : '',
+      onClick: () => answer(q.s)
+    }, "\u4E0D\u7528\u52A0\u9017\u865F"))) : /*#__PURE__*/React.createElement("p", {
+      className: "es-q"
+    }, cut.length > 1 ? /*#__PURE__*/React.createElement(React.Fragment, null, cut[0], /*#__PURE__*/React.createElement("span", {
+      className: 'es-blank' + (shown ? ' full' : '')
+    }, shown ? q.ans : '\u00a0'), cut[1]) : egMark(q.s)), q.kind === 'mc' && /*#__PURE__*/React.createElement("div", {
+      className: 'es-opts' + (q.long ? ' one' : q.opts.length === 3 ? ' three' : '')
+    }, q.opts.map(o => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: o,
+      disabled: shown,
+      className: cls(o),
+      onClick: () => answer(o)
+    }, o))), q.kind === 'type' && /*#__PURE__*/React.createElement("form", {
+      className: "eg-form",
+      onSubmit: e => {
+        e.preventDefault();
+        answer(typed);
+      }
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "text",
+      value: typed,
+      readOnly: shown,
+      className: shown ? good ? 'good' : 'bad' : '',
+      onChange: e => setTyped(e.target.value),
+      placeholder: "\u5728\u9019\u88E1\u6253\u5B57",
+      "aria-label": "\u7B54\u6848",
+      autoComplete: "off",
+      autoCorrect: "off",
+      autoCapitalize: "none",
+      spellCheck: false,
+      enterKeyHint: "done",
+      autoFocus: true
+    }), !shown && /*#__PURE__*/React.createElement("button", {
+      type: "submit",
+      className: "es-btn main",
+      disabled: !typed.trim()
+    }, "\u9001\u51FA")), /*#__PURE__*/React.createElement("div", {
+      className: "es-fb",
+      "aria-live": "polite"
+    }, shown && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, good ? '答對了！' : tip || (q.kind === 'comma' ? '再看一次：' : '答案是 ' + q.ans)), tip ? '　答案是 ' + q.ans : '', /*#__PURE__*/React.createElement("small", null, q.why)), !good && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-btn main",
+      onClick: () => next(right, wrong)
+    }, at + 1 < qs.length ? '下一題 →' : fix ? '繼續 →' : '看成績 →'))));
+  } else if (phase === 'result') {
+    var pct = Math.round(right / qs.length * 100),
+      ok = pct >= EG.PASS;
+    body = /*#__PURE__*/React.createElement("div", {
+      className: "es-mid es-boom",
+      key: "r"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: 'es-score' + (ok ? ' ok' : '')
+    }, /*#__PURE__*/React.createElement("b", null, pct), /*#__PURE__*/React.createElement("span", null, "\u5206")), /*#__PURE__*/React.createElement("h2", null, ok ? `${S.zh}過關！` : '差一點，再練一次！'), /*#__PURE__*/React.createElement("p", {
+      className: "es-lead"
+    }, qs.length, " \u984C\u7B54\u5C0D ", right, " \u984C", ok ? isTeacher ? '（老師預覽，不存紀錄）' : '　⭐ +3 顆星' : `，${EG.PASS} 分以上就過關。`), wrong.length > 0 ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-go",
+      onClick: () => start(EG.redo(st, wrong), true)
+    }, "\u628A\u932F\u7684 ", wrong.length, " \u984C\u7DF4\u5230\u6703"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-link",
+      onClick: () => ok ? st < 2 ? go(st + 1) : onClose() : setPhase('notes')
+    }, ok ? st < 2 ? '先去下一關' : '回教室' : '先回去看重點')) : /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-go",
+      onClick: () => st < 2 ? go(st + 1) : onClose()
+    }, st < 2 ? '下一關 →' : '完成 →'));
+  } else {
+    var done = isDone(st);
+    body = /*#__PURE__*/React.createElement("div", {
+      className: "es-mid es-boom",
+      key: "f"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "es-cup",
+      "aria-hidden": "true"
+    }, "\uD83D\uDCAA"), /*#__PURE__*/React.createElement("h2", null, "\u932F\u7684\u90FD\u7DF4\u6703\u4E86\uFF01"), /*#__PURE__*/React.createElement("p", {
+      className: "es-lead"
+    }, done ? st < 2 ? '可以去下一關了。' : '三關都練過了，考試加油！' : `再考一次 ${EG.N} 題，${EG.PASS} 分以上就過關。`), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "es-go",
+      onClick: () => !done ? exam() : st < 2 ? go(st + 1) : onClose()
+    }, !done ? '再考一次 →' : st < 2 ? '下一關 →' : '完成 →'));
+  }
+  return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
+    className: "es-ov eg",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-label": "\u671F\u672B\u6587\u6CD5\u7E3D\u8907\u7FD2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "es-top"
+  }, steps, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-x",
+    onClick: onClose
+  }, "\u56DE\u6559\u5BA4")), /*#__PURE__*/React.createElement("div", {
+    className: "es-body"
+  }, body)), document.body);
+}
+/* 大廳那一條（單字總複習的下面） */
+function ExamGrammarBar({
+  grade,
+  qmProg,
+  isTeacher
+}) {
+  var [open, setOpen] = useQM(false);
+  var EG = window.ExamGrammar;
+  if (!EG || !open && !EG.isOn(grade) || grade !== 'g4') return null;
+  var n = EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length;
+  return /*#__PURE__*/React.createElement("div", {
+    className: "shell"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "es-strip eg-strip"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "\u671F\u672B\u6587\u6CD5\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, isTeacher ? '你試做不會存紀錄。' : n === 3 ? '三關都過了 ✓' : '複合句、副詞、副詞比較級' + (n ? `　過了 ${n} / 3 關` : ''))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "es-btn main",
+    onClick: () => setOpen(true)
+  }, isTeacher ? '試做' : n === 3 ? '再練一次' : n ? '繼續' : '開始')), open && /*#__PURE__*/React.createElement(ExamGrammarPlayer, {
+    qmProg: qmProg,
+    isTeacher: isTeacher,
+    onClose: () => setOpen(false)
+  }));
+}
+window.ExamGrammarBar = ExamGrammarBar;
+
 /* ══ v800 🏫 這週學校在上什麼（Alan：「學生一點進來，可以先看進度表？本週進度、要練習什麼，要非常好上手跟好用」）══
    大廳最上面一張卡：照匯入的學校進度表，把這週外師／中師在上的每一科列出來，
    每一科直接連到網站上對應的練習（Reading→單字、Word Study→字彙學習、Grammar→文法），

@@ -5694,6 +5694,10 @@ function App() {
     qmProg: qmProgress,
     isTeacher: isTeacher,
     onOpen: () => setSprint(grade)
+  }), !ewOn && !catView && window.ExamGrammarBar && /*#__PURE__*/React.createElement(window.ExamGrammarBar, {
+    grade: grade,
+    qmProg: qmProgress,
+    isTeacher: isTeacher
   }), /*#__PURE__*/React.createElement("div", {
     key: weekId,
     className: slideDir ? `week-slide-${slideDir}` : ''

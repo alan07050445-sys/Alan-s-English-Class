@@ -4007,6 +4007,7 @@ function App() {
           )}
 
           {!ewOn && !catView && window.ExamSprintBar && <window.ExamSprintBar grade={grade} qmProg={qmProgress} isTeacher={isTeacher} onOpen={() => setSprint(grade)}/>}
+          {!ewOn && !catView && window.ExamGrammarBar && <window.ExamGrammarBar grade={grade} qmProg={qmProgress} isTeacher={isTeacher}/>}
           {/* ── QUIZ MODE ── */}
           <div key={weekId} className={slideDir ? `week-slide-${slideDir}` : ''}>
           {/* v839：剛換年級、這一班的雲端資料還沒到 → 先不給編輯，免得拿裝置裡的舊副本改 */}

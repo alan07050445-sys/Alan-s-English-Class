@@ -326,6 +326,21 @@ function mkByAnswer(list) {
   return [...m.values()].sort((x, y) => y.items.length - x.items.length);
 }
 
+/* v841：期末總複習、挑戰題不是任何一週的單元 → 標題用存進去的名字（不然是一串代號），
+   重練用當時那四個選項（不然湊不到選項，只剩正確答案，等於送分）。 */
+function mkFromSaved(q, p) {
+  if (!p) return q;
+  const out = { ...q };
+  if (q.itemTitle === q.itemId && p.itemTitle) out.itemTitle = p.itemTitle;
+  if (/_chal-(fe|gf)/.test(q.itemId || '')) { out.weekLabel = '期末總複習'; out.cat = q.cat || (/_chal-gf/.test(q.itemId) ? '文法' : '單字'); }
+  if (!Array.isArray(q.options)) {
+    const w = (p.wrongQuestions || []).find(x => x && x.q === q.q && typeof x.choices === 'string');
+    const o = w ? w.choices.split(' / ') : [];
+    if (o.length >= 2 && o.includes(q.answer)) { out.options = o; out.correct = o.indexOf(q.answer); }
+  }
+  return out;
+}
+
 function MistakesPanel({ user, progressItems, weeks, weekOrder, categories, fixed, onClose }) {
   const [drillMode,      setDrillMode]      = useMK(false);
   const [drillQuestions, setDrillQuestions] = useMK(null);
@@ -341,7 +356,7 @@ function MistakesPanel({ user, progressItems, weeks, weekOrder, categories, fixe
   }, [user && user.email]);
 
   const allWrong = useMKM(
-    () => window.collectWrongQuestions(progressItems, weeks, weekOrder, categories),
+    () => window.collectWrongQuestions(progressItems, weeks, weekOrder, categories).map(q => mkFromSaved(q, (progressItems || {})[q.itemId])),
     [progressItems, weeks, weekOrder, categories]
   );
 

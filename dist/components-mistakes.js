@@ -332,6 +332,29 @@ function mkByAnswer(list) {
   // 錯過愈多次的排前面——那才是「他真的不會」的
   return [...m.values()].sort((x, y) => y.items.length - x.items.length);
 }
+
+/* v841：期末總複習、挑戰題不是任何一週的單元 → 標題用存進去的名字（不然是一串代號），
+   重練用當時那四個選項（不然湊不到選項，只剩正確答案，等於送分）。 */
+function mkFromSaved(q, p) {
+  if (!p) return q;
+  var out = {
+    ...q
+  };
+  if (q.itemTitle === q.itemId && p.itemTitle) out.itemTitle = p.itemTitle;
+  if (/_chal-(fe|gf)/.test(q.itemId || '')) {
+    out.weekLabel = '期末總複習';
+    out.cat = q.cat || (/_chal-gf/.test(q.itemId) ? '文法' : '單字');
+  }
+  if (!Array.isArray(q.options)) {
+    var w = (p.wrongQuestions || []).find(x => x && x.q === q.q && typeof x.choices === 'string');
+    var o = w ? w.choices.split(' / ') : [];
+    if (o.length >= 2 && o.includes(q.answer)) {
+      out.options = o;
+      out.correct = o.indexOf(q.answer);
+    }
+  }
+  return out;
+}
 function MistakesPanel({
   user,
   progressItems,
@@ -353,7 +376,7 @@ function MistakesPanel({
     if (!em || !window.subscribePractice) return;
     return window.subscribePractice(em, doc => setFixSets(window.practiceSets ? window.practiceSets(doc) : []));
   }, [user && user.email]);
-  var allWrong = useMKM(() => window.collectWrongQuestions(progressItems, weeks, weekOrder, categories), [progressItems, weeks, weekOrder, categories]);
+  var allWrong = useMKM(() => window.collectWrongQuestions(progressItems, weeks, weekOrder, categories).map(q => mkFromSaved(q, (progressItems || {})[q.itemId])), [progressItems, weeks, weekOrder, categories]);
 
   // 有錯題的科目才列出來（沒有錯的科目不該佔一個按鈕）
   var subjects = useMKM(() => {
