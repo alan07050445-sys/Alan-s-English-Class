@@ -4,6 +4,7 @@
  *   進入課程 → 外師「全部」單字卡背過（還不熟的會再出現）→ 開始考：隨機 20 題填空 → 80 分以上過關 → 錯的再出，練到對 → 中師一樣。
  *   不到 80 分 → 再考 20 題，或先回去背單字。
  *   · 只有填空（Alan：不用配對）。範圍＝期中考之後的單字（2026F W11 起）。
+ *     ⚠ 只放 Alan 指定的課：G4 中師＝Echidna 8 字＋Platypus 8 字，「中師額外單字」不考（v845，也不當選項）；G3 中師＝Wolves 16 字。字單鎖在 tests/t-exam-sprint-v840.mjs。
  *   · 題目一題一題寫好放在這裡，不是 AI 現場出的：每題都有明確線索（方括號那段，答完會標出來），另外三個選項放進去一定不通。
  *   · 每個字兩句；上次錯的字先，再來是沒出過的字；同一回合不會出現同一句，重練時優先換另一句。
  *   · 每一邊過關一次就算完成，之後不再自動跳出來；想再考從教室最上面進去，每天各拿一次星星（挑戰題的規則：80 分以上 3 顆）。
@@ -258,59 +259,37 @@ ultraviolet|紫外線（的）|[Sunscreen protects your skin] from the sun's ___
 ultraviolet|紫外線（的）|Bees can see ___ light, but [people's eyes cannot see it].|tender, shallow, clustery
 toxic|有毒的|The smoke from the fire was ___. [People who breathed it got very sick].|shallow, clustery, tender
 toxic|有毒的|Keep this cleaner away from babies. It is ___ and [will hurt them if they drink it].|shallow, clustery, flocking`, lt: String.raw`
-unique|獨特的|[No other animal in the world is like it]. It is ___.|similar, rotten, common
-unique|獨特的|Every person's fingerprint is ___. [No two are the same].|rotten, similar, common
+unique|獨特的|[No other animal in the world is like it]. It is ___.|similar, broken, common
+unique|獨特的|Every person's fingerprint is ___. [No two are the same].|broken, similar, common
 monotreme|單孔目動物（會下蛋的哺乳類）|An echidna is a ___, [a mammal that lays eggs].|sensor, burrow, specimen
 monotreme|單孔目動物（會下蛋的哺乳類）|The platypus is a ___ because it [feeds its babies milk but also lays eggs].|sensor, burrow, collection
 adaptation|適應|A camel's hump is an ___ that [helps it live in the dry desert].|egg, insect, echidna
-adaptation|適應|Thick white fur is an ___. It [helps the polar bear live in the cold].|insect, egg, electrical signal
+adaptation|適應|Thick white fur is an ___. It [helps the polar bear live in the cold].|insect, egg, echidna
 sensor|感應器|The door has a ___. It [knows when someone is near and opens by itself].|burrow, creature, monotreme
 sensor|感應器|This light has a ___ that [feels movement, so the light turns on when you walk by].|creature, burrow, mammal
 creature|生物|What is that strange ___? It [has eight legs, and it is eating a bug]!|sensor, burrow, collection
 creature|生物|Every living ___, [from a tiny ant to a big whale], needs food.|burrow, sensor, collection
 mammal|哺乳動物|A dog is a ___. It [has fur and feeds its babies milk].|sensor, burrow, reptile
 mammal|哺乳動物|A whale lives in the sea, but it is a ___ because [it feeds its babies milk].|fish, burrow, sensor
-rare|稀有的|This stamp is very ___. [There are only three of them in the world].|common, similar, flexible
-rare|稀有的|Snow is ___ in this hot city. [It has snowed only once in 50 years].|common, rotten, flexible
+rare|稀有的|This stamp is very ___. [There are only three of them in the world].|common, similar, empty
+rare|稀有的|Snow is ___ in this hot city. [It has snowed only once in 50 years].|common, similar, angry
 burrow|洞穴|The platypus [digs a ___ in the ground and sleeps inside it].|sensor, creature, specimen
 burrow|洞穴|The rabbit ran [into its ___ under the ground] to hide from the fox.|specimen, sensor, collection
-fabulously|極其地|The king was ___ rich. [He had a hundred houses and tons of gold].|barely, exclusively, slightly
-fabulously|極其地|The show was ___ good. [Everyone stood up and clapped for ten minutes].|slightly, barely, not
-poke|戳|Don't ___ your brother [with your finger]! It hurts him.|hatch, classify, forage
-poke|戳|The bird can ___ [its sharp beak into the soil] to look for worms.|classify, hatch, melt
-rotten|腐爛的|The apple was [brown, soft, and smelly]. It was ___.|flexible, notable, unique
-rotten|腐爛的|Throw away the ___ eggs. They [smell very bad].|fresh, flexible, notable
-detect|偵測|The machine can ___ [metal under the sand. It beeps when it finds some].|hatch, poke, classify
-detect|偵測|Sharks can ___ [a tiny drop of blood in the water from far away].|hatch, classify, grow
-electrical signal|電訊號|The echidna's beak can feel an ___ [from an insect's body, like a tiny bit of electricity].|adaptation, egg, echidna
-electrical signal|電訊號|An ___ [travels through the wire] and makes the bell ring.|egg, insect, echidna
-locate|定位；找出位置|The map helped us ___ [the hotel. We found out where it was].|hatch, classify, poke
-locate|定位；找出位置|Bats use sound to ___ [insects in the dark and find out where they are].|classify, hatch, imitate
-classify|分類|We ___ books [into two groups: stories and science books].|poke, hatch, forage
-classify|分類|Scientists ___ animals [into groups, such as birds, fish, and mammals].|poke, hatch, melt
-exclusively|專門地；只有|This pool is ___ for children. [No adults may use it].|fabulously, slightly, rarely
-exclusively|專門地；只有|Pandas eat almost ___ bamboo. [They eat nearly nothing else].|fabulously, never, loudly
-flexible|靈活的；可彎曲的|The dancer is so ___ that [she can bend and touch her head with her feet].|rotten, rare, solid
-flexible|靈活的；可彎曲的|A rubber hose is ___, so [you can bend it easily].|rotten, notable, stiff
-hibernation|冬眠|During ___, the bear [sleeps in its cave all winter].|collection, keratin, adaptation
-hibernation|冬眠|The animal ate a lot in fall because it [would sleep until spring]. It was ready for ___.|keratin, electricity, collection
-keratin|角蛋白|Your [hair and fingernails are made of] ___.|hibernation, survival, sense
-keratin|角蛋白|The echidna's spines are made of ___, [the same thing as your fingernails].|survival, hibernation, collection
 specimen|標本|The scientist looked at a dead butterfly ___ [in a glass box at the museum].|sense, burrow, survival
 specimen|標本|The museum keeps [a dead platypus in a case so that people can study it]. It is a ___.|sense, burrow, sensor
-collection|收藏品|My brother [has 200 toy cars]. He is proud of his ___.|hibernation, survival, sense
-collection|收藏品|She [has been saving stamps for years]. Now there are 500 stamps in her ___.|hibernation, burrow, sensor
-forage|找尋食物|At night, the platypus likes to ___ in the river. It [looks for worms and shrimp to eat].|hatch, classify, hibernate
-forage|找尋食物|Squirrels ___ [for nuts] in the forest [because they are hungry].|hatch, classify, detect
-notable|值得注意的|The most ___ thing about the platypus is its bill. [Everyone notices it first].|common, rotten, boring
-notable|值得注意的|She is a ___ scientist. [Her work is in many books, and people know her name].|rotten, boring, flexible
-hatch|孵化|The eggs will ___ soon, and [baby birds will come out].|classify, forage, poke
-hatch|孵化|The mother bird sat on her eggs [until they were ready to ___, and then the chicks broke the shells].|forage, classify, locate
-similar|相似的|The twins look very ___. [I can't tell who is who].|different, rotten, flexible
-similar|相似的|These two bags are ___. [They have the same color and almost the same shape].|different, rotten, unique
-survival|生存|Water is important for ___. [Without it, animals will die].|collection, keratin, hibernation
-survival|生存|The hikers were lost in the snow. Finding food and a warm place was important for their ___, [or they could die].|keratin, collection, specimen
-sense|感官|Dogs have a great ___ [of smell].|burrow, specimen, keratin
+collection|收藏品|My brother [has 200 toy cars]. He is proud of his ___.|burrow, survival, sense
+collection|收藏品|She [has been saving stamps for years]. Now there are 500 stamps in her ___.|survival, burrow, sensor
+forage|找尋食物|At night, the platypus likes to ___ in the river. It [looks for worms and shrimp to eat].|hatch, melt, bloom
+forage|找尋食物|Squirrels ___ [for nuts] in the forest [because they are hungry].|hatch, melt, bloom
+notable|值得注意的|The most ___ thing about the platypus is its bill. [Everyone notices it first].|common, similar, boring
+notable|值得注意的|She is a ___ scientist. [Her work is in many books, and people know her name].|boring, lazy, similar
+hatch|孵化|The eggs will ___ soon, and [baby birds will come out].|forage, melt, bloom
+hatch|孵化|The mother bird sat on her eggs [until they were ready to ___, and then the chicks broke the shells].|forage, melt, bloom
+similar|相似的|The twins look very ___. [I can't tell who is who].|different, rare, empty
+similar|相似的|These two bags are ___. [They have the same color and almost the same shape].|different, empty, unique
+survival|生存|Water is important for ___. [Without it, animals will die].|collection, specimen, burrow
+survival|生存|The hikers were lost in the snow. Finding food and a warm place was important for their ___, [or they could die].|burrow, collection, specimen
+sense|感官|Dogs have a great ___ [of smell].|burrow, specimen, collection
 sense|感官|People who cannot see use their ___ [of touch to read with their fingers].|burrow, specimen, collection` },
   };
   const memo = {};

@@ -7197,7 +7197,8 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
   const sfx = (n) => { if (window.playSound) window.playSound(n); };
   /* 考到一半關掉／重新整理 → 記在這台裝置，回來從同一題接著考（也免得考不好就重開一份） */
   const runKey = esMemKey(grade, side) + ':run';
-  const loadRun = () => { try { const x = JSON.parse(localStorage.getItem(runKey) || 'null'); return x && Array.isArray(x.qs) && x.qs.length && x.at < x.qs.length ? x : null; } catch (e) { return null; } };
+  const loadRun = () => { try { const x = JSON.parse(localStorage.getItem(runKey) || 'null'); const bk = new Map(ES.bank(grade, side).map(b => [b.id, b.s + b.bad]));   // 題庫改過 → 舊的那份不接著考（v845）
+    return x && Array.isArray(x.qs) && x.qs.length && x.at < x.qs.length && x.qs.every(b => bk.get(b.id) === b.s + b.bad) ? x : null; } catch (e) { return null; } };
   const saveRun = (x) => { if (isTeacher) return; try { if (x) localStorage.setItem(runKey, JSON.stringify(x)); else localStorage.removeItem(runKey); } catch (e) {} };
   const paused = phase === 'start' && !isTeacher ? loadRun() : null;
   const resume = () => { setQs(paused.qs); setAt(paused.at); setRight(paused.right); setWrong(paused.wrong || []); setCombo(0); setPicked(null); setFix(false); lock.current = false; setPhase('quiz'); };
@@ -7208,6 +7209,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
   const saveKnow = (l) => { setKnow(l); try { localStorage.setItem(knowKey, JSON.stringify(l)); } catch (e) {} };
   const goCards = (first) => {   // first＝剛剛錯的字，排最前面
     let l = []; if (!first) { try { l = JSON.parse(localStorage.getItem(knowKey) || '[]') || []; } catch (e) {} }
+    l = l.filter(w => all.some(x => x.w === w));   // 拿掉的字不算
     if (l.length >= all.length) { setKnow(l); setPhase('ready'); return; }   // 上次已經全部背完 → 直接問要不要考
     saveKnow(l); const ks = new Set(l), fs = new Set((first || []).map(x => x.w));
     setCards(all.filter(w => !ks.has(w.w)).sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0))); setPhase('cards');
@@ -7218,8 +7220,8 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
     setCards(rest); if (!rest.length) { sfx('complete'); setPhase('ready'); }
   };
   const goQuiz = () => { setAt(0); setPicked(null); setRight(0); setWrong([]); setCombo(0); setFix(false); lock.current = false; setPhase('quiz'); };
-  const begin = (s) => {   // 換一邊：重新選題，回到開場
-    setSide(s); setQs(ES.pick(grade, s, esMem(grade, s))); setRound(1); setFix(false); setPhase('start');
+  const begin = (s) => {   // 換一邊：重新選題，回到開場（老師隨時可以按上面的外師／中師直接換）
+    clearTimeout(timer.current); lock.current = false; setPicked(null); setSide(s); setQs(ES.pick(grade, s, esMem(grade, s))); setRound(1); setFix(false); setPhase('start');
   };
   /* 換一台裝置：雲端的紀錄晚一點才到，外師今天已經過了 → 還在開場就直接換中師 */
   useQME(() => {
@@ -7259,9 +7261,10 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
   const nextZh = side === 'it' ? '繼續中師單字 →' : '完成 →';
   const pct = Math.round(right / qs.length * 100), ok = pct >= ES.PASS;
   const steps = (
-    <ol className="es-steps" aria-label="今天的進度">
-      {ES.SIDES.map(s => { const done = s.id === side ? phase === 'end' || phase === 'fixed' || (phase === 'result' && ok) : side === 'lt' || phase === 'end';
-        return <li key={s.id} className={done ? 'done' : s.id === side ? 'now' : ''}><span>{done ? '✓' : s.id === 'it' ? '1' : '2'}</span>{s.zh}單字</li>; })}
+    <ol className={'es-steps' + (isTeacher ? ' eg-steps' : '')} aria-label="今天的進度">
+      {ES.SIDES.map(s => { const done = !isTeacher && (s.id === side ? phase === 'end' || phase === 'fixed' || (phase === 'result' && ok) : side === 'lt' || phase === 'end');
+        const label = <><span>{done ? '✓' : s.id === 'it' ? '1' : '2'}</span>{s.zh}單字</>;
+        return <li key={s.id} className={done ? 'done' : s.id === side ? 'now' : ''}>{isTeacher ? <button type="button" onClick={() => begin(s.id)} aria-current={s.id === side ? 'step' : undefined}>{label}</button> : label}</li>; })}
     </ol>);
   let body;
   if (phase === 'start') body = (
@@ -7346,7 +7349,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, auto }) {
 function ExamSprintBar({ grade, qmProg, isTeacher, onOpen }) {
   const ES = window.ExamSprint; if (!ES || !ES.isOn(grade)) return null;
   const n = isTeacher ? 'it' : ES.nextSide(qmProg, grade);
-  return (<div className="shell"><div className="es-strip"><div><b>期末單字總複習</b><span>{isTeacher ? '學生按「進入課程」就會直接開始。你試做不會存紀錄。' : n ? `還有${n === 'it' ? '外師、中師' : '中師'}單字` : '外師、中師都過關了 ✓'}</span></div>
+  return (<div className="shell"><div className="es-strip"><div><b>期末單字總複習</b><span>{isTeacher ? '學生按「進入課程」就會直接開始。你試做不會存紀錄，外師、中師隨時可以直接點。' : n ? `還有${n === 'it' ? '外師、中師' : '中師'}單字` : '外師、中師都過關了 ✓'}</span></div>
     <button type="button" className="es-btn main" onClick={onOpen}>{isTeacher ? '試做' : n ? '繼續' : '再考一次'}</button></div></div>);
 }
 window.ExamSprintPlayer = ExamSprintPlayer; window.ExamSprintBar = ExamSprintBar;

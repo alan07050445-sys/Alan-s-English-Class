@@ -9349,7 +9349,8 @@ function ExamSprintPlayer({
   var loadRun = () => {
     try {
       var x = JSON.parse(localStorage.getItem(runKey) || 'null');
-      return x && Array.isArray(x.qs) && x.qs.length && x.at < x.qs.length ? x : null;
+      var bk = new Map(ES.bank(grade, side).map(b => [b.id, b.s + b.bad])); // 題庫改過 → 舊的那份不接著考（v845）
+      return x && Array.isArray(x.qs) && x.qs.length && x.at < x.qs.length && x.qs.every(b => bk.get(b.id) === b.s + b.bad) ? x : null;
     } catch (e) {
       return null;
     }
@@ -9390,6 +9391,7 @@ function ExamSprintPlayer({
         l = JSON.parse(localStorage.getItem(knowKey) || '[]') || [];
       } catch (e) {}
     }
+    l = l.filter(w => all.some(x => x.w === w)); // 拿掉的字不算
     if (l.length >= all.length) {
       setKnow(l);
       setPhase('ready');
@@ -9425,7 +9427,10 @@ function ExamSprintPlayer({
     setPhase('quiz');
   };
   var begin = s => {
-    // 換一邊：重新選題，回到開場
+    // 換一邊：重新選題，回到開場（老師隨時可以按上面的外師／中師直接換）
+    clearTimeout(timer.current);
+    lock.current = false;
+    setPicked(null);
     setSide(s);
     setQs(ES.pick(grade, s, esMem(grade, s)));
     setRound(1);
@@ -9537,14 +9542,19 @@ function ExamSprintPlayer({
   var pct = Math.round(right / qs.length * 100),
     ok = pct >= ES.PASS;
   var steps = /*#__PURE__*/React.createElement("ol", {
-    className: "es-steps",
+    className: 'es-steps' + (isTeacher ? ' eg-steps' : ''),
     "aria-label": "\u4ECA\u5929\u7684\u9032\u5EA6"
   }, ES.SIDES.map(s => {
-    var done = s.id === side ? phase === 'end' || phase === 'fixed' || phase === 'result' && ok : side === 'lt' || phase === 'end';
+    var done = !isTeacher && (s.id === side ? phase === 'end' || phase === 'fixed' || phase === 'result' && ok : side === 'lt' || phase === 'end');
+    var label = /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, done ? '✓' : s.id === 'it' ? '1' : '2'), s.zh, "\u55AE\u5B57");
     return /*#__PURE__*/React.createElement("li", {
       key: s.id,
       className: done ? 'done' : s.id === side ? 'now' : ''
-    }, /*#__PURE__*/React.createElement("span", null, done ? '✓' : s.id === 'it' ? '1' : '2'), s.zh, "\u55AE\u5B57");
+    }, isTeacher ? /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => begin(s.id),
+      "aria-current": s.id === side ? 'step' : undefined
+    }, label) : label);
   }));
   var body;
   if (phase === 'start') body = /*#__PURE__*/React.createElement("div", {
@@ -9767,7 +9777,7 @@ function ExamSprintBar({
     className: "shell"
   }, /*#__PURE__*/React.createElement("div", {
     className: "es-strip"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "\u671F\u672B\u55AE\u5B57\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, isTeacher ? '學生按「進入課程」就會直接開始。你試做不會存紀錄。' : n ? `還有${n === 'it' ? '外師、中師' : '中師'}單字` : '外師、中師都過關了 ✓')), /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("b", null, "\u671F\u672B\u55AE\u5B57\u7E3D\u8907\u7FD2"), /*#__PURE__*/React.createElement("span", null, isTeacher ? '學生按「進入課程」就會直接開始。你試做不會存紀錄，外師、中師隨時可以直接點。' : n ? `還有${n === 'it' ? '外師、中師' : '中師'}單字` : '外師、中師都過關了 ✓')), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "es-btn main",
     onClick: onOpen

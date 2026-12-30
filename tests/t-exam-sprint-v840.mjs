@@ -3,7 +3,7 @@ import { createRequire } from 'module'; import fs from 'fs';
 const ES = createRequire(import.meta.url)('../exam-sprint.js');
 const R = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 let pass = 0, fail = 0; const ok = (n, c) => { c ? pass++ : fail++; console.log((c ? '  ✅ ' : '  ❌ ') + n); };
-const want = { g3it: 54, g3lt: 16, g4it: 48, g4lt: 27 };
+const want = { g3it: 54, g3lt: 16, g4it: 48, g4lt: 16 };
 for (const g of ['g3', 'g4']) for (const s of ['it', 'lt']) {
   const b = ES.bank(g, s), bad = [];
   b.forEach(q => { const t = q.s.replace(/[\[\]]/g, '');
@@ -17,6 +17,14 @@ for (const g of ['g3', 'g4']) for (const s of ['it', 'lt']) {
   for (let i = 0; i < 6; i++) { const p = ES.pick(g, s, mem); if (p.length !== 20 || new Set(p.map(q => q.id)).size !== 20 || p.some(q => q.opts.length !== 4 || !q.opts.includes(q.ans))) good = false; p.forEach(q => seen.add(q.w)); mem = ES.remember(mem, p, []); if (i === 2 && seen.size !== want[g + s]) good = false; }
   ok(`${g}${s}：每次 20 題不重複，三輪內每個字都出過`, good);
 }
+/* 逐字對過 Alan 網站上的單字卡（12/30）。要改範圍，先看他的單字卡，不要自己加 */
+const LIST = {
+  g3it: 'nature,arrange,patterns,order,sequence,repeat,garden,objects,numbers,colors,rainbow,seasons,symmetry,butterfly,snowflake,beautiful,world,predators,protection,survival,immune to,danger,species,guide,warn,parasites,blind,burrow,colony,approaches,detect,emerges,allies,island,depended on,well-being,wolves,raft,drifted,mainland,shore,population,available,hungry,hunt,share,bark,returned,balance,shortage,compete,weakened,recover,ecosystem',
+  g3lt: 'habitat,threaten,livestock,solitary,control,multiply,important,belong,eliminate,decision,rancher,admit,prey,reduce,reintroduce,suffer',
+  g4it: 'mimicry,predators,species,features,models,Batesian,environment,defenses,arranged,poisonous,markings,Müllerian,toxin,self-mimicry,eyespots,habitat,rapids,boulder,marsh,crawfish,swirled,shimmering,cawing,flocking,desire,burrowed,hibernation,floods,ambush,upholstered,shallow,deserted,tender,bubbles,clustery,swirl,spout,drought,foam,froth,excreted,vessels,nutrients,steeped,cicadas,perfume,ultraviolet,toxic',
+  g4lt: 'unique,monotreme,adaptation,sensor,creature,mammal,rare,burrow,specimen,collection,forage,notable,hatch,similar,survival,sense' };
+ok('⭐ v845 四份字單跟老師的單字卡一字不差', Object.entries(LIST).every(([k, v]) => ES.words(k.slice(0, 2), k.slice(2)).map(w => w.w).join() === v));
+ok('⭐ v845 G4 中師：「額外單字」不考也不當選項', !ES.bank('g4', 'lt').some(q => [q.w, ...q.bad].some(x => /^(fabulously|poke|prob|rotten|detect|electrical signal|locate|classify|exclusively|flexible|hibernation|keratin)$/i.test(x))));
 const f1 = ES.pick('g3', 'it', {}), f2 = ES.pick('g3', 'it', ES.remember({}, f1, f1.slice(0, 6).map(q => q.id)));
 ok('⭐ 沒過再出 20 題：錯的 6 個字全部再考一次（換另一句），其他是沒出過的', f1.slice(0, 6).every(q => f2.some(x => x.w === q.w && x.id !== q.id)) && f2.filter(x => f1.some(q => q.w === x.w)).length === 6);
 const p1 = ES.pick('g3', 'lt', {}), m1 = ES.remember({}, p1, [p1[0].id]);
@@ -36,5 +44,6 @@ ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對�
   const id = 'g4-2026F-W18_chal-feit-20261230', r = f({ q: 'Q', answer: 'b', itemId: id, itemTitle: id }, { itemTitle: '總複習', wrongQuestions: [{ q: 'Q', answer: 'b', choices: 'a / b / c / d' }] });
   ok('⭐ v841 錯題本：有名字、重練有原本四個選項', r.itemTitle === '總複習' && r.options.join() === 'a,b,c,d' && r.correct === 1 && f({ q: 'Q', itemId: 'x' }, undefined).q === 'Q'); }
 ok('v841 考到一半離開可以接著考；老師預覽不留', /saveRun\(\{ qs, at: at \+ 1/.test(qm) && /const saveRun = \(x\) => \{ if \(isTeacher\) return/.test(qm));
+ok('⭐ v845 老師可以直接點外師／中師，學生不行', /\{isTeacher \? <button type="button" onClick=\{\(\) => begin\(s\.id\)\}/.test(qm));
 ok('網頁和離線快取都有這個檔', /exam-sprint\.js\?v=/.test(R('index.html')) && /\/exam-sprint\.js/.test(R('sw.js')));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
