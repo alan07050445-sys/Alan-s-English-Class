@@ -9317,7 +9317,8 @@ function ExamSprintPlayer({
   isTeacher,
   onClose,
   onGrammar,
-  first
+  first,
+  weeks
 }) {
   var ES = window.ExamSprint;
   var [side, setSide] = useQM(first || 'it');
@@ -9411,21 +9412,51 @@ function ExamSprintPlayer({
     } // 上次已經全部翻完 → 直接問要不要考
     var fs = new Set((first || []).map(x => x.w));
     setCards(all.slice().sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0)));
-    setCi(n);
+    setCi(Math.max(0, n - 1));
+    setLast(false);
     setPhase('cards');
   };
-  var flip = d => {
-    var n = Math.max(0, ci + d);
+  /* v851（Alan：「原本的單字卡還是要存在，單純讓學生複習，學生比較熟悉」）：背單字直接用平常那一套單字卡。
+     課程裡有同一個字（意思也對得上）→ 用平常的圖片、中文、例句；沒有 → 用總複習自己的，不放圖 */
+  var deck = useQMM(() => {
+    var WI = window.wordImages,
+      by = new Map();
+    Object.values(weeks || {}).forEach(w => Object.values(w && w.items || {}).forEach(l => (Array.isArray(l) ? l : []).forEach(it => (it && Array.isArray(it.cards) ? it.cards : []).forEach(c => {
+      if (!c || !c.term || !WI) return;
+      var k = WI.key(c.term);
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(c);
+    }))));
+    return {
+      id: 'exam-' + grade + '-' + side,
+      title: `期末${zh}單字`,
+      startAt: ci,
+      cards: cards.map(x => {
+        var same = (WI && by.get(WI.key(x.w)) || []).filter(c => c.zh && WI.sameMeaning({
+          term: x.w,
+          zh: x.zh
+        }, c));
+        var pic = same.find(c => c.imageUrl && !WI.expires(c.imageUrl)),
+          c = pic || same[0];
+        return {
+          id: 'es-' + x.w,
+          term: x.w,
+          zh: c ? c.zh : x.zh,
+          example: c && c.example || x.ex,
+          imageUrl: pic ? pic.imageUrl : ''
+        };
+      })
+    };
+  }, [cards, weeks]);
+  var [last, setLast] = useQM(false); // 看到最後一張了 → 「開始考」亮起來
+  var seeCard = (c, mode) => {
+    if (mode !== 'card') return;
+    var n = cards.findIndex(x => 'es-' + x.w === c.id) + 1;
+    if (!n) return;
     try {
       localStorage.setItem(knowKey, JSON.stringify(n));
     } catch (e) {}
-    if (n >= cards.length) {
-      sfx('complete');
-      setPhase('ready');
-    } else {
-      sfx('tap');
-      setCi(n);
-    }
+    if (n >= cards.length) setLast(true);
   };
   /* v846（Alan：「點進去就複習單字卡，複習完直接做練習，不要跳來跳去」）：沒有考到一半的 → 不再多一頁開場，直接背 */
   React.useLayoutEffect(() => {
@@ -9647,43 +9678,17 @@ function ExamSprintPlayer({
     type: "button",
     className: "es-link",
     onClick: () => goCards([])
-  }, "\u5148\u56DE\u53BB\u80CC\u55AE\u5B57")));else if (phase === 'cards') {
-    var c = cards[ci];
-    body = !c ? null : /*#__PURE__*/React.createElement("div", {
-      className: "es-play es-deck"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "es-meta"
-    }, /*#__PURE__*/React.createElement("span", null, "\u7B2C ", ci + 1, " / ", cards.length, " \u500B"), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "es-link",
-      onClick: goQuiz
-    }, "\u80CC\u597D\u4E86\uFF0C\u76F4\u63A5\u8003")), /*#__PURE__*/React.createElement("div", {
-      className: "es-bar"
-    }, /*#__PURE__*/React.createElement("i", {
-      style: {
-        width: (ci + 1) / cards.length * 100 + '%'
-      }
-    })), /*#__PURE__*/React.createElement("div", {
-      className: "es-card",
-      key: c.w
-    }, /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "es-say",
-      onClick: () => esSay(c.w),
-      "aria-label": '聽 ' + c.w
-    }, "\uD83D\uDD0A"), /*#__PURE__*/React.createElement("strong", null, c.w), /*#__PURE__*/React.createElement("em", null, c.zh), /*#__PURE__*/React.createElement("p", null, c.ex)), /*#__PURE__*/React.createElement("div", {
-      className: "es-row es-two"
-    }, /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "es-btn",
-      disabled: ci === 0,
-      onClick: () => flip(-1)
-    }, "\u2190 \u4E0A\u4E00\u500B"), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "es-btn main",
-      onClick: () => flip(1)
-    }, ci + 1 < cards.length ? '下一個 →' : '看完了 →')));
-  } else if (phase === 'ready') body = /*#__PURE__*/React.createElement("div", {
+  }, "\u5148\u56DE\u53BB\u80CC\u55AE\u5B57")));else if (phase === 'cards') body = !cards.length ? null : /*#__PURE__*/React.createElement("div", {
+    className: "es-deck",
+    key: 'deck' + side + round
+  }, /*#__PURE__*/React.createElement(window.FlashcardPlayer, {
+    item: deck,
+    onCardView: seeCard
+  }), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: 'es-btn es-deckgo' + (last ? ' main' : ''),
+    onClick: goQuiz
+  }, last ? '都看完了，開始考 →' : '背好了，直接考 →'));else if (phase === 'ready') body = /*#__PURE__*/React.createElement("div", {
     className: "es-mid es-boom",
     key: 'ready' + side
   }, /*#__PURE__*/React.createElement("div", {
@@ -9891,7 +9896,7 @@ function ExamSprintPlayer({
     onClick: onClose
   }, "\u56DE\u6559\u5BA4"));
   return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
-    className: "es-ov",
+    className: 'es-ov' + (phase === 'cards' ? ' deck' : ''),
     role: "dialog",
     "aria-modal": "true",
     "aria-label": "\u671F\u672B\u55AE\u5B57\u7E3D\u8907\u7FD2"
@@ -11415,6 +11420,7 @@ function GuideFlow({
   }, p === 'say' ? say() : p === 'sub' ? sub() : p === 'fin' ? finish() : p === 'bye' ? bye() : p === 'me' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("header", {
     className: "gf-head"
   }, /*#__PURE__*/React.createElement("h1", null, "\u6211\u7684\u6210\u7E3E")), me) : map()), exam === 'w' && /*#__PURE__*/React.createElement(ExamSprintPlayer, {
+    weeks: weeks,
     grade: grade,
     qmProg: qmProg,
     isTeacher: isTeacher,

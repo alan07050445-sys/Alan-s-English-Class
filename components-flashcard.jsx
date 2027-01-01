@@ -1003,7 +1003,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
   }, []);
 
   // Card mode
-  const [cardIdx, setCardIdx] = useFC(0);
+  const [cardIdx, setCardIdx] = useFC(() => Math.max(0, Math.min(item.startAt || 0, cards.length - 1)));   // v851 startAt＝接著上次看到的那張
   const [flipped, setFlipped] = useFC(false);
 
   // Learn mode — queue-based spaced repetition
@@ -1055,7 +1055,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
   React.useEffect(() => {
     if (!onCardView) return;
     const c = mode === 'card' ? pool()[cardIdx] : (mode === 'learn' && learnQueue[0] ? learnQueue[0].card : null);
-    if (c) onCardView(c);
+    if (c) onCardView(c, mode);
   }, [mode, cardIdx, learnQueue.length ? learnQueue[0].card.id : '']);
 
   // Test mode

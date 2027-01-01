@@ -7178,7 +7178,7 @@ const esSay = (w) => { try { (window.speakTTS || window.speakText)(w, { lang: 'e
 function esParts(s) {   // 「[線索] ___」→ 一段一段
   return s.split(/(\[[^\]]*\])/).filter(Boolean).map(p => (p[0] === '[' ? { clue: true, t: p.slice(1, -1) } : { t: p }));
 }
-function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first }) {
+function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first, weeks }) {
   const ES = window.ExamSprint;
   const [side, setSide] = useQM(first || 'it');
   const [mine, setMine] = useQM({});   // 這次剛過的（雲端還沒回來也要打勾）
@@ -7217,11 +7217,23 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
     let n = 0; if (!first) { try { const v = JSON.parse(localStorage.getItem(knowKey) || '0'); n = Array.isArray(v) ? v.length : +v || 0; } catch (e) {} }
     if (n >= all.length) { setPhase('ready'); return; }   // 上次已經全部翻完 → 直接問要不要考
     const fs = new Set((first || []).map(x => x.w));
-    setCards(all.slice().sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0))); setCi(n); setPhase('cards');
+    setCards(all.slice().sort((a, b) => (fs.has(b.w) ? 1 : 0) - (fs.has(a.w) ? 1 : 0))); setCi(Math.max(0, n - 1)); setLast(false); setPhase('cards');
   };
-  const flip = (d) => {
-    const n = Math.max(0, ci + d); try { localStorage.setItem(knowKey, JSON.stringify(n)); } catch (e) {}
-    if (n >= cards.length) { sfx('complete'); setPhase('ready'); } else { sfx('tap'); setCi(n); }
+  /* v851（Alan：「原本的單字卡還是要存在，單純讓學生複習，學生比較熟悉」）：背單字直接用平常那一套單字卡。
+     課程裡有同一個字（意思也對得上）→ 用平常的圖片、中文、例句；沒有 → 用總複習自己的，不放圖 */
+  const deck = useQMM(() => {
+    const WI = window.wordImages, by = new Map();
+    Object.values(weeks || {}).forEach(w => Object.values((w && w.items) || {}).forEach(l => (Array.isArray(l) ? l : []).forEach(it => (it && Array.isArray(it.cards) ? it.cards : []).forEach(c => {
+      if (!c || !c.term || !WI) return; const k = WI.key(c.term); if (!by.has(k)) by.set(k, []); by.get(k).push(c); }))));
+    return { id: 'exam-' + grade + '-' + side, title: `期末${zh}單字`, startAt: ci, cards: cards.map(x => {
+      const same = (WI && by.get(WI.key(x.w)) || []).filter(c => c.zh && WI.sameMeaning({ term: x.w, zh: x.zh }, c));
+      const pic = same.find(c => c.imageUrl && !WI.expires(c.imageUrl)), c = pic || same[0];
+      return { id: 'es-' + x.w, term: x.w, zh: c ? c.zh : x.zh, example: (c && c.example) || x.ex, imageUrl: pic ? pic.imageUrl : '' }; }) };
+  }, [cards, weeks]);
+  const [last, setLast] = useQM(false);   // 看到最後一張了 → 「開始考」亮起來
+  const seeCard = (c, mode) => {
+    if (mode !== 'card') return; const n = cards.findIndex(x => 'es-' + x.w === c.id) + 1; if (!n) return;
+    try { localStorage.setItem(knowKey, JSON.stringify(n)); } catch (e) {} if (n >= cards.length) setLast(true);
   };
   /* v846（Alan：「點進去就複習單字卡，複習完直接做練習，不要跳來跳去」）：沒有考到一半的 → 不再多一頁開場，直接背 */
   React.useLayoutEffect(() => { if (phase === 'start' && !paused) goCards(); }, [phase, side]);
@@ -7288,19 +7300,11 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
       <><button type="button" className="es-go" autoFocus onClick={resume}>接著考</button>
         <button type="button" className="es-link" onClick={() => goCards([])}>先回去背單字</button></>
     </div>);
-  else if (phase === 'cards') { const c = cards[ci]; body = !c ? null : (
-    <div className="es-play es-deck">
-      <div className="es-meta"><span>第 {ci + 1} / {cards.length} 個</span><button type="button" className="es-link" onClick={goQuiz}>背好了，直接考</button></div>
-      <div className="es-bar"><i style={{ width: (ci + 1) / cards.length * 100 + '%' }}/></div>
-      <div className="es-card" key={c.w}>
-        <button type="button" className="es-say" onClick={() => esSay(c.w)} aria-label={'聽 ' + c.w}>🔊</button>
-        <strong>{c.w}</strong><em>{c.zh}</em><p>{c.ex}</p>
-      </div>
-      <div className="es-row es-two">
-        <button type="button" className="es-btn" disabled={ci === 0} onClick={() => flip(-1)}>← 上一個</button>
-        <button type="button" className="es-btn main" onClick={() => flip(1)}>{ci + 1 < cards.length ? '下一個 →' : '看完了 →'}</button>
-      </div>
-    </div>); }
+  else if (phase === 'cards') body = !cards.length ? null : (
+    <div className="es-deck" key={'deck' + side + round}>
+      <window.FlashcardPlayer item={deck} onCardView={seeCard}/>
+      <button type="button" className={'es-btn es-deckgo' + (last ? ' main' : '')} onClick={goQuiz}>{last ? '都看完了，開始考 →' : '背好了，直接考 →'}</button>
+    </div>);
   else if (phase === 'ready') body = (
     <div className="es-mid es-boom" key={'ready' + side}>
       <div className="es-cup" aria-hidden="true">💪</div>
@@ -7365,7 +7369,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first 
       {onGrammar ? <><button type="button" className="es-go" autoFocus onClick={onGrammar}>接著做文法總複習 →</button><button type="button" className="es-link" onClick={onClose}>回教室</button></> : <button type="button" className="es-go" autoFocus onClick={onClose}>回教室</button>}
     </div>);
   return ReactDOM.createPortal(
-    <div className="es-ov" role="dialog" aria-modal="true" aria-label="期末單字總複習">
+    <div className={'es-ov' + (phase === 'cards' ? ' deck' : '')} role="dialog" aria-modal="true" aria-label="期末單字總複習">
       <div className="es-top">{steps}{phase !== 'end' && <button type="button" className="es-x" onClick={onClose}>回教室</button>}</div>
       <div className="es-body">{body}</div>
     </div>, document.body);
@@ -7994,7 +7998,7 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
       <div key={p + (pg.k || '') + (pg.id || '')} className={'gf-page gf-p-' + p}>
         {p === 'say' ? say() : p === 'sub' ? sub() : p === 'fin' ? finish() : p === 'bye' ? bye() : p === 'me' ? <><header className="gf-head"><h1>我的成績</h1></header>{me}</> : map()}
       </div>
-      {exam === 'w' && <ExamSprintPlayer grade={grade} qmProg={qmProg} isTeacher={isTeacher} first={isTeacher || !ES.passed(qmProg, grade, 'it') || ES.passed(qmProg, grade, 'lt') ? 'it' : 'lt'} onClose={() => setExam('')} onGrammar={exG ? () => setExam('g') : null}/>}
+      {exam === 'w' && <ExamSprintPlayer weeks={weeks} grade={grade} qmProg={qmProg} isTeacher={isTeacher} first={isTeacher || !ES.passed(qmProg, grade, 'it') || ES.passed(qmProg, grade, 'lt') ? 'it' : 'lt'} onClose={() => setExam('')} onGrammar={exG ? () => setExam('g') : null}/>}
       {exam === 'g' && <ExamGrammarPlayer qmProg={qmProg} isTeacher={isTeacher} onClose={() => setExam('')}/>}
     </section>
   );
