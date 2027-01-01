@@ -1394,6 +1394,34 @@
 .es-miss { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 24px; padding: 0; list-style: none; }
 .es-miss li { padding: 7px 14px; border-radius: 10px; font-size: 20px; color: #4E483B; background: #EAE2D0; } .es-miss b { margin-right: 8px; color: #1B1914; }
 .es-cup { font-size: 96px; line-height: 1.1; }
+/* v852（Alan：「iPad 橫式或直式白色的也太小，幫我固定大小放大」）：平常 iPad 的單字卡高度寫死 560／580px（styles-tune），
+   在總複習全螢幕裡填不滿。這裡改成「剩多少就填多少」，不靠 JS 量（放大畫面時 JS 不會量）。每一張一樣大 */
+.es-ov { touch-action: manipulation; }
+.es-ov.deck .es-body { min-height: 0; align-items: stretch; } .es-ov.deck .es-deck { width: min(1240px, 100%); min-height: 0; }
+.es-deck > .fc-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; max-width: none; } .es-deck .fc-mode-tabs { flex: none; }
+.es-ov.deck .es-deck .fc-player.fc-p-card, .es-ov.deck .es-deck .fc-player.fc-p-learn { flex: 1 1 0; height: auto !important; min-height: 340px; max-width: none; }
+.es-ov.deck .es-deck .fc-p-card > .fc-flip-card { flex: 1 1 0; min-height: 0; margin-bottom: 14px; }
+.es-deck .fc-p-card .fc-dots { visibility: hidden; max-height: 20px; overflow: hidden; }
+@media (min-width: 700px) {
+  .es-ov.deck .fc-p-card .fc-nav-btn { min-height: 60px; min-width: 170px; font-size: 20px; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-term { font-size: clamp(84px, 11vw, 140px); overflow-wrap: anywhere; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-zh { font-size: 50px; line-height: 1.25; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-example { font-size: 29px; line-height: 1.5; }
+  /* 單字卡模式：「直接考」放進上一張／下一張中間（原本的點點不顯示），多出來的高度給卡片 */
+  .es-ov.deck:has(.fc-p-card) { padding-bottom: 12px; } .es-ov.deck:has(.fc-p-card) .es-deckgo { bottom: 22px; } .es-ov.deck .es-top { padding: 8px 22px; }
+  .es-ov.deck .fc-p-learn .fc-choice { min-height: 96px; font-size: 24px; }
+  .es-play { width: min(940px, 100%); } .es-cz { width: min(1000px, 100%); } .es-q { font-size: clamp(30px, 3.6vw, 38px); }
+  .es-opts { gap: 16px; } .es-opts button { min-height: 92px; font-size: 28px; }
+  .es-meta { font-size: 19px; } .es-wb button { min-height: 52px; padding: 8px 18px; font-size: 21px; } .es-tx { font-size: 25px; }
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-back:has(.fc-back-img-wrap) { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-back:has(.fc-back-img-wrap) .fc-zh, .es-ov.deck .fc-p-card .fc-flip-card .fc-back:has(.fc-back-img-wrap) .fc-example { align-self: center; text-align: center; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap { flex: 0 1 auto; width: 100%; height: 56%; margin-bottom: 20px; }
+  .es-opts button { min-height: 120px; font-size: 30px; }
+}
+@media (min-width: 700px) { .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap { max-height: none; } .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap img { max-height: 100%; } }
+@media (min-width: 700px) and (orientation: landscape) { .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap img { max-height: 51vh; } }
 @media (max-width: 560px) {
   .es-top { padding: 10px 12px; } .es-steps li { padding-right: 10px; font-size: 13px; } .es-x { font-size: 14px; padding: 8px 4px; white-space: nowrap; }
   .es-body { padding: 4px 16px 28px; } .es-opts button { font-size: 17px; min-height: 58px; } .es-fb { flex-direction: column; align-items: stretch; gap: 14px; font-size: 21px; } .es-fb b { font-size: 24px; } .es-fb small { font-size: 19px; } .es-cz .es-lead { font-size: 19px; }
