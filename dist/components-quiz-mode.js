@@ -9431,6 +9431,7 @@ function ExamSprintPlayer({
       id: 'exam-' + grade + '-' + side,
       title: `期末${zh}單字`,
       startAt: ci,
+      paged: true,
       cards: cards.map(x => {
         var same = (WI && by.get(WI.key(x.w)) || []).filter(c => c.zh && WI.sameMeaning({
           term: x.w,

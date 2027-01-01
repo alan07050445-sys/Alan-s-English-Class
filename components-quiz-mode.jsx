@@ -7225,7 +7225,7 @@ function ExamSprintPlayer({ grade, qmProg, isTeacher, onClose, onGrammar, first,
     const WI = window.wordImages, by = new Map();
     Object.values(weeks || {}).forEach(w => Object.values((w && w.items) || {}).forEach(l => (Array.isArray(l) ? l : []).forEach(it => (it && Array.isArray(it.cards) ? it.cards : []).forEach(c => {
       if (!c || !c.term || !WI) return; const k = WI.key(c.term); if (!by.has(k)) by.set(k, []); by.get(k).push(c); }))));
-    return { id: 'exam-' + grade + '-' + side, title: `期末${zh}單字`, startAt: ci, cards: cards.map(x => {
+    return { id: 'exam-' + grade + '-' + side, title: `期末${zh}單字`, startAt: ci, paged: true, cards: cards.map(x => {
       const same = (WI && by.get(WI.key(x.w)) || []).filter(c => c.zh && WI.sameMeaning({ term: x.w, zh: x.zh }, c));
       const pic = same.find(c => c.imageUrl && !WI.expires(c.imageUrl)), c = pic || same[0];
       return { id: 'es-' + x.w, term: x.w, zh: c ? c.zh : x.zh, example: (c && c.example) || x.ex, imageUrl: pic ? pic.imageUrl : '' }; }) };

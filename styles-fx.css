@@ -1394,6 +1394,7 @@
 .es-miss { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 24px; padding: 0; list-style: none; }
 .es-miss li { padding: 7px 14px; border-radius: 10px; font-size: 20px; color: #4E483B; background: #EAE2D0; } .es-miss b { margin-right: 8px; color: #1B1914; }
 .es-cup { font-size: 96px; line-height: 1.1; }
+/* v853（Alan：「字體縮小 20% 比較有質感」）：下面的字級都是 v852 的八折，卡片和圖片大小不變 */
 /* v852（Alan：「iPad 橫式或直式白色的也太小，幫我固定大小放大」）：平常 iPad 的單字卡高度寫死 560／580px（styles-tune），
    在總複習全螢幕裡填不滿。這裡改成「剩多少就填多少」，不靠 JS 量（放大畫面時 JS 不會量）。每一張一樣大 */
 .es-ov { touch-action: manipulation; }
@@ -1403,25 +1404,52 @@
 .es-ov.deck .es-deck .fc-p-card > .fc-flip-card { flex: 1 1 0; min-height: 0; margin-bottom: 14px; }
 .es-deck .fc-p-card .fc-dots { visibility: hidden; max-height: 20px; overflow: hidden; }
 @media (min-width: 700px) {
-  .es-ov.deck .fc-p-card .fc-nav-btn { min-height: 60px; min-width: 170px; font-size: 20px; }
-  .es-ov.deck .fc-p-card .fc-flip-card .fc-term { font-size: clamp(84px, 11vw, 140px); overflow-wrap: anywhere; }
-  .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-zh { font-size: 50px; line-height: 1.25; }
-  .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-example { font-size: 29px; line-height: 1.5; }
+  .es-ov.deck .fc-p-card .fc-nav-btn { min-height: 60px; min-width: 170px; font-size: 16px; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-term { font-size: clamp(67px, 8.8vw, 112px); overflow-wrap: anywhere; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-zh { font-size: 40px; line-height: 1.25; }
+  .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-example { font-size: 23px; line-height: 1.6; }
   /* 單字卡模式：「直接考」放進上一張／下一張中間（原本的點點不顯示），多出來的高度給卡片 */
   .es-ov.deck:has(.fc-p-card) { padding-bottom: 12px; } .es-ov.deck:has(.fc-p-card) .es-deckgo { bottom: 22px; } .es-ov.deck .es-top { padding: 8px 22px; }
-  .es-ov.deck .fc-p-learn .fc-choice { min-height: 96px; font-size: 24px; }
-  .es-play { width: min(940px, 100%); } .es-cz { width: min(1000px, 100%); } .es-q { font-size: clamp(30px, 3.6vw, 38px); }
-  .es-opts { gap: 16px; } .es-opts button { min-height: 92px; font-size: 28px; }
-  .es-meta { font-size: 19px; } .es-wb button { min-height: 52px; padding: 8px 18px; font-size: 21px; } .es-tx { font-size: 25px; }
+  .es-play { width: min(940px, 100%); } .es-cz { width: min(1000px, 100%); } .es-q { font-size: clamp(24px, 2.9vw, 30px); }
+  .es-opts { gap: 16px; } .es-opts button { min-height: 92px; font-size: 22px; }
+  .es-meta { font-size: 16px; } .es-wb button { min-height: 52px; padding: 8px 18px; font-size: 17px; } .es-tx { font-size: 22px; }
 }
 @media (min-width: 700px) and (orientation: portrait) {
   .es-ov.deck .fc-p-card .fc-flip-card .fc-back:has(.fc-back-img-wrap) { display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .es-ov.deck .fc-p-card .fc-flip-card .fc-back:has(.fc-back-img-wrap) .fc-zh, .es-ov.deck .fc-p-card .fc-flip-card .fc-back:has(.fc-back-img-wrap) .fc-example { align-self: center; text-align: center; }
   .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap { flex: 0 1 auto; width: 100%; height: 56%; margin-bottom: 20px; }
-  .es-opts button { min-height: 120px; font-size: 30px; }
+  .es-opts button { min-height: 120px; font-size: 24px; }
 }
 @media (min-width: 700px) { .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap { max-height: none; } .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap img { max-height: 100%; } }
 @media (min-width: 700px) and (orientation: landscape) { .es-ov.deck .fc-p-card .fc-flip-card .fc-back .fc-back-img-wrap img { max-height: 51vh; } }
+/* 成績頁／手機的長清單：最下面留位置給浮著的「直接考」，不要蓋住「再試一次」 */
+.es-ov.deck .es-deck .fc-player:has(.fc-complete), .es-ov.deck .es-deck .fc-player:has(> .fc-test-list:not(.fc-test-paged)) { padding-bottom: 100px; }
+/* v853（Alan：「測驗跟學習也要跟著放大」）：學習、測驗一樣填滿畫面。橫式＝左邊圖片、右邊選項；直式＝上面圖片、下面選項 */
+@media (min-width: 700px) {
+  .es-ov.deck .es-deck .fc-p-learn .fc-choices, .es-ov.deck .es-deck .fc-test-paged .fc-test-choices { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(120px, auto); gap: 14px; }
+  .es-ov.deck .es-deck .fc-p-learn .fc-choice, .es-ov.deck .es-deck .fc-test-paged .fc-test-choice { min-height: 120px; padding: 12px 10px; font-size: 24px; text-align: center; }
+  .es-ov.deck .es-deck .fc-learn-next-row { align-self: start; }
+  .es-ov.deck .es-deck .fc-p-learn .fc-learn-zh, .es-ov.deck .es-deck .fc-test-paged .fc-test-zh { font-size: 40px; line-height: 1.25; }
+  .es-ov.deck .es-deck .fc-p-learn .fc-learn-img { max-height: none; flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; }
+  .es-ov.deck .es-deck .fc-player:has(> .fc-test-paged) { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; max-width: none; }
+  .es-ov.deck .es-deck .fc-test-paged { flex: 1 1 0; display: flex; min-height: 0; margin: 0; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-q { flex: 1; display: grid; gap: 10px 30px; min-width: 0; min-height: 0; margin: 0; padding: 16px 24px 20px; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-qhead { margin: 0; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-label { display: none; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-prompt { display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 14px; min-height: 0; margin: 0; text-align: center; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-zh { flex: none; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-img { flex: 1 1 0; width: 100%; height: auto; min-height: 0; max-width: none; max-height: none; object-fit: contain; background: none; border: 0; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-written-input { width: 100%; min-height: 84px; font-size: 21px; }
+  .es-ov.deck .es-deck .fc-test-pager { flex: none; margin: 12px 0 6px; } .es-ov.deck .es-deck .fc-test-pager .btn { min-height: 56px; min-width: 150px; } .es-ov.deck .es-deck .fc-test-pager .btn { flex: none; } .es-ov.deck .es-deck .fc-test-pager-dots { gap: 6px; } .es-ov.deck .es-deck .fc-test-pager-dots i { width: 10px; height: 10px; }
+  .es-ov.deck .es-deck .fc-test-setup { max-width: 680px; padding-top: 4vh; } .es-ov.deck .es-deck .fc-setup-row { padding: 24px 26px; } .es-ov.deck .es-deck .fc-setup-label { font-size: 21px; } .es-ov.deck .es-deck .fc-setup-desc { font-size: 17px; } .es-ov.deck .es-deck .fc-test-setup .btn.primary { min-height: 60px; font-size: 18px; }
+}
+@media (min-width: 700px) and (orientation: landscape) {
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-q { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); } .es-deck .fc-test-paged .fc-test-qhead { grid-column: 1 / -1; }
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-choices, .es-ov.deck .es-deck .fc-test-paged .fc-test-written { align-self: center; }
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  .es-ov.deck .es-deck .fc-test-paged .fc-test-q { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+}
 @media (max-width: 560px) {
   .es-top { padding: 10px 12px; } .es-steps li { padding-right: 10px; font-size: 13px; } .es-x { font-size: 14px; padding: 8px 4px; white-space: nowrap; }
   .es-body { padding: 4px 16px 28px; } .es-opts button { font-size: 17px; min-height: 58px; } .es-fb { flex-direction: column; align-items: stretch; gap: 14px; font-size: 21px; } .es-fb b { font-size: 24px; } .es-fb small { font-size: 19px; } .es-cz .es-lead { font-size: 19px; }

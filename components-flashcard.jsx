@@ -1069,7 +1069,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
   /* v666（iPad 橫式）：測驗原本是 11 題排成一長串往下捲，視窗又只剩 550px，一次只看得到一題多一點、
      還有浮動的交卷列壓在選項上。平板橫式改成「一次一題」：只顯示目前這一題（其他題照樣掛著、作答不會掉），
      選好答案自動換下一題，另有上一題／下一題。電腦與直式維持原本的長清單。 */
-  const TEST_PAGED_MQ = '(min-width: 901px) and (max-width: 1400px) and (orientation: landscape)';
+  const TEST_PAGED_MQ = item.paged ? '(min-width: 700px)' : '(min-width: 901px) and (max-width: 1400px) and (orientation: landscape)';   // v853：期末總複習（item.paged）直式也一次一題，才填得滿畫面
   const [testPage, setTestPage] = useFC(0);
   const [testPaged, setTestPaged] = useFC(() => { try { return !!(window.matchMedia && window.matchMedia(TEST_PAGED_MQ).matches); } catch (e) { return false; } });
   useFC_E(() => {
