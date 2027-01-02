@@ -37,6 +37,6 @@ ok('⭐ 打字：大小寫、空白、句點不計較；further 也對；少 tha
 const T = (x) => Date.parse(x + '+08:00'), k = G.keyOf(0, T('2027-01-02T12:00:00'));
 ok('⭐ 只有 G4、12/30～1/6；過了一關換下一關（隔天不用重來）', G.isOn('g4', T('2026-12-30T00:00:00')) && !G.isOn('g4', T('2027-01-07T00:00:00')) && !G.isOn('g3', T('2027-01-01T00:00:00')) && G.nextStage({}) === 0 && G.nextStage({ [k]: { done: 0 } }) === 0 && G.nextStage({ [k]: { done: 20 } }) === 1);
 const qm = R('components-quiz-mode.jsx');
-ok('接線：大廳有入口、離線快取有檔、老師不存紀錄', /<window\.GuideFlow grade=/.test(R('app.jsx')) && /<ExamGrammarPlayer /.test(qm) && /exam-grammar\.js\?v=/.test(R('index.html')) && /\/exam-grammar\.js/.test(R('sw.js')) && /if \(!isTeacher\) \{\n\s*egStore\('run'/.test(qm));
+ok('接線：大廳有入口、離線快取有檔、老師不存紀錄', /<window\.GuideFlow grade=/.test(R('app.jsx')) && /<ExamGrammarPlayer /.test(qm) && /exam-grammar\.js\?v=/.test(R('index.html')) && /\/exam-grammar\.js/.test(R('sw.js')) && /if \(!isTeacher\) \{\n\s*egStore\(sk \+ 'run'/.test(qm));
 ok('⭐ v843 老師考到一半也能直接換關，學生不行', /onClick=\{\(\) => go\(i\)\} disabled=\{phase === 'quiz' && !isTeacher\}/.test(qm));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -10066,11 +10066,14 @@ var egHl = s => String(s).split(/(\*[^*]+\*)/).filter(Boolean).map((p, i) => p[0
   key: i
 }, p));
 function ExamGrammarPlayer({
+  grade,
   qmProg,
   isTeacher,
   onClose
 }) {
-  var EG = window.ExamGrammar;
+  var EG = window.ExamGrammar.forGrade(grade || 'g4'),
+    last = EG.STAGES.length - 1,
+    sk = EG.grade === 'g4' ? '' : EG.grade; // sk：記在這台裝置的名字，G4 沿用舊的
   var [st, setSt] = useQM(() => EG.nextStage(isTeacher ? {} : qmProg) || 0);
   var [phase, setPhase] = useQM('start'); // start → notes → quiz → result →（fix）→ fixed
   var [qs, setQs] = useQM([]);
@@ -10101,7 +10104,7 @@ function ExamGrammarPlayer({
     var b = document.querySelector('.es-ov.eg');
     if (b) b.scrollTop = 0;
   }, [phase, at, st]);
-  var run = isTeacher ? null : egStore('run' + st);
+  var run = isTeacher ? null : egStore(sk + 'run' + st);
   var paused = run && run.qs && run.at < run.qs.length ? run : null;
   var start = (list, isFix) => {
     clearTimeout(timer.current);
@@ -10115,7 +10118,7 @@ function ExamGrammarPlayer({
     lock.current = false;
     setPhase('quiz');
   };
-  var exam = () => start(EG.pick(st, egStore('mem' + st)));
+  var exam = () => start(EG.pick(st, egStore(sk + 'mem' + st)));
   var resume = () => {
     setQs(paused.qs);
     setFix(false);
@@ -10150,8 +10153,8 @@ function ExamGrammarPlayer({
     }
     var ok = Math.round(r / qs.length * 100) >= EG.PASS;
     if (!isTeacher) {
-      egStore('run' + st, null);
-      egStore('mem' + st, EG.remember(egStore('mem' + st), qs, w.map(x => x.id)));
+      egStore(sk + 'run' + st, null);
+      egStore(sk + 'mem' + st, EG.remember(egStore(sk + 'mem' + st), qs, w.map(x => x.id)));
       var key = EG.keyOf(st);
       saveQuizModeCompletion(key, {
         id: key,
@@ -10196,7 +10199,7 @@ function ExamGrammarPlayer({
     setRight(r);
     setWrong(w);
     sfx(good ? 'correct' : 'wrong');
-    if (!fix && !isTeacher) egStore('run' + st, {
+    if (!fix && !isTeacher) egStore(sk + 'run' + st, {
       qs,
       at: at + 1,
       right: r,
@@ -10206,16 +10209,19 @@ function ExamGrammarPlayer({
   };
   var steps = /*#__PURE__*/React.createElement("ol", {
     className: "es-steps eg-steps",
-    "aria-label": "\u4E09\u500B\u95DC\u5361"
-  }, EG.STAGES.map((s, i) => /*#__PURE__*/React.createElement("li", {
-    key: s.id,
+    "aria-label": "\u95DC\u5361"
+  }, EG.STAGES.map((s, i) => /*#__PURE__*/React.createElement(React.Fragment, {
+    key: s.id
+  }, s.grp && (!i || EG.STAGES[i - 1].grp !== s.grp) && /*#__PURE__*/React.createElement("li", {
+    className: "eg-grp"
+  }, s.grp), /*#__PURE__*/React.createElement("li", {
     className: i === st ? 'now' : isDone(i) ? 'done' : ''
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => go(i),
     disabled: phase === 'quiz' && !isTeacher,
     "aria-current": i === st ? 'step' : undefined
-  }, /*#__PURE__*/React.createElement("span", null, isDone(i) ? '✓' : i + 1), s.zh))));
+  }, /*#__PURE__*/React.createElement("span", null, isDone(i) ? '✓' : i + 1), s.tab || s.zh)))));
   var body;
   if (phase === 'start') body = !paused ? null : /*#__PURE__*/React.createElement("div", {
     className: "es-mid es-boom",
@@ -10282,10 +10288,10 @@ function ExamGrammarPlayer({
       className: "eg-ask"
     }, q.ask), q.kind === 'tap' ? /*#__PURE__*/React.createElement("p", {
       className: "es-q eg-words"
-    }, q.s.split(' ').map((t, i) => {
+    }, q.s.split(' ').map((t, i, all) => {
       var w = EG.words(EG.strip(t))[0] || '',
-        mark = t.includes('*'),
-        tail = EG.strip(t).slice(w.length);
+        mark = t.includes('*') || all.slice(0, i).join(' ').split('*').length % 2 === 0,
+        /* 畫線的可以是好幾個字（phrase） */tail = EG.strip(t).slice(w.length);
       return /*#__PURE__*/React.createElement("span", {
         key: i
       }, /*#__PURE__*/React.createElement("button", {
@@ -10377,12 +10383,12 @@ function ExamGrammarPlayer({
     }, "\u628A\u932F\u7684 ", wrong.length, " \u984C\u7DF4\u5230\u6703"), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-link",
-      onClick: () => ok ? st < 2 ? go(st + 1) : onClose() : setPhase('notes')
-    }, ok ? st < 2 ? '先去下一關' : '回教室' : '先回去看重點')) : /*#__PURE__*/React.createElement("button", {
+      onClick: () => ok ? st < last ? go(st + 1) : onClose() : setPhase('notes')
+    }, ok ? st < last ? '先去下一關' : '回教室' : '先回去看重點')) : /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-go",
-      onClick: () => st < 2 ? go(st + 1) : onClose()
-    }, st < 2 ? '下一關 →' : '完成 →'));
+      onClick: () => st < last ? go(st + 1) : onClose()
+    }, st < last ? '下一關 →' : '完成 →'));
   } else {
     var done = isDone(st);
     body = /*#__PURE__*/React.createElement("div", {
@@ -10393,11 +10399,11 @@ function ExamGrammarPlayer({
       "aria-hidden": "true"
     }, "\uD83D\uDCAA"), /*#__PURE__*/React.createElement("h2", null, "\u932F\u7684\u90FD\u7DF4\u6703\u4E86\uFF01"), /*#__PURE__*/React.createElement("p", {
       className: "es-lead"
-    }, done ? st < 2 ? '可以去下一關了。' : '三關都練過了，考試加油！' : `再考一次 ${EG.N} 題，${EG.PASS} 分以上就過關。`), /*#__PURE__*/React.createElement("button", {
+    }, done ? st < last ? '可以去下一關了。' : '每一關都練過了，考試加油！' : `再考一次 ${EG.N} 題，${EG.PASS} 分以上就過關。`), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "es-go",
-      onClick: () => !done ? exam() : st < 2 ? go(st + 1) : onClose()
-    }, !done ? '再考一次 →' : st < 2 ? '下一關 →' : '完成 →'));
+      onClick: () => !done ? exam() : st < last ? go(st + 1) : onClose()
+    }, !done ? '再考一次 →' : st < last ? '下一關 →' : '完成 →'));
   }
   return ReactDOM.createPortal(/*#__PURE__*/React.createElement("div", {
     className: "es-ov eg",
@@ -11094,7 +11100,7 @@ function GuideFlow({
   /* v846 期末考前（W18、W19）：外師／中師的單字卡換成「期末單字總複習」「期末文法總複習」兩張，點進去就是整套（背→考）；
      老師原本放的練習收成下面一行，還是點得到。 */
   var ES = window.ExamSprint,
-    EG = window.ExamGrammar,
+    EG = window.ExamGrammar && window.ExamGrammar.forGrade(grade),
     [exam, setExam] = useQM('');
   var exLines = ES && (isTeacher || ES.OPEN) && ES.letter(weekId) || null,
     exW = !!exLines && ES.isOn(grade),
@@ -11114,8 +11120,8 @@ function GuideFlow({
     cat: {
       id: 'grammar'
     },
-    em: EG.STAGES.map(s => s.zh).join('、'),
-    total: 3,
+    em: EG.STAGES[0].grp ? 'Phrase 和 Clause' : EG.STAGES.map(s => s.zh).join('、'),
+    total: EG.STAGES.length,
     did: isTeacher ? 0 : EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length
   }].filter(Boolean);
   var exNext = exCards.find(c => c.did < c.total);
@@ -11429,6 +11435,7 @@ function GuideFlow({
     onClose: () => setExam(''),
     onGrammar: exG ? () => setExam('g') : null
   }), exam === 'g' && /*#__PURE__*/React.createElement(ExamGrammarPlayer, {
+    grade: grade,
     qmProg: qmProg,
     isTeacher: isTeacher,
     onClose: () => setExam('')

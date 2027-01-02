@@ -317,7 +317,10 @@ Judy got every note right on the piano. Alex played many wrong notes.|Judy playe
         { w: [['good', 'adj.', 'c'], ['well', 'adverb', 'b'], ['better than', '兩個比', 'a'], ['the best', '跟大家比', 'a']], arrows: [[0, 1], [1, 2], [2, 3]] },
         { w: [['bad', 'adj.', 'c'], ['badly', 'adverb', 'b'], ['worse than', '兩個比', 'a'], ['the worst', '跟大家比', 'a']], arrows: [[0, 1], [1, 2], [2, 3]] }] }],
   ];
-  const isOn = (g, at) => { const t = at === undefined ? Date.now() : at; return g === 'g4' && t >= FROM && t < TO; };
+  /* v855：同一套選題／批改給不同年級用。G4 在這個檔；G6 在 exam-grammar-g6.js（ExamGrammar.add） */
+  const sets = {};
+  function make(grade, { WEEK, STAGES, NOTES, banks, CONJ }) {
+  const isOn = (g, at) => { const t = at === undefined ? Date.now() : at; return g === grade && t >= FROM && t < TO; };
   const p2 = (n) => String(n).padStart(2, '0');
   const keyOf = (n, at) => { const d = new Date(at === undefined ? Date.now() : at); return `${WEEK}_chal-${STAGES[n].id}-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}`; };
   const passed = (prog, n) => { const pre = `${WEEK}_chal-${STAGES[n].id}-`; return Object.keys(prog || {}).some(k => k.startsWith(pre) && prog[k] && prog[k].done); };
@@ -358,8 +361,11 @@ Judy got every note right on the piano. Alex played many wrong notes.|Judy playe
   /* 錯題本用的四個選項 */
   function choicesOf(q) {
     if (q.kind !== 'tap') return q.opts;   // 逗號題＝整句比較
-    const others = Array.from(new Set(words(strip(q.s)))).filter(w => w !== q.ans && !/^(the|a|an|is|was|are|at|in|on|of|for|to|we|my|me|up|over)$/i.test(w) && !q.s.includes('*' + w + '*'));
+    const others = Array.from(new Set(words(q.s.replace(/\*[^*]+\*/g, ' ')))).filter(w => w !== q.ans && !/^(the|a|an|is|was|are|at|in|on|of|for|to|we|my|me|up|over)$/i.test(w));
     return [q.ans].concat(others.slice(0, 3));
   }
-  return { FROM, TO, N, PASS, WEEK, STAGES, NOTES, CONJ, banks, isOn, keyOf, passed, nextStage, pick, redo, remember, right, hint, words, strip, choicesOf };
+  return { grade, FROM, TO, N, PASS, WEEK, STAGES, NOTES, CONJ, banks, isOn, keyOf, passed, nextStage, pick, redo, remember, right, hint, words, strip, choicesOf };
+  }
+  sets.g4 = make('g4', { WEEK, STAGES, NOTES, banks, CONJ });
+  return Object.assign({}, sets.g4, { add: (g, spec) => { sets[g] = make(g, spec); }, forGrade: (g) => sets[g] || null });
 });

@@ -1524,3 +1524,7 @@ html[class*="fest-"] .fc-p-match .fc-match-tile .fc-match-tile-text { color: #F2
 @media (prefers-reduced-motion: reduce) { .fc-mt-arrow { animation: none; } }
 @media (max-height: 760px) and (min-width: 701px) { .fc-complete.fc-mt-end { padding: 4px 0; } .fc-mt li { min-height: 35px; padding: 2px 14px; } }
 @media (max-width: 700px) { .fc-complete.fc-mt-end { flex-direction: column; gap: 22px; } .fc-mt { width: auto; align-self: stretch; margin: 0 12px 0 36px; } .fc-mt-time { font-size: 54px; } }
+
+/* v855 G6 文法：關卡分成 Phrase、Clause 兩塊；點字題裡畫線的是一整段 */
+.eg-steps:has(.eg-grp) { flex-wrap: wrap; align-items: center; row-gap: 6px; } .eg-steps li.eg-grp { margin-left: 10px; padding: 0 2px; font-size: 17px; font-weight: 700; color: #7E2F22; background: none; } .eg-steps li.eg-grp:first-child { margin-left: 0; }
+.es-ov.eg .es-x { flex: none; white-space: nowrap; }
