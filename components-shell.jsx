@@ -212,7 +212,8 @@ function Header({
     const w = weekMap[id];
     return w ? [].concat.apply([], Object.keys(w.items || {}).map(c => (w.items[c] || []).map(it => ({ it, cat: c })))) : [];
   }, [weekMap]);
-  const curEmpty = !!(canEdit && week && week.id && weekMap[week.id] && weekItems(week.id).length === 0);
+  const curEmpty = !!(canEdit && week && week.id && weekMap[week.id] && weekItems(week.id).length === 0
+    && !(window.ExamSprint && window.ExamSprint.letter(week.id)));   // v856：有期末總複習的那一週不算空的
   // 最近一個「有內容」的週次（先往回找，沒有再往後找）
   const nearest = React.useMemo(() => {
     if (!curEmpty) return null;

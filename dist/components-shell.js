@@ -420,7 +420,7 @@ function Header({
       cat: c
     })))) : [];
   }, [weekMap]);
-  var curEmpty = !!(canEdit && week && week.id && weekMap[week.id] && weekItems(week.id).length === 0);
+  var curEmpty = !!(canEdit && week && week.id && weekMap[week.id] && weekItems(week.id).length === 0 && !(window.ExamSprint && window.ExamSprint.letter(week.id))); // v856：有期末總複習的那一週不算空的
   // 最近一個「有內容」的週次（先往回找，沒有再往後找）
   var nearest = React.useMemo(() => {
     if (!curEmpty) return null;

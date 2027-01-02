@@ -31,5 +31,5 @@ const T = (x) => Date.parse(x + '+08:00'), k = G.keyOf(0, T('2027-01-02T12:00:00
 ok('⭐ 只有 G6、到 1/6；G4 沒被影響；G3 沒有', G.isOn('g6', T('2027-01-02T00:00:00')) && !G.isOn('g4', T('2027-01-02T00:00:00')) && !G.isOn('g6', T('2027-01-07T00:00:00')) && EG.forGrade('g4').STAGES.length === 3 && EG.forGrade('g6') === G && EG.forGrade('g3') === null);
 ok('過一關換下一關；錯題本認得這種紀錄', /^g6-2026F-W18_chal-gf61-20270102$/.test(k) && G.nextStage({ [k]: { done: 20 } }) === 1);
 const qm = R('components-quiz-mode.jsx'), ix = R('index.html');
-ok('接線：順序對、離線有檔、不寫死三關、學生還看不到（OPEN=false）', ix.indexOf('exam-grammar.js?') < ix.indexOf('exam-grammar-g6.js?') && /\/exam-grammar-g6\.js/.test(R('sw.js')) && !/st < 2\b/.test(qm) && /<ExamGrammarPlayer grade=\{grade\}/.test(qm) && /const OPEN = false/.test(R('exam-sprint.js')));
+ok('接線：順序對、離線有檔、不寫死三關', ix.indexOf('exam-grammar.js?') < ix.indexOf('exam-grammar-g6.js?') && /\/exam-grammar-g6\.js/.test(R('sw.js')) && !/st < 2\b/.test(qm) && /<ExamGrammarPlayer grade=\{grade\}/.test(qm));
 console.log(`\n${all.length} 題（${B.map(b => b.length).join('/')}）\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

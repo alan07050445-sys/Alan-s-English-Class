@@ -18,8 +18,8 @@
   const TO = Date.parse('2027-01-07T00:00:00+08:00');   // 1/6（三）整天都還在
   const N = 20, PASS = 80;
   /* 12/31 Alan：「全部都不要給學生用，我要全部測試一遍，只有我的老師帳號可以用」→ false＝只有老師看得到（信、單字、文法都是）。
-     Alan 說可以開放了才改成 true。 */
-  const OPEN = false;
+     2027-01-02 Alan 說「開放給學生」→ true（v856）。 */
+  const OPEN = true;
   const WEEK = { g3: '2026F-W18', g4: 'g4-2026F-W18', g6: 'g6-2026F-W18' };
   const SIDES = [{ id: 'it', zh: '外師' }, { id: 'lt', zh: '中師' }];
   /* 單字|中文|句子（___＝空格，[ ]＝線索）|三個錯的選項 */
@@ -487,5 +487,7 @@ triumphantly|得意洋洋地|After he finally caught the wild horses, the cowboy
   const letter = (weekId, at) => { const t = at === undefined ? Date.now() : at;
     if (!/^(g4-|g6-)?2026F-W1[89]$/.test(weekId || '') || t >= TO) return null;
     return [(t < EXAM_WEEK ? '下個禮拜' : '這個禮拜') + '就要考期末考了！', '要準備的有外師的單字、中師的單字，還有文法題練習。']; };
-  return { OPEN, clozes, pickCloze, letter, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
+  /* v856：這一週就算沒放單元，也有總複習可以做 → 學生端不能把它當空的藏起來。W19 等考試那週開始才算 */
+  const weekOpen = (weekId, at) => { const t = at === undefined ? Date.now() : at; return OPEN && !!letter(weekId, t) && (/W18$/.test(weekId) || t >= EXAM_WEEK); };
+  return { OPEN, clozes, pickCloze, letter, weekOpen, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
 });

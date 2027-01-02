@@ -800,8 +800,10 @@ function ReviewFlashcardModal({
 
 /* v274: 配對計時器獨立成小元件——原本每 100ms 重繪整個播放器，
    平板上點擊會被重繪吃掉（又 lag 又點不到離開鈕） */
+/* v856（Alan：最後一組配好，秒數還會多跑 0.5 秒）：stop 有值＝配完了，馬上停在這次的成績 */
 function MatchTimer({
-  startRef
+  startRef,
+  stop
 }) {
   var [t, setT] = useFC(0);
   useFC_E(() => {
@@ -812,7 +814,7 @@ function MatchTimer({
   }, []);
   return /*#__PURE__*/React.createElement("span", {
     className: "fc-match-timer"
-  }, t.toFixed(1), " \u79D2");
+  }, (stop || t).toFixed(1), " \u79D2");
 }
 
 /* v854（Alan：「結束之後列出前 10 名，箭頭指向這一次的排名，沒進榜就不顯示」）：每一份單字卡、每個帳號各一份，記在這台裝置。
@@ -1746,7 +1748,7 @@ function FlashcardPlayer({
         g.doneTimer = setTimeout(() => {
           setMatchDone(true);
           if (window.playSound) window.playSound('complete');
-        }, 400);
+        }, 250);
         // Speed match badge: finish under 20 seconds
         if (elapsed < 20) {
           var u = window._currentUser;
@@ -2753,7 +2755,8 @@ function FlashcardPlayer({
       onClick: () => enterMatch(),
       "aria-label": "\u96E2\u958B\u9019\u4E00\u5C40"
     }, "\u2715"), /*#__PURE__*/React.createElement(MatchTimer, {
-      startRef: matchStartRef
+      startRef: matchStartRef,
+      stop: matchTiles.length > 0 && matchMatched.size === matchTiles.length / 2 ? matchElapsed : 0
     }), /*#__PURE__*/React.createElement("button", {
       type: "button",
       className: "fc-mt-btn",

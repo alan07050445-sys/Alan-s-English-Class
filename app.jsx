@@ -428,6 +428,7 @@ function visibleWeekOrder(isTeacher, order, weeks) {
   return (order || []).filter(id => {
     const w = weeks && weeks[id];
     if (!w || w.archived) return false;
+    if (window.ExamSprint && window.ExamSprint.weekOpen(id)) return true;   // v856：期末總複習那一週
     return !!w.items && Object.keys(w.items).some(k => Array.isArray(w.items[k]) && w.items[k].length > 0);
   });
 }

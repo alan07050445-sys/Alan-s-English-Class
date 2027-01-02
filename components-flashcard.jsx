@@ -559,7 +559,8 @@ function ReviewFlashcardModal({ words, onClose }) {
 
 /* v274: 配對計時器獨立成小元件——原本每 100ms 重繪整個播放器，
    平板上點擊會被重繪吃掉（又 lag 又點不到離開鈕） */
-function MatchTimer({ startRef }) {
+/* v856（Alan：最後一組配好，秒數還會多跑 0.5 秒）：stop 有值＝配完了，馬上停在這次的成績 */
+function MatchTimer({ startRef, stop }) {
   const [t, setT] = useFC(0);
   useFC_E(() => {
     const id = setInterval(() => {
@@ -567,7 +568,7 @@ function MatchTimer({ startRef }) {
     }, 100);
     return () => clearInterval(id);
   }, []);
-  return <span className="fc-match-timer">{t.toFixed(1)} 秒</span>;
+  return <span className="fc-match-timer">{(stop || t).toFixed(1)} 秒</span>;
 }
 
 /* v854（Alan：「結束之後列出前 10 名，箭頭指向這一次的排名，沒進榜就不顯示」）：每一份單字卡、每個帳號各一份，記在這台裝置。
@@ -1272,7 +1273,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
         setMatchBest(nb ? elapsed : prevBest);
         setIsNewBest(nb);
         // 晚一點點才換成結算畫面：不然手指放開那一下會按到結算畫面的按鈕
-        g.doneTimer = setTimeout(() => { setMatchDone(true); if (window.playSound) window.playSound('complete'); }, 400);
+        g.doneTimer = setTimeout(() => { setMatchDone(true); if (window.playSound) window.playSound('complete'); }, 250);
         // Speed match badge: finish under 20 seconds
         if (elapsed < 20) {
           const u = window._currentUser;
@@ -2032,7 +2033,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
         <div className="fc-player fc-p-match">
           <div className="fc-match-topbar">
             <button type="button" className="fc-mt-btn" onClick={() => enterMatch()} aria-label="離開這一局">✕</button>
-            <MatchTimer startRef={matchStartRef}/>
+            <MatchTimer startRef={matchStartRef} stop={matchTiles.length > 0 && matchMatched.size === matchTiles.length / 2 ? matchElapsed : 0}/>
             <button type="button" className="fc-mt-btn" onClick={() => { enterMatch(); startMatch(); }} aria-label="重新開始">↻</button>
           </div>
           <MatchFitGrid onTap={(id) => { const t = matchTiles.find(x => x.id === id); if (t) handleMatchTap(t); }}>

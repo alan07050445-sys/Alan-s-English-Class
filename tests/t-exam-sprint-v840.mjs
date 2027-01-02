@@ -39,7 +39,7 @@ ok('⭐ 12/30 到 1/6（三）整天；只有 G3、G4、G6', ES.isOn('g3', T('20
 const at = T('2027-01-02T12:00:00'), k = ES.keyOf('g4', 'it', at);
 ok('⭐ 外師、中師分開算；哪一天過關都算；沒到 80 分不算', !ES.passed({}, 'g4', 'it') && !ES.passed({ [k]: { done: 0 } }, 'g4', 'it') && ES.passed({ [k]: { done: 20 } }, 'g4', 'it') && !ES.passed({ [k]: { done: 20 } }, 'g4', 'lt'));
 const app = R('app.jsx'), qm = R('components-quiz-mode.jsx');
-ok('⭐ v846 不自動跳出來：選練習那頁自己點；老師不存紀錄', !/sprint|ExamSprint|ExamReviewCard/i.test(app) && /<window\.GuideFlow grade=\{grade\} isTeacher/.test(app) && /if \(!isTeacher\) \{\n\s*const key = ES\.keyOf/.test(qm));
+ok('⭐ v846 不自動跳出來：選練習那頁自己點；老師不存紀錄', !/sprint|ExamReviewCard/i.test(app.replace(/window\.ExamSprint( &&|\.weekOpen)/g, '')) && /<window\.GuideFlow grade=\{grade\} isTeacher/.test(app) && /if \(!isTeacher\) \{\n\s*const key = ES\.keyOf/.test(qm));
 const w3 = p2.slice(0, 3).map(q => ({ ...q })), rd = ES.redo('g3', 'it', w3);
 ok('⭐ v841 錯題再練：錯幾個字就幾題，換另一句', rd.length === 3 && rd.every(x => w3.some(q => q.w === x.w && q.id !== x.id) && x.opts.length === 4));
 ok('⭐ v841 背單字是全部的字，不是只有要考的；錯的練到對才往下', /setCards\(all\.slice\(\)/.test(qm) && /<window\.FlashcardPlayer item=\{deck\} onCardView=\{seeCard\}/.test(qm) && /<ExamSprintPlayer weeks=\{weeks\}/.test(qm) && /if \(w\.length\) startFix\(w\)/.test(qm));
@@ -59,7 +59,7 @@ ok('⭐ v846 點進去直接背單字／看重點，中間沒有多一頁；中�
   ok('⭐ v847 文章填空：每篇 10 個字填 6 個、4 個用不到，都在字單裡，答案沒有洩漏在文章裡，每格有線索', !bad.length);
   const a = ES.pickCloze('g3', 'it', {}), m = ES.remember({}, [], [], a, ['raft']), b = ES.pickCloze('g3', 'it', m);
   ok('v847 一次兩篇、下次換沒做過的；填錯的字下次先考', a.length === 2 && a[0].bank.length === 10 && !b.some(x => a.some(y => y.id === x.id)) && m.x.raft === 1); }
-ok('⭐ v847 還在測試：學生看不到期末複習，只有老師（Alan 說開放才改）', ES.OPEN === false && /ES && \(isTeacher \|\| ES\.OPEN\) && ES\.letter\(weekId\)/.test(qm) && (qm.match(/<ExamSprintPlayer /g) || []).length === 1 && (qm.match(/<ExamGrammarPlayer /g) || []).length === 1);
+ok('⭐ v856 開放給學生（Alan 2027-01-02）', ES.OPEN === true && /ES && \(isTeacher \|\| ES\.OPEN\) && ES\.letter\(weekId\)/.test(qm) && (qm.match(/<ExamSprintPlayer /g) || []).length === 1 && (qm.match(/<ExamGrammarPlayer /g) || []).length === 1);
 ok('v847 期末複習那兩週，上面不寫學校進度和 Formative', /const top = exLines \? \[\] : wgTop\(/.test(qm));
 ok('v850 期末複習頁不放「期末考總複習地圖」和「接下來想做什麼」；右上角沒有錯題按鈕', /\{!exLines && review\}\{!exLines && planEl\}/.test(qm) && !/mistakes-btn/.test(R('components-shell.jsx')));
 ok('網頁和離線快取都有這個檔', /exam-sprint\.js\?v=/.test(R('index.html')) && /\/exam-sprint\.js/.test(R('sw.js')));
