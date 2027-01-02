@@ -811,12 +811,68 @@ function MatchTimer({
     return () => clearInterval(id);
   }, []);
   return /*#__PURE__*/React.createElement("span", {
-    className: "fc-match-timer mono"
-  }, t.toFixed(1), /*#__PURE__*/React.createElement("span", {
-    style: {
-      fontSize: 14
-    }
-  }, "s"));
+    className: "fc-match-timer"
+  }, t.toFixed(1), " \u79D2");
+}
+
+/* v854（Alan：「結束之後列出前 10 名，箭頭指向這一次的排名，沒進榜就不顯示」）：每一份單字卡、每個帳號各一份，記在這台裝置。
+   學生讀不到別人的成績（資料庫權限），所以這是「自己的」前 10 名。幾對也放進 key：只練星號 3 對不能跟 6 對比。 */
+var MATCH_TOP = 10;
+function matchTopKey(itemId, pairs) {
+  var u = window._currentUser;
+  return 'fc-match-top:' + (u && u.uid || 'guest') + ':' + itemId + ':' + pairs;
+}
+function matchTopAdd(list, t, at) {
+  // 回傳新的榜＋這一次第幾名（0＝沒進榜）；同秒數的排在舊的後面
+  var me = {
+      t,
+      at
+    },
+    all = (Array.isArray(list) ? list : []).filter(x => x && x.t > 0).concat(me).sort((a, b) => a.t - b.t);
+  var top = all.slice(0, MATCH_TOP);
+  return {
+    list: top,
+    rank: top.indexOf(me) + 1
+  };
+}
+function matchTopSave(itemId, pairs, t, oldBest) {
+  var k = matchTopKey(itemId, pairs);
+  var l = null;
+  try {
+    l = JSON.parse(localStorage.getItem(k) || 'null');
+  } catch (e) {}
+  if (!Array.isArray(l)) l = oldBest ? [{
+    t: oldBest,
+    at: 0
+  }] : []; // 以前只記最佳紀錄 → 帶進來
+  var out = matchTopAdd(l, t, Date.now());
+  try {
+    localStorage.setItem(k, JSON.stringify(out.list));
+  } catch (e) {}
+  return out;
+}
+function MatchTop({
+  top
+}) {
+  var day = at => {
+    if (!at) return '之前的最佳';
+    var d = new Date(at),
+      p = n => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "fc-mt"
+  }, /*#__PURE__*/React.createElement("h3", null, "\u6211\u7684\u524D ", MATCH_TOP, " \u540D"), /*#__PURE__*/React.createElement("ol", null, top.list.map((x, i) => {
+    var me = i + 1 === top.rank;
+    return /*#__PURE__*/React.createElement("li", {
+      key: i,
+      className: me ? 'me' : '',
+      "aria-current": me ? 'true' : undefined
+    }, me && /*#__PURE__*/React.createElement("span", {
+      className: "fc-mt-arrow",
+      "aria-hidden": "true"
+    }, "\u279C"), /*#__PURE__*/React.createElement("b", null, i + 1), /*#__PURE__*/React.createElement("strong", null, x.t.toFixed(1), " \u79D2"), /*#__PURE__*/React.createElement("em", null, me ? '這一次' : day(x.at)));
+  })));
 }
 
 /* v345: 配對格子「剛好塞滿一畫面」——舊版用 calc(100vh - 280px) 猜高度，
@@ -1464,6 +1520,10 @@ function FlashcardPlayer({
   var [matchElapsed, setMatchElapsed] = useFC(0);
   var [matchBest, setMatchBest] = useFC(null);
   var [matchDone, setMatchDone] = useFC(false);
+  var [matchTop, setMatchTop] = useFC({
+    list: [],
+    rank: 0
+  });
   var [matchStarted, setMatchStarted] = useFC(false);
   var [isNewBest, setIsNewBest] = useFC(false);
   var matchStartRef = React.useRef(null);
@@ -1677,6 +1737,8 @@ function FlashcardPlayer({
             localStorage.setItem('fc-match-' + item.id, elapsed);
           } catch {}
         }
+        var pairs = matchTiles.length / 2;
+        setMatchTop(matchTopSave(item.id, pairs, elapsed, pairs === Math.min(6, cards.length) ? prevBest : null));
         setMatchElapsed(elapsed);
         setMatchBest(nb ? elapsed : prevBest);
         setIsNewBest(nb);
@@ -2664,69 +2726,43 @@ function FlashcardPlayer({
       }), /*#__PURE__*/React.createElement("div", {
         className: "fc-player"
       }, /*#__PURE__*/React.createElement("div", {
-        className: "fc-complete"
+        className: "fc-complete fc-mt-end"
       }, /*#__PURE__*/React.createElement("div", {
-        className: "fc-complete-icon"
-      }, "\u26A1"), /*#__PURE__*/React.createElement("div", {
-        className: "serif",
-        style: {
-          fontSize: 52,
-          lineHeight: 1,
-          marginBottom: 6
-        }
-      }, matchElapsed.toFixed(1), /*#__PURE__*/React.createElement("span", {
-        style: {
-          fontSize: 24
-        }
-      }, "s")), isNewBest && /*#__PURE__*/React.createElement("div", {
-        className: "fc-match-best-badge mono"
-      }, "\uD83C\uDFC6 New Best!"), matchBest && !isNewBest && /*#__PURE__*/React.createElement("div", {
-        className: "mono",
-        style: {
-          color: "var(--ink-muted)",
-          fontSize: 12,
-          marginBottom: 4
-        }
-      }, "Best: ", matchBest.toFixed(1), "s"), /*#__PURE__*/React.createElement("div", {
-        className: "mono",
-        style: {
-          color: "var(--ink-muted)",
-          marginBottom: 24,
-          marginTop: 8
-        }
-      }, "All ", matchTiles.length / 2, " pairs matched!"), /*#__PURE__*/React.createElement("div", {
-        style: {
-          display: "flex",
-          gap: 12
-        }
-      }, /*#__PURE__*/React.createElement("button", {
+        className: "fc-mt-now"
+      }, /*#__PURE__*/React.createElement("p", null, "\u9019\u4E00\u6B21"), /*#__PURE__*/React.createElement("div", {
+        className: "fc-mt-time"
+      }, matchElapsed.toFixed(1), /*#__PURE__*/React.createElement("span", null, "\u79D2")), isNewBest && /*#__PURE__*/React.createElement("div", {
+        className: "fc-match-best-badge"
+      }, "\uD83C\uDFC6 \u65B0\u7D00\u9304\uFF01"), /*#__PURE__*/React.createElement("button", {
         className: "btn primary",
         onClick: () => enterMatch()
-      }, "\u518D\u73A9\u4E00\u6B21")))));
+      }, "\u518D\u73A9\u4E00\u6B21")), /*#__PURE__*/React.createElement(MatchTop, {
+        top: matchTop
+      }))));
     }
+    /* v854：玩的時候上面的分頁收起來，格子往上靠、變大；✕ 離開這一局、↻ 重新開始 */
     return /*#__PURE__*/React.createElement("div", {
       className: "fc-wrap"
-    }, /*#__PURE__*/React.createElement(ModeTabs, {
-      active: "match"
-    }), /*#__PURE__*/React.createElement("div", {
-      className: "fc-player"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "fc-player fc-p-match"
     }, /*#__PURE__*/React.createElement("div", {
       className: "fc-match-topbar"
-    }, /*#__PURE__*/React.createElement(MatchTimer, {
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "fc-mt-btn",
+      onClick: () => enterMatch(),
+      "aria-label": "\u96E2\u958B\u9019\u4E00\u5C40"
+    }, "\u2715"), /*#__PURE__*/React.createElement(MatchTimer, {
       startRef: matchStartRef
-    }), /*#__PURE__*/React.createElement("span", {
-      className: "mono",
-      style: {
-        fontSize: 11,
-        color: "var(--ink-muted)"
-      }
-    }, matchMatched.size, " / ", matchTiles.length / 2, " matched"), matchBest && /*#__PURE__*/React.createElement("span", {
-      className: "mono",
-      style: {
-        fontSize: 10,
-        color: "var(--ink-faint)"
-      }
-    }, "Best ", matchBest.toFixed(1), "s")), /*#__PURE__*/React.createElement(MatchFitGrid, {
+    }), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "fc-mt-btn",
+      onClick: () => {
+        enterMatch();
+        startMatch();
+      },
+      "aria-label": "\u91CD\u65B0\u958B\u59CB"
+    }, "\u21BB")), /*#__PURE__*/React.createElement(MatchFitGrid, {
       onTap: id => {
         var t = matchTiles.find(x => x.id === id);
         if (t) handleMatchTap(t);
@@ -3562,6 +3598,7 @@ Object.assign(window, {
   autoFindImage,
   FillBlankEditor,
   collectStarredWords,
+  matchTopAdd,
   ReviewFlashcardModal,
   wordImages,
   useWordImages

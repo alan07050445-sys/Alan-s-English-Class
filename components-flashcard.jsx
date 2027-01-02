@@ -567,7 +567,37 @@ function MatchTimer({ startRef }) {
     }, 100);
     return () => clearInterval(id);
   }, []);
-  return <span className="fc-match-timer mono">{t.toFixed(1)}<span style={{fontSize:14}}>s</span></span>;
+  return <span className="fc-match-timer">{t.toFixed(1)} 秒</span>;
+}
+
+/* v854（Alan：「結束之後列出前 10 名，箭頭指向這一次的排名，沒進榜就不顯示」）：每一份單字卡、每個帳號各一份，記在這台裝置。
+   學生讀不到別人的成績（資料庫權限），所以這是「自己的」前 10 名。幾對也放進 key：只練星號 3 對不能跟 6 對比。 */
+const MATCH_TOP = 10;
+function matchTopKey(itemId, pairs) { const u = window._currentUser; return 'fc-match-top:' + ((u && u.uid) || 'guest') + ':' + itemId + ':' + pairs; }
+function matchTopAdd(list, t, at) {   // 回傳新的榜＋這一次第幾名（0＝沒進榜）；同秒數的排在舊的後面
+  const me = { t, at }, all = (Array.isArray(list) ? list : []).filter(x => x && x.t > 0).concat(me).sort((a, b) => a.t - b.t);
+  const top = all.slice(0, MATCH_TOP);
+  return { list: top, rank: top.indexOf(me) + 1 };
+}
+function matchTopSave(itemId, pairs, t, oldBest) {
+  const k = matchTopKey(itemId, pairs); let l = null;
+  try { l = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+  if (!Array.isArray(l)) l = oldBest ? [{ t: oldBest, at: 0 }] : [];   // 以前只記最佳紀錄 → 帶進來
+  const out = matchTopAdd(l, t, Date.now());
+  try { localStorage.setItem(k, JSON.stringify(out.list)); } catch (e) {}
+  return out;
+}
+function MatchTop({ top }) {
+  const day = (at) => { if (!at) return '之前的最佳'; const d = new Date(at), p = (n) => String(n).padStart(2, '0'); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  return (
+    <div className="fc-mt">
+      <h3>我的前 {MATCH_TOP} 名</h3>
+      <ol>{top.list.map((x, i) => { const me = i + 1 === top.rank; return (
+        <li key={i} className={me ? 'me' : ''} aria-current={me ? 'true' : undefined}>
+          {me && <span className="fc-mt-arrow" aria-hidden="true">➜</span>}
+          <b>{i + 1}</b><strong>{x.t.toFixed(1)} 秒</strong><em>{me ? '這一次' : day(x.at)}</em>
+        </li>); })}</ol>
+    </div>);
 }
 
 /* v345: 配對格子「剛好塞滿一畫面」——舊版用 calc(100vh - 280px) 猜高度，
@@ -1092,6 +1122,7 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
   const [matchElapsed, setMatchElapsed] = useFC(0);
   const [matchBest, setMatchBest] = useFC(null);
   const [matchDone, setMatchDone] = useFC(false);
+  const [matchTop, setMatchTop] = useFC({ list: [], rank: 0 });
   const [matchStarted, setMatchStarted] = useFC(false);
   const [isNewBest, setIsNewBest] = useFC(false);
   const matchStartRef = React.useRef(null);
@@ -1235,6 +1266,8 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
         try { prevBest = parseFloat(localStorage.getItem('fc-match-' + item.id)) || null; } catch {}
         const nb = !prevBest || elapsed < prevBest;
         if (nb) { try { localStorage.setItem('fc-match-' + item.id, elapsed); } catch {} }
+        const pairs = matchTiles.length / 2;
+        setMatchTop(matchTopSave(item.id, pairs, elapsed, pairs === Math.min(6, cards.length) ? prevBest : null));
         setMatchElapsed(elapsed);
         setMatchBest(nb ? elapsed : prevBest);
         setIsNewBest(nb);
@@ -1980,44 +2013,27 @@ function FlashcardPlayer({ item, onComplete, onModeDone, onCardView }) {
         <div className="fc-wrap">
           <ModeTabs active="match"/>
           <div className="fc-player">
-            <div className="fc-complete">
-              <div className="fc-complete-icon">⚡</div>
-              <div className="serif" style={{fontSize: 52, lineHeight: 1, marginBottom: 6}}>
-                {matchElapsed.toFixed(1)}<span style={{fontSize: 24}}>s</span>
-              </div>
-              {isNewBest && (
-                <div className="fc-match-best-badge mono">🏆 New Best!</div>
-              )}
-              {matchBest && !isNewBest && (
-                <div className="mono" style={{color: "var(--ink-muted)", fontSize: 12, marginBottom: 4}}>
-                  Best: {matchBest.toFixed(1)}s
-                </div>
-              )}
-              <div className="mono" style={{color: "var(--ink-muted)", marginBottom: 24, marginTop: 8}}>
-                All {matchTiles.length / 2} pairs matched!
-              </div>
-              <div style={{display: "flex", gap: 12}}>
+            <div className="fc-complete fc-mt-end">
+              <div className="fc-mt-now">
+                <p>這一次</p>
+                <div className="fc-mt-time">{matchElapsed.toFixed(1)}<span>秒</span></div>
+                {isNewBest && <div className="fc-match-best-badge">🏆 新紀錄！</div>}
                 <button className="btn primary" onClick={() => enterMatch()}>再玩一次</button>
               </div>
+              <MatchTop top={matchTop}/>
             </div>
           </div>
         </div>
       );
     }
+    /* v854：玩的時候上面的分頁收起來，格子往上靠、變大；✕ 離開這一局、↻ 重新開始 */
     return (
       <div className="fc-wrap">
-        <ModeTabs active="match"/>
-        <div className="fc-player">
+        <div className="fc-player fc-p-match">
           <div className="fc-match-topbar">
+            <button type="button" className="fc-mt-btn" onClick={() => enterMatch()} aria-label="離開這一局">✕</button>
             <MatchTimer startRef={matchStartRef}/>
-            <span className="mono" style={{fontSize: 11, color: "var(--ink-muted)"}}>
-              {matchMatched.size} / {matchTiles.length / 2} matched
-            </span>
-            {matchBest && (
-              <span className="mono" style={{fontSize: 10, color: "var(--ink-faint)"}}>
-                Best {matchBest.toFixed(1)}s
-              </span>
-            )}
+            <button type="button" className="fc-mt-btn" onClick={() => { enterMatch(); startMatch(); }} aria-label="重新開始">↻</button>
           </div>
           <MatchFitGrid onTap={(id) => { const t = matchTiles.find(x => x.id === id); if (t) handleMatchTap(t); }}>
             {matchTiles.map(tile => {
@@ -2426,4 +2442,4 @@ function FillBlankEditor({ questions, onChange }) {
 
 // v392: 移除 FillBlankPlayer（dead code，見上面 FillBlankEditor 前的說明）
 const wordImages = { load: wiLoad, find: wiFind, pick: wiPick, note: wiNote, key: wiTermKey, sameMeaning: wiSameMeaning, expires: imageExpires };
-Object.assign(window, { FlashcardPlayer, FlashcardEditor, ImageSearch, autoFindImage, FillBlankEditor, collectStarredWords, ReviewFlashcardModal, wordImages, useWordImages });
+Object.assign(window, { FlashcardPlayer, FlashcardEditor, ImageSearch, autoFindImage, FillBlankEditor, collectStarredWords, matchTopAdd, ReviewFlashcardModal, wordImages, useWordImages });
