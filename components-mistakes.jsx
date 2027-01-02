@@ -332,7 +332,7 @@ function mkFromSaved(q, p) {
   if (!p) return q;
   const out = { ...q };
   if (q.itemTitle === q.itemId && p.itemTitle) out.itemTitle = p.itemTitle;
-  if (/_chal-(fe|gf)/.test(q.itemId || '')) { out.weekLabel = '期末總複習'; out.cat = q.cat || (/_chal-gf/.test(q.itemId) ? '文法' : '單字'); }
+  if (/_chal-(fe|gf|gw)/.test(q.itemId || '')) { out.weekLabel = '期末總複習'; out.cat = q.cat || (/_chal-gf/.test(q.itemId) ? '文法' : /_chal-gw/.test(q.itemId) ? 'Word Study' : '單字'); }
   if (!Array.isArray(q.options)) {
     const w = (p.wrongQuestions || []).find(x => x && x.q === q.q && typeof x.choices === 'string');
     const o = w ? w.choices.split(' / ') : [];

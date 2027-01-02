@@ -10158,7 +10158,7 @@ function ExamGrammarPlayer({
       var key = EG.keyOf(st);
       saveQuizModeCompletion(key, {
         id: key,
-        title: `✏️ 期末文法：${S.zh}`,
+        title: `✏️ 期末 ${EG.label}：${S.zh}`,
         type: 'challenge'
       }, {
         score: r,
@@ -10358,7 +10358,21 @@ function ExamGrammarPlayer({
       type: "submit",
       className: "es-btn main",
       disabled: !typed.trim()
-    }, "\u9001\u51FA")), /*#__PURE__*/React.createElement("div", {
+    }, "\u9001\u51FA")), shown && q.hear && window.speakText && /*#__PURE__*/React.createElement("p", {
+      className: "eg-hear"
+    }, Array.from(new Set([q.hear, q.ans, picked])).map(w => /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      key: w,
+      onClick: () => {
+        clearTimeout(timer.current);
+        if (good) timer.current = setTimeout(() => next(right, wrong), 2200);
+        (window.speakTTS || window.speakText)(w, {
+          lang: 'en-US',
+          rate: 0.82
+        });
+      },
+      "aria-label": `聽 ${w}`
+    }, "\uD83D\uDD0A ", w))), /*#__PURE__*/React.createElement("div", {
       className: "es-fb",
       "aria-live": "polite"
     }, shown && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("b", null, good ? '答對了！' : tip || (q.kind === 'comma' ? '再看一次：' : '答案是 ' + q.ans)), tip ? '　答案是 ' + q.ans : '', /*#__PURE__*/React.createElement("small", null, q.why)), !good && /*#__PURE__*/React.createElement("button", {
@@ -10409,7 +10423,7 @@ function ExamGrammarPlayer({
     className: "es-ov eg",
     role: "dialog",
     "aria-modal": "true",
-    "aria-label": "\u671F\u672B\u6587\u6CD5\u7E3D\u8907\u7FD2"
+    "aria-label": `期末 ${EG.label} 總複習`
   }, /*#__PURE__*/React.createElement("div", {
     className: "es-top"
   }, steps, /*#__PURE__*/React.createElement("button", {
@@ -11104,7 +11118,9 @@ function GuideFlow({
     [exam, setExam] = useQM('');
   var exLines = ES && (isTeacher || ES.OPEN) && ES.letter(weekId) || null,
     exW = !!exLines && ES.isOn(grade),
-    exG = !!exLines && !!EG && EG.isOn(grade);
+    exG = !!exLines && !!EG && EG.isOn(grade),
+    WS = window.ExamGrammar && window.ExamGrammar.forGrade(grade + 'ws'),
+    exS = !!exLines && !!WS && (isTeacher || WS.OPEN) && WS.isOn(grade + 'ws'); // v857 第 3 張：Word Study（目前只有 G4）
   var exCards = !exLines ? [] : [exW && {
     id: 'w',
     name: '期末單字總複習',
@@ -11123,6 +11139,15 @@ function GuideFlow({
     em: EG.STAGES[0].grp ? 'Phrase 和 Clause' : EG.STAGES.map(s => s.zh).join('、'),
     total: EG.STAGES.length,
     did: isTeacher ? 0 : EG.STAGES.filter((_, i) => EG.passed(qmProg, i)).length
+  }, exS && {
+    id: 's',
+    name: 'Word Study 總複習',
+    cat: {
+      id: 'word'
+    },
+    em: 'oi/ow、Plurals、Roots',
+    total: WS.STAGES.length,
+    did: isTeacher ? 0 : WS.STAGES.filter((_, i) => WS.passed(qmProg, i)).length
   }].filter(Boolean);
   var exNext = exCards.find(c => c.did < c.total);
   var small = exCards.length ? cards.filter(c => c.subj !== 'Grammar' || exG) : [],
@@ -11233,7 +11258,7 @@ function GuideFlow({
   }, "Week ", no, week && week.dateRange ? ` · ${week.dateRange}` : ''), /*#__PURE__*/React.createElement("h1", null, exCards.length ? '期末總複習' : !cards.length ? syncing ? '正在讀取這週的內容…' : '老師還沒放這週的練習' : plan.steps.length && plan.cur < 0 ? '這週要準備的都完成了' : isCurrent ? '今天想練什麼？' : '想練哪一種？'), !exCards.length && allDone && isCurrent && /*#__PURE__*/React.createElement("p", {
     className: "gf-rest"
   }, "\u53EF\u4EE5\u4F11\u606F\u4E86\u3002\u9084\u60F3\u591A\u7DF4\uFF0C\u518D\u5F9E\u4E0B\u9762\u9078\u3002")), /*#__PURE__*/React.createElement("div", {
-    className: exCards.length && !big.length ? 'gf-cards gf-ex' + (exCards.length === 1 ? ' one' : '') : exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'
+    className: exCards.length && !big.length ? 'gf-cards gf-ex' + (exCards.length === 1 ? ' one' : exCards.length === 3 ? ' tri' : '') : exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'
   }, exCards.map(c => /*#__PURE__*/React.createElement("button", {
     type: "button",
     key: c.id,
@@ -11434,6 +11459,12 @@ function GuideFlow({
     first: isTeacher || !ES.passed(qmProg, grade, 'it') || ES.passed(qmProg, grade, 'lt') ? 'it' : 'lt',
     onClose: () => setExam(''),
     onGrammar: exG ? () => setExam('g') : null
+  }), exam === 's' && /*#__PURE__*/React.createElement(ExamGrammarPlayer, {
+    key: "ws",
+    grade: grade + 'ws',
+    qmProg: qmProg,
+    isTeacher: isTeacher,
+    onClose: () => setExam('')
   }), exam === 'g' && /*#__PURE__*/React.createElement(ExamGrammarPlayer, {
     grade: grade,
     qmProg: qmProg,

@@ -1528,3 +1528,9 @@ html[class*="fest-"] .fc-p-match .fc-match-tile .fc-match-tile-text { color: #F2
 /* v855 G6 文法：關卡分成 Phrase、Clause 兩塊；點字題裡畫線的是一整段 */
 .eg-steps:has(.eg-grp) { flex-wrap: wrap; align-items: center; row-gap: 6px; } .eg-steps li.eg-grp { margin-left: 10px; padding: 0 2px; font-size: 17px; font-weight: 700; color: #7E2F22; background: none; } .eg-steps li.eg-grp:first-child { margin-left: 0; }
 .es-ov.eg .es-x { flex: none; white-space: nowrap; }
+
+/* v857 G4 第 3 張卡 Word Study：三張並排；答完可以按喇叭聽 */
+.gf .gf-cards.gf-ex.tri { grid-template-columns: repeat(3, minmax(0, 350px)); gap: 22px; } .gf-ex.tri .gf-card { aspect-ratio: 1 / 1.25; } .gf-ex.tri .gf-c { padding: 22px; } .gf-ex.tri .gf-card b { font-size: 29px; }
+@media (max-width: 1000px) { .gf .gf-cards.gf-ex.tri { gap: 14px; } .gf-ex.tri .gf-c { padding: 16px; } .gf-ex.tri .gf-card b { font-size: 24px; } .gf-ex.tri .gf-card em { font-size: 16px; } }
+@media (max-width: 700px) { .gf .gf-cards.gf-ex.tri { grid-template-columns: minmax(0, 1fr); } .gf-ex.tri .gf-card { aspect-ratio: auto; } }
+.eg-hear { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; } .eg-hear button { min-height: 46px; padding: 6px 16px; border: 2px solid #CFC3A8; border-radius: 99px; font: inherit; font-size: 18px; color: #1B1914; background: #FFFDF7; cursor: pointer; }

@@ -319,7 +319,7 @@ Judy got every note right on the piano. Alex played many wrong notes.|Judy playe
   ];
   /* v855：同一套選題／批改給不同年級用。G4 在這個檔；G6 在 exam-grammar-g6.js（ExamGrammar.add） */
   const sets = {};
-  function make(grade, { WEEK, STAGES, NOTES, banks, CONJ }) {
+  function make(grade, { WEEK, STAGES, NOTES, banks, CONJ, label, OPEN }) {
   const isOn = (g, at) => { const t = at === undefined ? Date.now() : at; return g === grade && t >= FROM && t < TO; };
   const p2 = (n) => String(n).padStart(2, '0');
   const keyOf = (n, at) => { const d = new Date(at === undefined ? Date.now() : at); return `${WEEK}_chal-${STAGES[n].id}-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}`; };
@@ -330,11 +330,11 @@ Judy got every note right on the piano. Alex played many wrong notes.|Judy playe
   /* 出 20 題：每種題型固定幾題；同一種裡先出沒看過的、上次錯的；7 個連接詞和 8 個不規則字輪流，不會一直考同一個。
      題型照順序放在一起（不要每一題換一種做法），由簡單到難。 */
   function pick(n, mem, rnd) {
-    const R = rnd || Math.random, m = mem || {}, seen = m.q || {}, bad = m.x || {}, out = [];
+    const R = rnd || Math.random, m = mem || {}, seen = m.q || {}, bad = m.x || {}, out = [], ws = new Set();   // ws：同一個字不在同一份考卷出兩次（q.w；單數→複數、複數→單數會互相洩答案）
     Object.entries(STAGES[n].want).forEach(([g, cnt]) => {
       const pool = shuffle(banks()[n].filter(q => q.g === g), R).sort((a, b) => (bad[b.id] || 0) - (bad[a.id] || 0) || (seen[a.id] || 0) - (seen[b.id] || 0));
       const got = [], used = {};
-      for (let round = 0; got.length < cnt && round < 30; round++) for (const q of pool) if (got.length < cnt && !got.includes(q) && (used[q.c || q.id] || 0) <= round) { got.push(q); used[q.c || q.id] = (used[q.c || q.id] || 0) + 1; }
+      for (let round = 0; got.length < cnt && round < 30; round++) for (const q of pool) if (got.length < cnt && !got.includes(q) && (used[q.c || q.id] || 0) <= round && !(q.w && ws.has(q.w))) { got.push(q); if (q.w) ws.add(q.w); used[q.c || q.id] = (used[q.c || q.id] || 0) + 1; }
       shuffle(got, R).forEach(q => out.push(deal(q, R)));
     });
     return out;
@@ -364,7 +364,7 @@ Judy got every note right on the piano. Alex played many wrong notes.|Judy playe
     const others = Array.from(new Set(words(q.s.replace(/\*[^*]+\*/g, ' ')))).filter(w => w !== q.ans && !/^(the|a|an|is|was|are|at|in|on|of|for|to|we|my|me|up|over)$/i.test(w));
     return [q.ans].concat(others.slice(0, 3));
   }
-  return { grade, FROM, TO, N, PASS, WEEK, STAGES, NOTES, CONJ, banks, isOn, keyOf, passed, nextStage, pick, redo, remember, right, hint, words, strip, choicesOf };
+  return { grade, label: label || '文法', OPEN: OPEN !== false, FROM, TO, N, PASS, WEEK, STAGES, NOTES, CONJ, banks, isOn, keyOf, passed, nextStage, pick, redo, remember, right, hint, words, strip, choicesOf };
   }
   sets.g4 = make('g4', { WEEK, STAGES, NOTES, banks, CONJ });
   return Object.assign({}, sets.g4, { add: (g, spec) => { sets[g] = make(g, spec); }, forGrade: (g) => sets[g] || null });
