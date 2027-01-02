@@ -8073,7 +8073,7 @@ function TodayPlan({ week, weekId, allItems, categories, qmProg, weeks, weekOrde
   const canPreview = !!(nextPace || nextWid);
   const chalWeeks = (weekOrder || []).slice(Math.max(0, wi - 8), wi + 1).filter(sameTerm).reverse();
   const chalSubs = plan.allDone && CC && window._aiAsk
-    ? CC.subjectSources({ weeks, weekIds: chalWeeks, cats: ['vocab', 'ltvocab', 'word', 'grammar'].map(catOf).filter(Boolean) }) : [];
+    ? CC.subjectSources({ skipExtra: true, weeks, weekIds: chalWeeks, cats: ['vocab', 'ltvocab', 'word', 'grammar'].map(catOf).filter(Boolean) }) : [];
   const hasPast = hasMistakes || units.some(u => u.playable && TP.weekNo(u.wid) < TP.weekNo(weekId));
 
   const Tile = ({ ico, t, s: sub, on, dis }) => (
@@ -8154,7 +8154,7 @@ function reviewCards(units, weekId) {
   const TP = window.TodayPlanCore, now = TP.weekNo(weekId) || 0, out = [];
   (units || []).forEach(u => {
     const n = TP.weekNo(u.wid);
-    if (u.it.type !== 'flashcard' || !(n < now) || n < now - 8) return;
+    if (u.it.type !== 'flashcard' || !(n < now) || n < now - 8 || window.ChallengeCore.isExtra(u.it)) return;
     (u.it.cards || []).forEach(c => { if (c && c.term) out.push({ term: c.term, zh: c.zh || '', def: c.def || '', example: c.example || '', unit: u.wid + u.id, unitId: u.id, wid: u.wid, ago: now - n }); });
   });
   return out;

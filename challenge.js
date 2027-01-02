@@ -185,12 +185,14 @@ Output ONLY JSON: {"questions":[{"q":"...","options":["...","...","...","..."],"
   }
 
   /* v803：挑戰可以選科目。這週那一科沒有內容 → 往前找最近一週有的（同學期、最多 8 週，weekIds 由新到舊，畫面那邊先濾好）。 */
-  function subjectSources({ weeks, weekIds, cats }) {
+  /* v859「額外單字」不考（Alan）：系統自己挑字時跳過；學生自己點進那一組練不受影響 */
+  const isExtra = (it) => /額外單字/.test(String((it && it.title) || ''));
+  function subjectSources({ weeks, weekIds, cats, skipExtra }) {
     const out = [];
     (cats || []).forEach(c => {
       for (const wid of (weekIds || [])) {
-        const list = (((weeks || {})[wid] || {}).items || {})[c.id];
-        if (!list || !list.length) continue;
+        const list = ((((weeks || {})[wid] || {}).items || {})[c.id] || []).filter(it => !(skipExtra && isExtra(it)));
+        if (!list.length) continue;
         const src = sourceOf({ items: { [c.id]: list } });
         if (enough(src)) { out.push({ id: c.id, title: c.titleZh || c.title, wid, src }); return; }
       }
@@ -198,5 +200,5 @@ Output ONLY JSON: {"questions":[{"q":"...","options":["...","...","...","..."],"
     return out;
   }
 
-  return { REVIEW_MAX, dropSeen, avoidFor, pickReview, needMs, judgeRun, nextLevel, levelZh, REDO_MAX, keepForSource, LEVELS, subjectSources, MAX_PER_DAY, WANT, MIN_OK, keyOf, roundsToday, sourceOf, enough, makePrompt, checkOne, parse, solvePrompt, parseSolved, keepSolved, shuffle, dayStamp };
+  return { isExtra, REVIEW_MAX, dropSeen, avoidFor, pickReview, needMs, judgeRun, nextLevel, levelZh, REDO_MAX, keepForSource, LEVELS, subjectSources, MAX_PER_DAY, WANT, MIN_OK, keyOf, roundsToday, sourceOf, enough, makePrompt, checkOne, parse, solvePrompt, parseSolved, keepSolved, shuffle, dayStamp };
 });

@@ -11592,6 +11592,7 @@ function TodayPlan({
   var canPreview = !!(nextPace || nextWid);
   var chalWeeks = (weekOrder || []).slice(Math.max(0, wi - 8), wi + 1).filter(sameTerm).reverse();
   var chalSubs = plan.allDone && CC && window._aiAsk ? CC.subjectSources({
+    skipExtra: true,
     weeks,
     weekIds: chalWeeks,
     cats: ['vocab', 'ltvocab', 'word', 'grammar'].map(catOf).filter(Boolean)
@@ -11835,7 +11836,7 @@ function reviewCards(units, weekId) {
     out = [];
   (units || []).forEach(u => {
     var n = TP.weekNo(u.wid);
-    if (u.it.type !== 'flashcard' || !(n < now) || n < now - 8) return;
+    if (u.it.type !== 'flashcard' || !(n < now) || n < now - 8 || window.ChallengeCore.isExtra(u.it)) return;
     (u.it.cards || []).forEach(c => {
       if (c && c.term) out.push({
         term: c.term,

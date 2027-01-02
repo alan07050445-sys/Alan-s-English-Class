@@ -75,5 +75,12 @@ ok('sw 預先快取 challenge.js', /asset\('\/challenge\.js' \+ q\)/.test(sw));
 
 ok('只考英文、不考課文知識', /tests ENGLISH only/.test(pr.system) && /Never ask about facts/.test(pr.system));
 ok('解題時「不只一個答案」回 -1 → 丟掉', /answer -1/.test(CC.solvePrompt(qs).system) && CC.keepSolved(qs, [-1, 0]).length === 1);
+{
+  const ex = { type: 'flashcard', title: '中師額外單字', cards: ['detect', 'locate', 'rotten', 'keratin'].map(t => ({ term: t, zh: '字' })) }, mn = { type: 'flashcard', title: 'Echidna & Platypus', cards: ['unique', 'mammal', 'rare', 'burrow'].map(t => ({ term: t, zh: '字' })) };
+  const go = (items, skipExtra) => CC.subjectSources({ weeks: { a: { items: { ltvocab: items } } }, weekIds: ['a'], cats: [{ id: 'ltvocab', title: 'x' }], skipExtra }), ws = (r) => r[0].src.words.map(w => w.term).join();
+  ok('⭐ v859 系統挑字跳過「額外單字」（locate）', ws(go([ex, mn], true)) === 'unique,mammal,rare,burrow' && go([ex], true).length === 0);
+  ok('自己點進額外單字那一組，一樣可以練', ws(go([ex])) === 'detect,locate,rotten,keratin');
+  ok('「複習前幾週的單字」也跳過', /n < now - 8 \|\| window\.ChallengeCore\.isExtra\(u\.it\)/.test(qm) && /subjectSources\(\{ skipExtra: true, weeks, weekIds: chalWeeks/.test(qm) && CC.isExtra({ title: 'Prince Francis - 額外單字・填空' }) && !CC.isExtra(mn));
+}
 console.log(`t-challenge: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
