@@ -420,6 +420,15 @@ triumphantly|得意洋洋地|After he finally caught the wild horses, the cowboy
   const keyOf = (g, side, at) => `${WEEK[g]}_chal-fe${side}-${day(at)}`;
   /* 這段期間任何一天過關都算 */
   const passed = (prog, g, side) => { const pre = `${WEEK[g]}_chal-fe${side}-`; return Object.keys(prog || {}).some(k => k.startsWith(pre) && prog[k] && prog[k].done); };
+  /* v858 老師後台「今日概況」：一位學生每張總複習卡的每一關最高幾分、過了沒。items 的 score 已經是百分比；EG＝ExamGrammar */
+  function summary(items, g, EG) {
+    const all = items || {}, set = (k) => EG && EG.forGrade && EG.forGrade(k);
+    const part = (n, key) => { const pre = key.replace(/-\d{8}$/, '-'), got = Object.keys(all).filter(k => k.startsWith(pre) && all[k]).map(k => all[k]), sc = got.map(x => x.score).filter(x => x != null);
+      return { n, tried: got.length > 0, done: got.some(x => x.done), pct: sc.length ? Math.max(...sc) : null }; };
+    const card = (name, parts) => ({ name, parts, did: parts.filter(x => x.done).length, total: parts.length });
+    const gr = set(g), ws = set(g + 'ws'), st = (S) => S.STAGES.map((s, i) => part(s.tab || s.zh, S.keyOf(i)));
+    return [WEEK[g] && card('單字', SIDES.map(s => part(s.zh, keyOf(g, s.id)))), gr && gr.OPEN && card('文法', st(gr)), ws && ws.OPEN && card('Word Study', st(ws))].filter(Boolean);
+  }
   /* 錯題再練：錯的字各一題，優先換另一句 */
   function redo(g, side, wrongQs, rnd) {
     const R = rnd || Math.random;
@@ -489,5 +498,5 @@ triumphantly|得意洋洋地|After he finally caught the wild horses, the cowboy
     return [(t < EXAM_WEEK ? '下個禮拜' : '這個禮拜') + '就要考期末考了！', '要準備的有外師的單字、中師的單字，還有文法題練習。']; };
   /* v856：這一週就算沒放單元，也有總複習可以做 → 學生端不能把它當空的藏起來。W19 等考試那週開始才算 */
   const weekOpen = (weekId, at) => { const t = at === undefined ? Date.now() : at; return OPEN && !!letter(weekId, t) && (/W18$/.test(weekId) || t >= EXAM_WEEK); };
-  return { OPEN, clozes, pickCloze, letter, weekOpen, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
+  return { OPEN, clozes, pickCloze, letter, weekOpen, summary, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
 });

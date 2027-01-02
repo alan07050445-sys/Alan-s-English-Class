@@ -7905,10 +7905,10 @@ function GuideFlow({ page, setPage, nextF, isCurrent, onOpen, onExit, syncing, p
     </header>
     <div className={exCards.length && !big.length ? 'gf-cards gf-ex' + (exCards.length === 1 ? ' one' : exCards.length === 3 ? ' tri' : '') : exCards.length + big.length > 3 ? 'gf-cards gf-four' : exCards.length + big.length === 3 ? 'gf-cards gf-three' : 'gf-cards'}>
       {exCards.map(c => (
-        <button type="button" key={c.id} className={'gf-card gf-exam' + (c === exNext ? ' cur' : '') + (c.did >= c.total ? ' done' : '')} onClick={() => setExam(c.id)}>
+        <button type="button" key={c.id} className={'gf-card gf-exam' + (c.did >= c.total ? ' done' : '')} onClick={() => setExam(c.id)}>
           <img src={gfImg(c.cat)} alt=""/>
           <span className="gf-c">
-            <span className="gf-tag">{c.did >= c.total ? '過關了，可以再練' : c === exNext ? '從這裡開始' : ''}</span>
+            {c.did >= c.total && <span className="gf-tag">過關了，可以再練</span>}
             <b>{c.name}</b>
             <em>{c.em}</em>
             <span className="gf-foot"><span className="gf-bar"><i style={{ width: Math.round(c.did / c.total * 100) + '%' }}/></span><span>{c.did} / {c.total}</span></span>

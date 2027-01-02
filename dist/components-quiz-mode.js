@@ -11262,16 +11262,16 @@ function GuideFlow({
   }, exCards.map(c => /*#__PURE__*/React.createElement("button", {
     type: "button",
     key: c.id,
-    className: 'gf-card gf-exam' + (c === exNext ? ' cur' : '') + (c.did >= c.total ? ' done' : ''),
+    className: 'gf-card gf-exam' + (c.did >= c.total ? ' done' : ''),
     onClick: () => setExam(c.id)
   }, /*#__PURE__*/React.createElement("img", {
     src: gfImg(c.cat),
     alt: ""
   }), /*#__PURE__*/React.createElement("span", {
     className: "gf-c"
-  }, /*#__PURE__*/React.createElement("span", {
+  }, c.did >= c.total && /*#__PURE__*/React.createElement("span", {
     className: "gf-tag"
-  }, c.did >= c.total ? '過關了，可以再練' : c === exNext ? '從這裡開始' : ''), /*#__PURE__*/React.createElement("b", null, c.name), /*#__PURE__*/React.createElement("em", null, c.em), /*#__PURE__*/React.createElement("span", {
+  }, "\u904E\u95DC\u4E86\uFF0C\u53EF\u4EE5\u518D\u7DF4"), /*#__PURE__*/React.createElement("b", null, c.name), /*#__PURE__*/React.createElement("em", null, c.em), /*#__PURE__*/React.createElement("span", {
     className: "gf-foot"
   }, /*#__PURE__*/React.createElement("span", {
     className: "gf-bar"

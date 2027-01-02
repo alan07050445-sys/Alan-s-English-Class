@@ -44,8 +44,8 @@ You made a good *choice*.
 I *enjoy* playing the piano.`;
   /* 長得像、唸起來不一樣的字 → 它的音 */
   const ODD = { shoulder: 'oh', though: 'oh', lower: 'oh', snow: 'oh', yellow: 'oh', young: 'uh', enough: 'uh', cousin: 'uh', touch: 'uh', couple: 'uh', soup: 'oo', through: 'oo', youth: 'oo', pour: 'or',
-    doing: 'oo-ing', pilot: 'eye', quiet: 'eye', pint: 'eye', police: 'ee' };
-  const BADOW = ['shoulder', 'young', 'soup', 'through', 'though', 'enough', 'youth', 'yellow', 'touch', 'pour', 'cousin', 'lower', 'couple', 'snow'], BADOI = ['doing', 'pilot', 'quiet', 'police', 'pint'];
+    doing: 'oo-ing', clown: 'ow', shout: 'ow', tower: 'ow', crowded: 'ow', mountain: 'ow' };   // v858 Alan：pilot、quiet、pint 跟 oi/oy/ou/ow 沒關係，刪掉
+  const BADOW = ['shoulder', 'young', 'soup', 'through', 'though', 'enough', 'youth', 'yellow', 'touch', 'pour', 'cousin', 'lower', 'couple', 'snow'], BADOI = ['clown', 'soup', 'doing', 'shout', 'snow', 'young', 'tower', 'though', 'crowded', 'youth', 'mountain', 'yellow'];
 
   /* ═ ② 一般複數 ═ 單數|複數|規則|錯的寫法（錯題本用）|句子（空格＝這個字）|句子要單數 s 還是複數 p */
   const PL = `
@@ -201,7 +201,7 @@ kilometer|n|meter|a unit for measuring long roads|公里，量長路的單位`,
         { head: 'oi', zh: '像 boy', w: [['boil', 'oi', 'a'], ['royal', 'oy', 'b']], say: 'oi 和 oy 唸起來一樣。' }] },
       { t: '不要只看拼字，要唸出來！', star: true, show: [
         { w: [['shout', '唸 ow', 'a'], ['soup', '唸 oo', 'c'], ['young', '唸 uh', 'c']], say: '三個字都有 ou，可是只有 shout 唸 ow。考試就是考這個。' }],
-        rows: [['ow（像 cow）', '*coward, tower, allow, sour, ouch, mountain*'], ['oi（像 boy）', '*point, noisy, choice, enjoy, loyal, voyage*'], ['唸 oh', 'snow, lower, yellow, though, shoulder'], ['唸 oo', 'soup, youth, through'], ['唸 uh', 'young, touch, cousin, couple, enough'], ['唸 eye', 'pilot, quiet, pint']] }],
+        rows: [['ow（像 cow）', '*coward, tower, allow, sour, ouch, mountain*'], ['oi（像 boy）', '*point, noisy, choice, enjoy, loyal, voyage*'], ['唸 oh', 'snow, lower, yellow, though, shoulder'], ['唸 oo', 'soup, youth, through'], ['唸 uh', 'young, touch, cousin, couple, enough']] }],
     [{ t: '單數 → 複數', grid: true, show: [
         { head: '直接加 s', zh: '大部分的字', w: [['service', '', 'b'], ['services', '＋s', 'a']], arrows: [[0, 1]] },
         { head: '加 es', zh: '結尾是 s、x、ch', w: [['fox', '', 'b'], ['foxes', '＋es', 'a']], arrows: [[0, 1]], say: 'classes, sandwiches, viruses, gases, lenses' },

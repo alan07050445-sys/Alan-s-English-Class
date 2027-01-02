@@ -6061,6 +6061,7 @@ html.tdash-lock, html.tdash-lock body { overflow: hidden !important; overscroll-
 .tb-tbl th { text-align: left; background: #f7f2e8; color: #7d725e; font-weight: 700; padding: 9px 12px; }
 .tb-tbl td { padding: 9px 12px; border-top: 1px solid #f1eadb; }
 .tb-tbl td em { font-style: normal; color: #a39a86; font-size: 12px; }
+.tb-ex { margin: 0 0 18px; } .tb-ex .tb-h { margin-bottom: 8px; } .tb-ex td b { font-weight: 700; } .tb-ex td b.ok { color: #2f6b3c; } .tb-ex td b + em { display: block; margin-top: 2px; color: #7d725e; font-size: 12.5px; }
 .tb-tbl tr.tb-no td:nth-child(2) { color: #a24a16; font-weight: 700; }
 @media (max-width: 760px) { .tb-top { grid-template-columns: 1fr; } .tb-tbl { font-size: 13px; } }
 /* v793 本週作業：編號、今天、下一個 */

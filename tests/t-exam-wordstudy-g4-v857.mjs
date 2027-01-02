@@ -24,6 +24,7 @@ ok('每次 20 題（跑 200 次）', true);
 ok('文法題庫沒有被影響', EG.pick(0, {}).length === 20 && EG.forGrade('g6').pick(0, {}).length === 20 && EG.forGrade('g4').label === '文法');
 ok('不同年級的紀錄不會混', new Set([WS.keyOf(0), EG.keyOf(0), EG.forGrade('g6').keyOf(0)]).size === 3 && /_chal-gw1/.test(WS.keyOf(0)), WS.keyOf(0));
 ok('G4 才有', WS.isOn('g4ws', undefined, new Date('2027-01-03T12:00:00')) !== undefined && !EG.forGrade('g3ws') && !EG.forGrade('g6ws'));
+ok('⭐ v858 oi/ow 那關只用有 oi、oy、ou、ow 的字（pilot、quiet、pint 刪掉）', by('dv').every(q => q.opts.concat(q.w).every(o => /oi|oy|ou|ow/.test(o))) && !/pilot|quiet|pint|police/.test(JSON.stringify(WS.NOTES[0])));
 ok('⭐ 先只給老師看（Alan 說開放才改）；文法照樣開放', WS.OPEN === false && EG.OPEN === true && EG.forGrade('g6').OPEN === true && /!!WS && \(isTeacher \|\| WS\.OPEN\)/.test(R('components-quiz-mode.jsx')));
 ok('三張卡、有載入、有離線快取', /Word Study 總複習/.test(R('components-quiz-mode.jsx')) && /exam-wordstudy-g4\.js\?v=/.test(R('index.html')) && /exam-wordstudy-g4\.js/.test(R('sw.js')));
 console.log(`${p} passed, ${f} failed`); process.exit(f ? 1 : 0);

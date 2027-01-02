@@ -4327,6 +4327,18 @@ function PhotoViewer({ files, start, title, onClose, children }) {
 /* ══ v792 📅 今日概況（Alan 2026-12-12：「我不用每天排」——但要看得到誰今天還沒做、全班哪裡弱）══
    每位學生用「他自己年級、今天所在的那一週」算：本週作業做了幾個、今天做了幾個。
    觀念弱點來自作答紀錄 progress/{uid}/attempts（v789 起才開始記，越久越準）。 */
+/* v858 期末總複習：每張卡過幾關、每一關最高幾分（考完那天過後自動不見） */
+function TbExam({ students, gradeOf }) {
+  const ES = window.ExamSprint; if (!ES || !ES.OPEN || !ES.summary) return null;
+  const rows = students.map(s => ({ s, g: gradeOf(s) })).filter(r => r.g && ES.isOn(r.g)).map(r => ({ ...r, cards: ES.summary(r.s.items, r.g, window.ExamGrammar) }))
+    .sort((a, b) => (a.g < b.g ? -1 : a.g > b.g ? 1 : 0) || a.cards.reduce((n, c) => n + c.did, 0) - b.cards.reduce((n, c) => n + c.did, 0));
+  if (!rows.length) return null;
+  const cols = Array.from(new Set(rows.flatMap(r => r.cards.map(c => c.name))));
+  return (<div className="tb-ex"><div className="tb-h">期末總複習做到哪裡（80 分過關）</div>
+    <table className="tb-tbl"><thead><tr><th>學生</th>{cols.map(c => <th key={c}>{c}</th>)}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.s.uid}><td>{friendlyName(r.s)}<em> {r.g.toUpperCase()}</em></td>{cols.map(n => { const c = r.cards.find(x => x.name === n), tr = c ? c.parts.filter(x => x.tried) : [];
+        return <td key={n}>{!c ? '—' : <><b className={c.did === c.total ? 'ok' : ''}>{c.did === c.total ? '✓ 全部過關' : tr.length ? `過 ${c.did} / ${c.total} 關` : '還沒做'}</b>{tr.length > 0 && <em>{tr.map(x => `${x.n} ${x.pct == null ? '做過' : x.pct + ' 分'}`).join('、')}</em>}</>}</td>; })}</tr>)}</tbody></table></div>);
+}
 function TodayBoard({ students, gradeData, gradeOf }) {
   const TP = window.TodayPlanCore;
   const [att, setAtt] = useDash({});          // uid → 最近 14 天的作答紀錄
@@ -4375,6 +4387,7 @@ function TodayBoard({ students, gradeData, gradeOf }) {
             : <div className="tb-muted">作答紀錄還不夠（12/11 起才開始記；單元有標觀念才算得出來）。</div>}
         </div>
       </div>
+      <TbExam students={students} gradeOf={gradeOf}/>
       <table className="tb-tbl">
         <thead><tr><th>學生</th><th>今天</th><th>本週作業</th><th>最近要加強</th><th>最後上線</th></tr></thead>
         <tbody>

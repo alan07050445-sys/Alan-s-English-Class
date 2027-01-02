@@ -5633,6 +5633,42 @@ function PhotoViewer({
 /* ══ v792 📅 今日概況（Alan 2026-12-12：「我不用每天排」——但要看得到誰今天還沒做、全班哪裡弱）══
    每位學生用「他自己年級、今天所在的那一週」算：本週作業做了幾個、今天做了幾個。
    觀念弱點來自作答紀錄 progress/{uid}/attempts（v789 起才開始記，越久越準）。 */
+/* v858 期末總複習：每張卡過幾關、每一關最高幾分（考完那天過後自動不見） */
+function TbExam({
+  students,
+  gradeOf
+}) {
+  var ES = window.ExamSprint;
+  if (!ES || !ES.OPEN || !ES.summary) return null;
+  var rows = students.map(s => ({
+    s,
+    g: gradeOf(s)
+  })).filter(r => r.g && ES.isOn(r.g)).map(r => ({
+    ...r,
+    cards: ES.summary(r.s.items, r.g, window.ExamGrammar)
+  })).sort((a, b) => (a.g < b.g ? -1 : a.g > b.g ? 1 : 0) || a.cards.reduce((n, c) => n + c.did, 0) - b.cards.reduce((n, c) => n + c.did, 0));
+  if (!rows.length) return null;
+  var cols = Array.from(new Set(rows.flatMap(r => r.cards.map(c => c.name))));
+  return /*#__PURE__*/React.createElement("div", {
+    className: "tb-ex"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "tb-h"
+  }, "\u671F\u672B\u7E3D\u8907\u7FD2\u505A\u5230\u54EA\u88E1\uFF0880 \u5206\u904E\u95DC\uFF09"), /*#__PURE__*/React.createElement("table", {
+    className: "tb-tbl"
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "\u5B78\u751F"), cols.map(c => /*#__PURE__*/React.createElement("th", {
+    key: c
+  }, c)))), /*#__PURE__*/React.createElement("tbody", null, rows.map(r => /*#__PURE__*/React.createElement("tr", {
+    key: r.s.uid
+  }, /*#__PURE__*/React.createElement("td", null, friendlyName(r.s), /*#__PURE__*/React.createElement("em", null, " ", r.g.toUpperCase())), cols.map(n => {
+    var c = r.cards.find(x => x.name === n),
+      tr = c ? c.parts.filter(x => x.tried) : [];
+    return /*#__PURE__*/React.createElement("td", {
+      key: n
+    }, !c ? '—' : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", {
+      className: c.did === c.total ? 'ok' : ''
+    }, c.did === c.total ? '✓ 全部過關' : tr.length ? `過 ${c.did} / ${c.total} 關` : '還沒做'), tr.length > 0 && /*#__PURE__*/React.createElement("em", null, tr.map(x => `${x.n} ${x.pct == null ? '做過' : x.pct + ' 分'}`).join('、'))));
+  }))))));
+}
 function TodayBoard({
   students,
   gradeData,
@@ -5710,7 +5746,10 @@ function TodayBoard({
     className: "tb-wk"
   }, /*#__PURE__*/React.createElement("span", null, nm(x.skill)), /*#__PURE__*/React.createElement("em", null, "\u5E73\u5747 ", x.pct, " \u5206 \xB7 ", x.who, " \u4EBA \xB7 ", x.n, " \u6B21"))) : /*#__PURE__*/React.createElement("div", {
     className: "tb-muted"
-  }, "\u4F5C\u7B54\u7D00\u9304\u9084\u4E0D\u5920\uFF0812/11 \u8D77\u624D\u958B\u59CB\u8A18\uFF1B\u55AE\u5143\u6709\u6A19\u89C0\u5FF5\u624D\u7B97\u5F97\u51FA\u4F86\uFF09\u3002"))), /*#__PURE__*/React.createElement("table", {
+  }, "\u4F5C\u7B54\u7D00\u9304\u9084\u4E0D\u5920\uFF0812/11 \u8D77\u624D\u958B\u59CB\u8A18\uFF1B\u55AE\u5143\u6709\u6A19\u89C0\u5FF5\u624D\u7B97\u5F97\u51FA\u4F86\uFF09\u3002"))), /*#__PURE__*/React.createElement(TbExam, {
+    students: students,
+    gradeOf: gradeOf
+  }), /*#__PURE__*/React.createElement("table", {
     className: "tb-tbl"
   }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "\u5B78\u751F"), /*#__PURE__*/React.createElement("th", null, "\u4ECA\u5929"), /*#__PURE__*/React.createElement("th", null, "\u672C\u9031\u4F5C\u696D"), /*#__PURE__*/React.createElement("th", null, "\u6700\u8FD1\u8981\u52A0\u5F37"), /*#__PURE__*/React.createElement("th", null, "\u6700\u5F8C\u4E0A\u7DDA"))), /*#__PURE__*/React.createElement("tbody", null, rows.map(r => /*#__PURE__*/React.createElement("tr", {
     key: r.s.uid,
