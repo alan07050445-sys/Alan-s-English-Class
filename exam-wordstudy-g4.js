@@ -231,6 +231,6 @@ kilometer|n|meter|a unit for measuring long roads|公里，量長路的單位`,
       { t: '看到 meter，就是在測量', show: [
         { w: [['thermometer', '量溫度', 'a'], ['speedometer', '量速度', 'b'], ['kilometer', '量距離', 'c']], say: 'meter ＝ measure（測量）。centimeter 也是。' }] }],
   ];
-  EG.add('g4ws', { WEEK: 'g4-2026F-W18', STAGES, NOTES, banks, CONJ: {}, label: 'Word Study', OPEN: false });   // OPEN false＝只有老師看得到；Alan 看過說開放才改 true（exam-sprint.js 的信也要加 Word Study）
+  EG.add('g4ws', { WEEK: 'g4-2026F-W18', STAGES, NOTES, banks, CONJ: {}, label: 'Word Study', OPEN: true });   // 2027-01-02 Alan 說「開放 Word Study 給 G4 學生」（v860）
   if (typeof module === 'object' && module.exports) module.exports = EG.forGrade('g4ws');
 });

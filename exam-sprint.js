@@ -495,7 +495,7 @@ triumphantly|得意洋洋地|After he finally caught the wild horses, the cowboy
   const EXAM_WEEK = Date.parse('2027-01-04T00:00:00+08:00');
   const letter = (weekId, at) => { const t = at === undefined ? Date.now() : at;
     if (!/^(g4-|g6-)?2026F-W1[89]$/.test(weekId || '') || t >= TO) return null;
-    return [(t < EXAM_WEEK ? '下個禮拜' : '這個禮拜') + '就要考期末考了！', '要準備的有外師的單字、中師的單字，還有文法題練習。']; };
+    return [(t < EXAM_WEEK ? '下個禮拜' : '這個禮拜') + '就要考期末考了！', /^g4/.test(weekId) ? '要準備的有外師的單字、中師的單字、文法，還有 Word Study。' : '要準備的有外師的單字、中師的單字，還有文法題練習。']; };
   /* v856：這一週就算沒放單元，也有總複習可以做 → 學生端不能把它當空的藏起來。W19 等考試那週開始才算 */
   const weekOpen = (weekId, at) => { const t = at === undefined ? Date.now() : at; return OPEN && !!letter(weekId, t) && (/W18$/.test(weekId) || t >= EXAM_WEEK); };
   return { OPEN, clozes, pickCloze, letter, weekOpen, summary, FROM, TO, N, PASS, SIDES, WEEK, bank, words, isOn, day, keyOf, passed, pick, redo, remember };
